@@ -2530,13 +2530,6 @@ class RosterBuilder {
     }
     
     /**
-     * Rebuild rosters for specific orders
-     * 
-     * @param array $order_ids Array of order IDs to rebuild
-     * @param array $options Rebuild options
-     * @return array Rebuild results
-     */
-    /**
      * @param int $order_id
      * @param array $options
      * @return RostersCollection
@@ -2619,6 +2612,14 @@ class RosterBuilder {
         return false;
     }
 
+    /**
+     * Rebuild rosters for specific orders.
+     * Each order is built and validated first; its existing rows are replaced only on success.
+     * 
+     * @param array $order_ids Array of order IDs to rebuild
+     * @param array $options Rebuild options
+     * @return array Rebuild results
+     */
     public function rebuildSpecificOrders(array $order_ids, array $options = []) {
         try {
             $this->logger->info('Rebuilding specific orders', [
