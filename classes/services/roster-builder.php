@@ -930,7 +930,9 @@ class RosterBuilder {
                 $roster = $this->createOrUpdateRoster($roster_data, $options);
                 if ($roster) {
                     $rosters->add($roster);
-                    $this->build_stats['players_processed']++;
+                    if (!isset($options['persist_rosters']) || $options['persist_rosters']) {
+                        $this->build_stats['players_processed']++;
+                    }
                     // One roster row per order line item (uniq_order_item_id).
                     break;
                 }
@@ -2087,6 +2089,10 @@ class RosterBuilder {
     private function createOrUpdateRoster(array $roster_data, array $options) {
         $roster_data = $this->ensureRosterProductIds($roster_data);
 
+        if (isset($options['persist_rosters']) && $options['persist_rosters'] === false) {
+            return new Roster($roster_data);
+        }
+
         // Check for existing roster
         $existing_roster = null;
         if ($options['skip_duplicates'] || $options['update_existing']) {
@@ -2530,6 +2536,89 @@ class RosterBuilder {
      * @param array $options Rebuild options
      * @return array Rebuild results
      */
+    /**
+     * @param int $order_id
+     * @param array $options
+     * @return RostersCollection
+     * @throws \Exception
+     */
+    protected function previewRostersForOrder(int $order_id, array $options): RostersCollection {
+        $order = wc_get_order($order_id);
+        if (!$order) {
+            throw new \Exception("Order not found: {$order_id}");
+        }
+        if (!in_array($order->get_status(), ['completed', 'processing'], true)) {
+            return new RostersCollection();
+        }
+
+        $preview_options = array_merge($options, ['persist_rosters' => false]);
+        return $this->processOrderItems($order, $preview_options);
+    }
+
+    /**
+     * @param int $order_id
+     * @param array $options
+     * @return RostersCollection
+     * @throws \Exception
+     */
+    protected function persistRostersForOrder(int $order_id, array $options): RostersCollection {
+        $order = wc_get_order($order_id);
+        if (!$order) {
+            throw new \Exception("Order not found: {$order_id}");
+        }
+        if (!in_array($order->get_status(), ['completed', 'processing'], true)) {
+            return new RostersCollection();
+        }
+
+        $persist_options = array_merge($options, ['persist_rosters' => true]);
+        return $this->processOrderItems($order, $persist_options);
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function snapshotBuildStats(): array {
+        return $this->build_stats;
+    }
+
+    /**
+     * @param array<string,mixed> $stats_before
+     */
+    private function revertDryRunBuildCounters(array $stats_before): void {
+        $this->build_stats['rosters_created'] = $stats_before['rosters_created'] ?? 0;
+        $this->build_stats['rosters_updated'] = $stats_before['rosters_updated'] ?? 0;
+        $this->build_stats['players_processed'] = $stats_before['players_processed'] ?? 0;
+    }
+
+    /**
+     * @param array<string,mixed> $stats_before
+     */
+    private function orderRebuildHadFailures(int $order_id, array $stats_before): bool {
+        $validation_before = (int) ($stats_before['validation_errors'] ?? 0);
+        if ((int) ($this->build_stats['validation_errors'] ?? 0) > $validation_before) {
+            return true;
+        }
+
+        $errors_before = $stats_before['errors'] ?? [];
+        $errors_after = $this->build_stats['errors'] ?? [];
+        if (!is_array($errors_before) || !is_array($errors_after)) {
+            return false;
+        }
+        if (count($errors_after) <= count($errors_before)) {
+            return false;
+        }
+
+        $new_errors = array_slice($errors_after, count($errors_before));
+        $needle = "Order {$order_id}";
+        foreach ($new_errors as $error) {
+            if (is_string($error) && strpos($error, $needle) !== false) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function rebuildSpecificOrders(array $order_ids, array $options = []) {
         try {
             $this->logger->info('Rebuilding specific orders', [
@@ -2548,23 +2637,40 @@ class RosterBuilder {
             
             $this->database->transaction(function() use ($order_ids, $options, &$results) {
                 foreach ($order_ids as $order_id) {
+                    $order_id = (int) $order_id;
+                    $stats_snapshot = $this->snapshotBuildStats();
                     try {
-                        // Remove existing rosters for this order
+                        $this->previewRostersForOrder($order_id, $options);
+                        if ($this->orderRebuildHadFailures($order_id, $stats_snapshot)) {
+                            $this->revertDryRunBuildCounters($stats_snapshot);
+                            $this->build_stats['skipped_orders']++;
+                            $this->build_stats['errors'][] = "Order {$order_id}: rebuild validation failed";
+                            $this->logger->error('Failed to rebuild order', [
+                                'order_id' => $order_id,
+                                'error' => 'rebuild validation failed',
+                            ]);
+                            continue;
+                        }
+                        $this->revertDryRunBuildCounters($stats_snapshot);
+
                         $this->roster_repository->deleteWhere(['order_id' => $order_id]);
-                        
-                        // Rebuild rosters for this order
-                        $order_rosters = $this->buildRosterFromOrder($order_id, $options);
+
+                        $persist_snapshot = $this->snapshotBuildStats();
+                        $order_rosters = $this->persistRostersForOrder($order_id, $options);
+                        if ($this->orderRebuildHadFailures($order_id, $persist_snapshot)) {
+                            throw new \Exception('rebuild persistence failed');
+                        }
+
                         $results = $results->merge($order_rosters);
-                        
                         $this->build_stats['orders_processed']++;
-                        
                     } catch (\Exception $e) {
+                        $this->revertDryRunBuildCounters($stats_snapshot);
                         $this->build_stats['skipped_orders']++;
                         $this->build_stats['errors'][] = "Order {$order_id}: " . $e->getMessage();
-                        
+
                         $this->logger->error('Failed to rebuild order', [
                             'order_id' => $order_id,
-                            'error' => $e->getMessage()
+                            'error' => $e->getMessage(),
                         ]);
                     }
                 }

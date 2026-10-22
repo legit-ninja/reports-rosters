@@ -460,15 +460,17 @@ class RosterBuilderTest extends TestCase {
         $order->shouldReceive('get_billing_first_name')->andReturn('John');
         $order->shouldReceive('get_billing_last_name')->andReturn('Doe');
         $order->shouldReceive('get_items')->andReturn([]);
-        
-        Functions\expect('wc_get_order')
-            ->with(1)
-            ->andReturn($order);
-        
+        $order->shouldIgnoreMissing();
+
+        $GLOBALS['intersoccer_test_wc_get_order_callback'] = static function ($order_id) use ($order) {
+            return (int) $order_id === 1 ? $order : false;
+        };
+
         $this->playerRepository->shouldReceive('getPlayersByCustomerId')
             ->andReturn(new PlayersCollection());
         
         $result = $this->rosterBuilder->rebuildSpecificOrders([1]);
+        unset($GLOBALS['intersoccer_test_wc_get_order_callback']);
         
         $this->assertIsArray($result);
         $this->assertArrayHasKey('rosters', $result);
