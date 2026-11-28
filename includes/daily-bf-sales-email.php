@@ -141,6 +141,13 @@ class DailyBfSalesEmail {
     private $workbookBuilder;
 
     /**
+     * When set, the charts sheet throws this and the other sheets are kept.
+     *
+     * @var \Throwable|null
+     */
+    private $chartsSheetFailure = null;
+
+    /**
      * @var bool
      */
     private $bfCouponResolved = false;
@@ -5389,6 +5396,9 @@ class DailyBfSalesEmail {
      * @return void
      */
     private function fillChartsSheet($sheet, array $digest) {
+        if ($this->chartsSheetFailure instanceof \Throwable) {
+            throw $this->chartsSheetFailure;
+        }
         $model = $this->chartModel($digest);
         $money = $this->summaryMoneyFormat();
         $dates = $model['dates'];
@@ -5598,7 +5608,9 @@ class DailyBfSalesEmail {
      * Paid incl. VAT from the workbook lines already built for Booking Summary.
      * Birthday parties stay out. Customer type follows the order row, and any
      * type other than Returning is New. Region buckets are the line regions
-     * the summary already stored.
+     * the summary already stored. A line with no paid_at, or a paid_at day
+     * outside the campaign window, stays in the summary and is left out here.
+     * When that drops a region sales total, a warning is logged.
      *
      * @param array<string,mixed> $digest
      * @return array{dates:array<int,string>,regions:array<int,string>,daily:array<string,array<string,mixed>>,totals:array<string,float>}
@@ -5652,6 +5664,8 @@ class DailyBfSalesEmail {
             $customer = 'New';
             if ($number !== '' && isset($orders[$number])) {
                 $paidAt = isset($orders[$number]['paid_at']) ? (string) $orders[$number]['paid_at'] : '';
+                // zurichPaidLabel() stores Europe/Zurich wall time as Y-m-d H:i.
+                // That date is the same Zurich calendar day chartCampaignDates() uses.
                 if (preg_match('/^(\d{4}-\d{2}-\d{2})/', $paidAt, $match) === 1) {
                     $paid = $match[1];
                 }
@@ -5680,12 +5694,64 @@ class DailyBfSalesEmail {
                 $totals[$region] = round((float) $totals[$region] + (float) $day['regions'][$region], 2);
             }
         }
+        $this->logChartRegionMismatch($digest, $summary, $totals);
         return [
             'dates' => $dates,
             'regions' => $regions,
             'daily' => $daily,
             'totals' => $totals,
         ];
+    }
+
+    /**
+     * Chart region sales can be lower than Booking Summary when a line has
+     * no paid day inside the campaign window. The workbook still attaches.
+     *
+     * @param array<string,mixed> $digest
+     * @param array<string,mixed> $summary
+     * @param array<string,float> $totals
+     * @return void
+     */
+    private function logChartRegionMismatch(array $digest, array $summary, array $totals) {
+        $summaryRegions = (isset($summary['regions']) && is_array($summary['regions'])) ? $summary['regions'] : [];
+        $ordered = [];
+        foreach ($this->summaryRegionOrder() as $region) {
+            $ordered[$region] = true;
+        }
+        $ordered['Unknown'] = true;
+        foreach (array_keys($summaryRegions) as $region) {
+            $ordered[(string) $region] = true;
+        }
+        foreach (array_keys($totals) as $region) {
+            $ordered[(string) $region] = true;
+        }
+        $parts = [];
+        foreach (array_keys($ordered) as $region) {
+            $chartSales = round(isset($totals[$region]) ? (float) $totals[$region] : 0.0, 2);
+            $summarySales = 0.0;
+            if (isset($summaryRegions[$region]['total']) && is_array($summaryRegions[$region]['total'])) {
+                $summarySales = round((float) ($summaryRegions[$region]['total']['sales'] ?? 0), 2);
+            }
+            if (abs($chartSales - $summarySales) > 0.01) {
+                $parts[] = $region . ' chart=' . $this->money($chartSales) . ' summary=' . $this->money($summarySales);
+            }
+        }
+        if ($parts === []) {
+            return;
+        }
+        $reportDate = isset($digest['report_date']) ? (string) $digest['report_date'] : '';
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $reportDate) !== 1) {
+            $reportDate = '';
+        }
+        $message = 'Daily sales chart region totals differ from booking summary: ' . implode('; ', $parts);
+        if ($reportDate !== '') {
+            $message .= ' report_date=' . $reportDate;
+        }
+        try {
+            $this->logger->warning($message, ['report_date' => $reportDate]);
+        } catch (\Throwable $ignored) {
+            error_log($message);
+        }
     }
 
     /**

@@ -4432,6 +4432,185 @@ class DailyBfSalesEmailTest extends TestCase {
         unlink($path);
     }
 
+    public function test_chart_omits_unpaid_and_pre_start_lines_and_logs_the_region_mismatch(): void {
+        $service = $this->wooService();
+        $digest = [
+            'report_date' => '2026-11-03',
+            'campaign_start' => '2026-11-02',
+            'coupon_code' => 'sample-code',
+            'workbook' => [
+                'year' => '2026',
+                'coupon_code' => 'sample-code',
+                'lines' => [
+                    $this->chartWorkbookLine('line-unpaid', 40.0),
+                    $this->chartWorkbookLine('line-before', 25.0),
+                    $this->chartWorkbookLine('line-inside', 10.0),
+                ],
+                'orders' => [
+                    $this->chartWorkbookOrder('line-unpaid', '', 40.0),
+                    $this->chartWorkbookOrder('line-before', '2026-11-01 18:00', 25.0),
+                    $this->chartWorkbookOrder('line-inside', '2026-11-02 09:00', 10.0),
+                ],
+            ],
+        ];
+        $path = sys_get_temp_dir() . '/rr-bf-chart-mismatch-' . uniqid('', true) . '.xlsx';
+        $spreadsheet = null;
+        try {
+            $write = new \ReflectionMethod(DailyBfSalesEmail::class, 'writeWorkbook');
+            $write->setAccessible(true);
+            $write->invoke($service, $digest, $path);
+            $spreadsheet = $this->loadWorkbookWithCharts($path);
+            $this->assertSame(['Booking Summary', '2026', 'Charts'], $spreadsheet->getSheetNames());
+            $summary = $spreadsheet->getSheetByName('Booking Summary');
+            $orders = $spreadsheet->getSheetByName('2026');
+            $charts = $spreadsheet->getSheetByName('Charts');
+            $this->assertNotNull($summary);
+            $this->assertNotNull($orders);
+            $this->assertNotNull($charts);
+            $money = '"CHF"\\ #,##0.00';
+
+            $summaryColumn = $this->columnA($summary);
+            $unknown = $this->rowIndex($summaryColumn, 'Unknown');
+            $winter = $this->rowIndex($summaryColumn, 'Winter Camps', $unknown + 1);
+            $unknownTotal = $this->rowIndex($summaryColumn, 'Total', $unknown + 1);
+            $this->assertNumericCell($summary, 'C' . $winter, 75, $money);
+            $this->assertCalculated($summary, 'C' . $unknownTotal, 75, $money);
+
+            $chartDates = [];
+            $chartColumn = $this->columnA($charts);
+            foreach ($chartColumn as $value) {
+                if ($value === 'Region') {
+                    break;
+                }
+                if ($value !== '' && $value !== 'Date') {
+                    $chartDates[] = $value;
+                }
+            }
+            $this->assertSame(['2026-11-02', '2026-11-03'], $chartDates);
+            $this->assertNotContains('2026-11-01', $chartDates);
+            $inside = $this->rowIndex($chartColumn, '2026-11-02');
+            $after = $this->rowIndex($chartColumn, '2026-11-03');
+            $this->assertNumericCell($charts, 'B' . $inside, 10, $money);
+            $this->assertNumericCell($charts, 'B' . $after, 0, $money);
+            $chartUnknown = $this->rowIndex($chartColumn, 'Unknown');
+            $this->assertNumericCell($charts, 'B' . $chartUnknown, 10, $money);
+
+            $unpaidRow = $this->orderRowByNumber($orders, 'line-unpaid');
+            $beforeRow = $this->orderRowByNumber($orders, 'line-before');
+            $insideRow = $this->orderRowByNumber($orders, 'line-inside');
+            $this->assertNotSame('n', $orders->getCell('A' . $unpaidRow)->getDataType());
+            $this->assertSame('', trim((string) $orders->getCell('A' . $unpaidRow)->getValue()));
+            $this->assertNumericCell($orders, 'J' . $unpaidRow, 40, '#,##0.00');
+            $this->assertSame('n', $orders->getCell('A' . $beforeRow)->getDataType());
+            $beforePaid = \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject(
+                (float) $orders->getCell('A' . $beforeRow)->getValue()
+            );
+            $this->assertSame('2026-11-01 18:00', $beforePaid->format('Y-m-d H:i'));
+            $this->assertNumericCell($orders, 'J' . $beforeRow, 25, '#,##0.00');
+            $insidePaid = \PhpOffice\PhpSpreadsheet\Shared\Date::excelToDateTimeObject(
+                (float) $orders->getCell('A' . $insideRow)->getValue()
+            );
+            $this->assertSame('2026-11-02 09:00', $insidePaid->format('Y-m-d H:i'));
+            $this->assertNumericCell($orders, 'J' . $insideRow, 10, '#,##0.00');
+
+            $warnings = [];
+            foreach ($this->logger->entries as $entry) {
+                if (is_array($entry) && ($entry['level'] ?? '') === 'warning') {
+                    $warnings[] = $entry;
+                }
+            }
+            $this->assertCount(1, $warnings);
+            $this->assertStringContainsString('Unknown chart=10.00 summary=75.00', (string) $warnings[0]['message']);
+            $this->assertStringContainsString('report_date=2026-11-03', (string) $warnings[0]['message']);
+            $this->assertSame('2026-11-03', $warnings[0]['context']['report_date'] ?? null);
+            $this->assertStringNotContainsString('workbook failed', strtolower((string) $warnings[0]['message']));
+
+            $matched = $digest;
+            $matched['workbook']['lines'] = [$this->chartWorkbookLine('line-inside', 10.0)];
+            $matched['workbook']['orders'] = [$this->chartWorkbookOrder('line-inside', '2026-11-02 09:00', 10.0)];
+            $read = new \ReflectionMethod(DailyBfSalesEmail::class, 'chartModel');
+            $read->setAccessible(true);
+            $model = $read->invoke($service, $matched);
+            $this->assertEqualsWithDelta(10.0, (float) $model['totals']['Unknown'], 0.000001);
+            $warningCount = 0;
+            foreach ($this->logger->entries as $entry) {
+                if (is_array($entry) && ($entry['level'] ?? '') === 'warning') {
+                    $warningCount++;
+                }
+            }
+            $this->assertSame(1, $warningCount);
+        } finally {
+            if ($spreadsheet instanceof \PhpOffice\PhpSpreadsheet\Spreadsheet) {
+                $spreadsheet->disconnectWorksheets();
+            }
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+    }
+
+    public function test_workbook_keeps_summary_and_orders_when_charts_sheet_throws(): void {
+        $service = $this->wooService();
+        $failure = new \ReflectionProperty(DailyBfSalesEmail::class, 'chartsSheetFailure');
+        $failure->setAccessible(true);
+        $failure->setValue($service, new \RuntimeException('Charts sheet failed'));
+        $digest = [
+            'report_date' => '2026-11-03',
+            'campaign_start' => '2026-11-02',
+            'coupon_code' => 'sample-code',
+            'workbook' => [
+                'year' => '2026',
+                'coupon_code' => 'sample-code',
+                'lines' => [
+                    $this->chartWorkbookLine('line-inside', 10.0),
+                ],
+                'orders' => [
+                    $this->chartWorkbookOrder('line-inside', '2026-11-02 09:00', 10.0),
+                ],
+            ],
+        ];
+        $path = sys_get_temp_dir() . '/rr-bf-chart-fallback-' . uniqid('', true) . '.xlsx';
+        $spreadsheet = null;
+        try {
+            $write = new \ReflectionMethod(DailyBfSalesEmail::class, 'writeWorkbook');
+            $write->setAccessible(true);
+            $write->invoke($service, $digest, $path);
+            $this->assertFileExists($path);
+            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+            $this->assertSame(['Booking Summary', '2026'], $spreadsheet->getSheetNames());
+            $this->assertNull($spreadsheet->getSheetByName('Charts'));
+            $this->assertSame('Booking Summary', $spreadsheet->getActiveSheet()->getTitle());
+            $summary = $spreadsheet->getSheetByName('Booking Summary');
+            $orders = $spreadsheet->getSheetByName('2026');
+            $this->assertNotNull($summary);
+            $this->assertNotNull($orders);
+            $money = '"CHF"\\ #,##0.00';
+            $summaryColumn = $this->columnA($summary);
+            $unknown = $this->rowIndex($summaryColumn, 'Unknown');
+            $winter = $this->rowIndex($summaryColumn, 'Winter Camps', $unknown + 1);
+            $this->assertNumericCell($summary, 'C' . $winter, 10, $money);
+            $insideRow = $this->orderRowByNumber($orders, 'line-inside');
+            $this->assertNumericCell($orders, 'J' . $insideRow, 10, '#,##0.00');
+            $errors = [];
+            foreach ($this->logger->entries as $entry) {
+                if (is_array($entry) && ($entry['level'] ?? '') === 'error') {
+                    $errors[] = $entry;
+                }
+            }
+            $this->assertCount(1, $errors);
+            $this->assertStringContainsString('Daily sales workbook failed', (string) $errors[0]['message']);
+            $this->assertStringContainsString('Charts sheet failed', (string) $errors[0]['message']);
+            $this->assertStringContainsString('report_date=2026-11-03', (string) $errors[0]['message']);
+        } finally {
+            if ($spreadsheet instanceof \PhpOffice\PhpSpreadsheet\Spreadsheet) {
+                $spreadsheet->disconnectWorksheets();
+            }
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+    }
+
     public function test_workbook_year_is_derived_and_an_empty_digest_does_not_divide_by_zero(): void {
         $service = $this->wooService();
         $path = sys_get_temp_dir() . '/rr-bf-empty-' . uniqid('', true) . '.xlsx';
@@ -6351,6 +6530,52 @@ class DailyBfSalesEmailTest extends TestCase {
      * @param array<string,mixed> $meta
      * @return array<string,mixed>
      */
+    /**
+     * @return array<string,mixed>
+     */
+    private function chartWorkbookLine(string $orderNumber, float $sales): array {
+        return [
+            'region' => 'Unknown',
+            'season_type' => 'Winter Camps',
+            'product_type' => 'Camp',
+            'quantity' => 1,
+            'sales' => $sales,
+            'coupon_qty' => 0,
+            'order_number' => $orderNumber,
+        ];
+    }
+
+    /**
+     * @return array<string,mixed>
+     */
+    private function chartWorkbookOrder(string $orderNumber, string $paidAt, float $amount): array {
+        return [
+            'paid_at' => $paidAt,
+            'order_number' => $orderNumber,
+            'revenue' => $amount,
+            'net_sales' => $amount,
+            'status' => 'Completed',
+            'customer' => '',
+            'customer_type' => 'New',
+            'products' => '1× Sample Camp',
+            'items_sold' => 1,
+            'coupons' => '',
+            'attribution' => '',
+            'language' => 'en',
+            'currency' => 'CHF',
+        ];
+    }
+
+    private function orderRowByNumber(\PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet, string $orderNumber): int {
+        $highest = (int) $sheet->getHighestDataRow();
+        for ($row = 2; $row <= $highest; $row++) {
+            if ((string) $sheet->getCell('B' . $row)->getValue() === $orderNumber) {
+                return $row;
+            }
+        }
+        $this->fail('Missing order ' . $orderNumber);
+    }
+
     private function chartSourceRow($orderId, $paidLocal, $type, $name, array $meta, $net, $final, $tax, $refund): array {
         return [
             'order_id' => (int) $orderId,
