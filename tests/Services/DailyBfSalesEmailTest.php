@@ -4004,11 +4004,15 @@ class DailyBfSalesEmailTest extends TestCase {
         $this->assertDirectoryDoesNotExist(dirname($path));
 
         $spreadsheet = $this->loadWorkbookCopy($mail);
-        $this->assertSame(['Booking Summary', '2026'], $spreadsheet->getSheetNames());
+        $this->assertSame(['Booking Summary', '2026', 'Charts'], $spreadsheet->getSheetNames());
+        $this->assertSame('Booking Summary', $spreadsheet->getActiveSheet()->getTitle());
         $summary = $spreadsheet->getSheetByName('Booking Summary');
         $orders = $spreadsheet->getSheetByName('2026');
+        $charts = $spreadsheet->getSheetByName('Charts');
         $this->assertNotNull($summary);
         $this->assertNotNull($orders);
+        $this->assertNotNull($charts);
+        $this->assertStringNotContainsString('<img', strtolower((string) $mail['message']));
         $this->assertContains('A2:F2', array_values($summary->getMergeCells()));
         $this->assertSame('', (string) $summary->getCell('A1')->getValue());
         $this->assertSame('Black Friday Sales 2026', (string) $summary->getCell('A2')->getValue());
@@ -4173,12 +4177,259 @@ class DailyBfSalesEmailTest extends TestCase {
         $this->assertSame('N. Revenue (formatted)', (string) $orders->getCell('C1')->getValue());
         $this->assertTrue($orders->getStyle('A1')->getFont()->getBold());
         $this->assertFalse($orders->getStyle('A2')->getFont()->getBold());
+        $this->assertSame('Date', (string) $charts->getCell('A1')->getValue());
+        $this->assertSame('Sales', (string) $charts->getCell('B1')->getValue());
+        $this->assertSame('New', (string) $charts->getCell('C1')->getValue());
+        $this->assertSame('Returning', (string) $charts->getCell('D1')->getValue());
+        $this->assertSame('Daily sales', (string) $charts->getCell('P1')->getValue());
+        $this->assertSame('2026-11-01', (string) $charts->getCell('A2')->getValue());
+        $this->assertNumericCell($charts, 'B2', 0, $money);
+        $this->assertNumericCell($charts, 'C2', 0, $money);
+        $this->assertNumericCell($charts, 'D2', 0, $money);
+        $this->assertSame('2026-11-10', (string) $charts->getCell('A11')->getValue());
+        $this->assertNumericCell($charts, 'B11', 1584, $money);
+        $this->assertNumericCell($charts, 'C11', 694, $money);
+        $this->assertNumericCell($charts, 'D11', 890, $money);
+        $this->assertSame('', (string) $charts->getCell('L1')->getValue());
+        $chartBlob = $this->sheetTextBlob($charts);
+        $this->assertStringNotContainsString('@', $chartBlob);
+        $this->assertStringNotContainsString('Sample Parent', $chartBlob);
+        $this->assertStringNotContainsString('French-speaking', $chartBlob);
+        $this->assertStringNotContainsString('German-speaking', $chartBlob);
 
         $blob = $this->sheetTextBlob($summary) . $this->sheetTextBlob($orders);
         $this->assertStringNotContainsString('@', $blob);
         $this->assertStringNotContainsString('ex VAT', $blob);
         $this->assertStringNotContainsString('#DIV/0!', $blob);
         $spreadsheet->disconnectWorksheets();
+    }
+
+    public function test_charts_sheet_ties_daily_region_and_customer_totals(): void {
+        $service = $this->wooService();
+        $returning = [710002 => true, 710004 => true];
+        $GLOBALS['intersoccer_test_wc_get_order_callback'] = static function ($orderId) use ($returning) {
+            $orderId = (int) $orderId;
+            return new class($orderId, !empty($returning[$orderId])) {
+                /** @var int */
+                private $id;
+                /** @var bool */
+                private $returning;
+
+                public function __construct($id, $returning) {
+                    $this->id = (int) $id;
+                    $this->returning = (bool) $returning;
+                }
+
+                public function get_order_number() {
+                    return (string) $this->id;
+                }
+
+                public function get_status() {
+                    return 'completed';
+                }
+
+                public function get_currency() {
+                    return 'CHF';
+                }
+
+                public function is_returning_customer() {
+                    return $this->returning;
+                }
+
+                public function get_billing_first_name() {
+                    return '';
+                }
+
+                public function get_billing_last_name() {
+                    return '';
+                }
+
+                public function get_meta($key, $single = true) {
+                    return '';
+                }
+            };
+        };
+        $rows = [
+            $this->chartSourceRow(710001, '2026-11-01 10:00:00', 'Camp', 'Sample Camp', ['Canton / Region' => 'Stade de Vessy, Champel', 'Season' => 'Winter'], 100, 100, 0, 0),
+            $this->chartSourceRow(710002, '2026-11-01 11:00:00', 'Camp', 'Sample Camp', ['Canton / Region' => 'Cham', 'Season' => 'Winter'], 40, 40, 0, 0),
+            $this->chartSourceRow(710003, '2026-11-03 10:00:00', 'Course', 'Sample Course', ['_intersoccer_canonical_canton' => 'vaud', 'Season' => 'Spring'], 25, 25, 0, 0),
+            $this->chartSourceRow(710004, '2026-11-03 11:00:00', 'Camp', 'Sample Camp', ['Canton / Region' => 'Basel-Landschaft', 'Season' => 'Winter'], 8, 10, 0.77, 2),
+            $this->chartSourceRow(710005, '2026-11-03 12:00:00', 'Course', 'Sample Course', ['_intersoccer_canonical_canton' => 'zurich', 'Season' => 'Spring'], 15, 15, 0, 0),
+            $this->chartSourceRow(710006, '2026-11-03 13:00:00', 'Camp', 'Sample Camp', ['Canton / Region' => 'Championnat', 'Season' => 'Winter'], 5, 5, 0, 0),
+            $this->chartSourceRow(710007, '2026-11-03 14:00:00', 'Camp', 'Sample Camp', ['Canton / Region' => 'Ablex', 'Season' => 'Winter'], 1, 1, 0, 0),
+            $this->chartSourceRow(710008, '2026-11-03 15:00:00', 'Camp', 'Sample Camp', ['Canton / Region' => 'Absolute', 'Season' => 'Winter'], 1, 1, 0, 0),
+            $this->chartSourceRow(710009, '2026-11-03 16:00:00', 'Camp', 'Sample Camp', ['Canton / Region' => 'Neuchatel', 'Season' => 'Winter'], 1, 1, 0, 0),
+            $this->chartSourceRow(710010, '2026-11-03 17:00:00', 'Birthday', 'Sample Party', ['_intersoccer_canonical_canton' => 'zurich', 'Season' => 'Spring'], 50, 50, 0, 0),
+            $this->chartSourceRow(710011, '2026-11-03 18:00:00', 'Tournament', 'Sample Cup', ['_intersoccer_canonical_canton' => 'vaud', 'Season' => 'Summer'], 10, 10, 0, 0),
+        ];
+        $build = new \ReflectionMethod(DailyBfSalesEmail::class, 'workbookFromReport');
+        $build->setAccessible(true);
+        $book = $build->invoke($service, ['data' => $rows], '2026-11-05', '2026-11-01', 'sample-code');
+        $path = sys_get_temp_dir() . '/rr-bf-charts-' . uniqid('', true) . '.xlsx';
+        $write = new \ReflectionMethod(DailyBfSalesEmail::class, 'writeWorkbook');
+        $write->setAccessible(true);
+        $write->invoke($service, [
+            'report_date' => '2026-11-05',
+            'campaign_start' => '2026-11-01',
+            'coupon_code' => 'sample-code',
+            'workbook' => $book,
+        ], $path);
+        $spreadsheet = $this->loadWorkbookWithCharts($path);
+        $this->assertSame(['Booking Summary', '2026', 'Charts'], $spreadsheet->getSheetNames());
+        $this->assertSame('Booking Summary', $spreadsheet->getActiveSheet()->getTitle());
+        $summary = $spreadsheet->getSheetByName('Booking Summary');
+        $orders = $spreadsheet->getSheetByName('2026');
+        $charts = $spreadsheet->getSheetByName('Charts');
+        $this->assertNotNull($summary);
+        $this->assertNotNull($orders);
+        $this->assertNotNull($charts);
+        $money = '"CHF"\\ #,##0.00';
+        $this->assertSame('Date', (string) $charts->getCell('A1')->getValue());
+        $this->assertSame('Sales', (string) $charts->getCell('B1')->getValue());
+        $this->assertSame('New', (string) $charts->getCell('C1')->getValue());
+        $this->assertSame('Returning', (string) $charts->getCell('D1')->getValue());
+        $this->assertSame('Date', (string) $charts->getCell('F1')->getValue());
+        $this->assertSame('Geneva/Versoix', (string) $charts->getCell('G1')->getValue());
+        $this->assertSame('Vaud', (string) $charts->getCell('H1')->getValue());
+        $this->assertSame('Basel', (string) $charts->getCell('I1')->getValue());
+        $this->assertSame('Zug/Cham', (string) $charts->getCell('J1')->getValue());
+        $this->assertSame('Zurich', (string) $charts->getCell('K1')->getValue());
+        $this->assertSame('Unknown', (string) $charts->getCell('L1')->getValue());
+        $this->assertSame('Daily sales', (string) $charts->getCell('P1')->getValue());
+
+        $expectedDays = [
+            '2026-11-01' => ['sales' => 140.0, 'new' => 100.0, 'returning' => 40.0, 'regions' => [100.0, 0.0, 0.0, 40.0, 0.0, 0.0]],
+            '2026-11-02' => ['sales' => 0.0, 'new' => 0.0, 'returning' => 0.0, 'regions' => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]],
+            '2026-11-03' => ['sales' => 66.62, 'new' => 58.0, 'returning' => 8.62, 'regions' => [0.0, 35.0, 8.62, 0.0, 15.0, 8.0]],
+            '2026-11-04' => ['sales' => 0.0, 'new' => 0.0, 'returning' => 0.0, 'regions' => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]],
+            '2026-11-05' => ['sales' => 0.0, 'new' => 0.0, 'returning' => 0.0, 'regions' => [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]],
+        ];
+        $regionLetters = ['G', 'H', 'I', 'J', 'K', 'L'];
+        $row = 2;
+        foreach ($expectedDays as $date => $day) {
+            $this->assertSame('s', $charts->getCell('A' . $row)->getDataType(), $date);
+            $this->assertSame($date, (string) $charts->getCell('A' . $row)->getValue());
+            $this->assertSame($date, (string) $charts->getCell('F' . $row)->getValue());
+            $this->assertNumericCell($charts, 'B' . $row, $day['sales'], $money);
+            $this->assertNumericCell($charts, 'C' . $row, $day['new'], $money);
+            $this->assertNumericCell($charts, 'D' . $row, $day['returning'], $money);
+            $this->assertEqualsWithDelta($day['sales'], $day['new'] + $day['returning'], 0.000001, $date);
+            $regionSum = 0.0;
+            foreach ($regionLetters as $index => $letter) {
+                $this->assertNumericCell($charts, $letter . $row, $day['regions'][$index], $money);
+                $regionSum += $day['regions'][$index];
+            }
+            $this->assertEqualsWithDelta($day['sales'], $regionSum, 0.000001, $date);
+            $row++;
+        }
+        $this->assertSame('', (string) $charts->getCell('A7')->getValue());
+        $this->assertSame('Region', (string) $charts->getCell('A8')->getValue());
+        $this->assertSame('Sales', (string) $charts->getCell('B8')->getValue());
+        $regionTotals = [
+            'Geneva/Versoix' => 100.0,
+            'Vaud' => 35.0,
+            'Basel' => 8.62,
+            'Zug/Cham' => 40.0,
+            'Zurich' => 15.0,
+            'Unknown' => 8.0,
+        ];
+        $totalRow = 9;
+        foreach ($regionTotals as $label => $amount) {
+            $this->assertSame($label, (string) $charts->getCell('A' . $totalRow)->getValue());
+            $this->assertNumericCell($charts, 'B' . $totalRow, $amount, $money);
+            $totalRow++;
+        }
+        $this->assertSame('', (string) $charts->getCell('A15')->getValue());
+
+        $summaryColumn = $this->columnA($summary);
+        $productsLabel = 'Total Products Sold (Courses/Camps/Tournaments)';
+        $products = $this->rowIndex($summaryColumn, $productsLabel);
+        $this->assertCalculated($summary, 'C' . $products, 206.62, $money);
+        $birthday = $this->rowIndex($summaryColumn, 'Birthday Parties');
+        $this->assertSame('-', (string) $summary->getCell('C' . $birthday)->getValue());
+        $this->assertNumericCell($summary, 'C' . $this->rowIndex($summaryColumn, 'NEW CUSTOMERS'), 158, $money);
+        $this->assertNumericCell($summary, 'C' . $this->rowIndex($summaryColumn, 'RETURNING CUSTOMERS'), 48.62, $money);
+        foreach ($regionTotals as $label => $amount) {
+            $header = $this->rowIndex($summaryColumn, $label);
+            $total = $this->rowIndex($summaryColumn, 'Total', $header + 1);
+            $this->assertCalculated($summary, 'C' . $total, $amount, $money);
+        }
+        $refundRow = 0;
+        $partyRow = 0;
+        $highest = (int) $orders->getHighestDataRow();
+        for ($cursor = 2; $cursor <= $highest; $cursor++) {
+            $number = (int) $orders->getCell('B' . $cursor)->getValue();
+            if ($number === 710004) {
+                $refundRow = $cursor;
+            }
+            if ($number === 710010) {
+                $partyRow = $cursor;
+            }
+        }
+        $this->assertGreaterThan(0, $refundRow);
+        $this->assertGreaterThan(0, $partyRow);
+        $this->assertSame('CHF10.77', (string) $orders->getCell('C' . $refundRow)->getValue());
+        $this->assertNumericCell($orders, 'J' . $refundRow, 8.62, '#,##0.00');
+        $this->assertNumericCell($orders, 'J' . $partyRow, 50, '#,##0.00');
+        $this->assertSame('N. Revenue (formatted)', (string) $orders->getCell('C1')->getValue());
+        $this->assertSame('Net Sales', (string) $orders->getCell('J1')->getValue());
+        $this->assertSame('Customer type', (string) $orders->getCell('F1')->getValue());
+
+        $chartBlob = $this->sheetTextBlob($charts);
+        $this->assertStringNotContainsString('@', $chartBlob);
+        $this->assertStringNotContainsString('10.77', $chartBlob);
+        $this->assertStringNotContainsString('French-speaking', $chartBlob);
+        $this->assertStringNotContainsString('German-speaking', $chartBlob);
+        $this->assertStringNotContainsString('Birthday', $chartBlob);
+        $this->assertStringNotContainsString('710001', $chartBlob);
+        $this->assertStringNotContainsString('CHF50.00', $chartBlob);
+
+        $drawn = [];
+        foreach ($charts->getChartCollection() as $chart) {
+            $drawn[] = $chart;
+        }
+        $this->assertCount(4, $drawn);
+        $this->assertSame('Daily sales', $this->chartTitleText($drawn[0]));
+        $this->assertSame('New vs returning customers', $this->chartTitleText($drawn[1]));
+        $this->assertSame('Daily sales by region', $this->chartTitleText($drawn[2]));
+        $this->assertSame('Sales by region', $this->chartTitleText($drawn[3]));
+        $this->assertSame(
+            ['barChart', 'clustered', 'col'],
+            $this->chartShape($drawn[0])
+        );
+        $this->assertSame(
+            ['barChart', 'stacked', 'col'],
+            $this->chartShape($drawn[1])
+        );
+        $this->assertSame(
+            ['barChart', 'stacked', 'col'],
+            $this->chartShape($drawn[2])
+        );
+        $this->assertSame(
+            ['barChart', 'clustered', 'col'],
+            $this->chartShape($drawn[3])
+        );
+        $this->assertSame(['Charts!$P$1'], $this->chartLabelFormulas($drawn[0]));
+        $this->assertSame(['Charts!$A$2:$A$6'], $this->chartCategoryFormulas($drawn[0]));
+        $this->assertSame(['Charts!$B$2:$B$6'], $this->chartValueFormulas($drawn[0]));
+        $this->assertSame(['Charts!$C$1', 'Charts!$D$1'], $this->chartLabelFormulas($drawn[1]));
+        $this->assertSame(['Charts!$A$2:$A$6', 'Charts!$A$2:$A$6'], $this->chartCategoryFormulas($drawn[1]));
+        $this->assertSame(['Charts!$C$2:$C$6', 'Charts!$D$2:$D$6'], $this->chartValueFormulas($drawn[1]));
+        $this->assertSame(
+            ['Charts!$G$1', 'Charts!$H$1', 'Charts!$I$1', 'Charts!$J$1', 'Charts!$K$1', 'Charts!$L$1'],
+            $this->chartLabelFormulas($drawn[2])
+        );
+        $this->assertSame(['Charts!$F$2:$F$6'], array_values(array_unique($this->chartCategoryFormulas($drawn[2]))));
+        $this->assertSame(
+            ['Charts!$G$2:$G$6', 'Charts!$H$2:$H$6', 'Charts!$I$2:$I$6', 'Charts!$J$2:$J$6', 'Charts!$K$2:$K$6', 'Charts!$L$2:$L$6'],
+            $this->chartValueFormulas($drawn[2])
+        );
+        $this->assertSame(['Charts!$B$8'], $this->chartLabelFormulas($drawn[3]));
+        $this->assertSame(['Charts!$A$9:$A$14'], $this->chartCategoryFormulas($drawn[3]));
+        $this->assertSame(['Charts!$B$9:$B$14'], $this->chartValueFormulas($drawn[3]));
+
+        $spreadsheet->disconnectWorksheets();
+        unlink($path);
     }
 
     public function test_workbook_year_is_derived_and_an_empty_digest_does_not_divide_by_zero(): void {
@@ -4583,7 +4834,11 @@ class DailyBfSalesEmailTest extends TestCase {
         $this->assertSame('intersoccer-bf-sales-2026-11-28.xlsx', basename((string) $mail['attachments'][0]));
         $this->assertFileDoesNotExist($mail['attachments'][0]);
         $spreadsheet = $this->loadWorkbookCopy($mail);
-        $this->assertSame(['Booking Summary', '2026'], $spreadsheet->getSheetNames());
+        $this->assertSame(['Booking Summary', '2026', 'Charts'], $spreadsheet->getSheetNames());
+        $this->assertSame('Booking Summary', $spreadsheet->getActiveSheet()->getTitle());
+        $charts = $spreadsheet->getSheetByName('Charts');
+        $this->assertNotNull($charts);
+        $this->assertSame('Date', (string) $charts->getCell('A1')->getValue());
         $spreadsheet->disconnectWorksheets();
     }
 
@@ -6090,6 +6345,98 @@ class DailyBfSalesEmailTest extends TestCase {
 
     private function cents(float $amount): string {
         return number_format($amount, 2, '.', '');
+    }
+
+    /**
+     * @param array<string,mixed> $meta
+     * @return array<string,mixed>
+     */
+    private function chartSourceRow($orderId, $paidLocal, $type, $name, array $meta, $net, $final, $tax, $refund): array {
+        return [
+            'order_id' => (int) $orderId,
+            'line_quantity' => 1,
+            'product_type' => (string) $type,
+            'order_item_name' => (string) $name,
+            'net_ex_vat' => $net,
+            'final_price_raw' => $final,
+            'line_tax_amount' => $tax,
+            'reimbursement_raw' => $refund,
+            'discount_codes' => '',
+            'date_paid_gmt' => (string) $this->unix((string) $paidLocal),
+            'order_date_local' => (string) $paidLocal,
+            'line_meta' => $meta,
+        ];
+    }
+
+    private function loadWorkbookWithCharts(string $path): \PhpOffice\PhpSpreadsheet\Spreadsheet {
+        return \PhpOffice\PhpSpreadsheet\IOFactory::load(
+            $path,
+            \PhpOffice\PhpSpreadsheet\Reader\IReader::LOAD_WITH_CHARTS
+        );
+    }
+
+    private function chartTitleText(\PhpOffice\PhpSpreadsheet\Chart\Chart $chart): string {
+        $title = $chart->getTitle();
+        if ($title === null) {
+            return '';
+        }
+        return $title->getCaptionText();
+    }
+
+    /**
+     * @return array{0:string,1:string,2:string}
+     */
+    private function chartShape(\PhpOffice\PhpSpreadsheet\Chart\Chart $chart): array {
+        $series = $this->chartDataSeries($chart);
+        return [
+            (string) $series->getPlotType(),
+            (string) $series->getPlotGrouping(),
+            (string) $series->getPlotDirection(),
+        ];
+    }
+
+    private function chartDataSeries(\PhpOffice\PhpSpreadsheet\Chart\Chart $chart): \PhpOffice\PhpSpreadsheet\Chart\DataSeries {
+        $plot = $chart->getPlotArea();
+        $this->assertNotNull($plot);
+        $groups = array_values($plot->getPlotGroup());
+        $this->assertNotEmpty($groups);
+        return $groups[0];
+    }
+
+    /**
+     * @return array<int,string>
+     */
+    private function chartLabelFormulas(\PhpOffice\PhpSpreadsheet\Chart\Chart $chart): array {
+        return $this->chartFormulas($this->chartDataSeries($chart)->getPlotLabels());
+    }
+
+    /**
+     * @return array<int,string>
+     */
+    private function chartCategoryFormulas(\PhpOffice\PhpSpreadsheet\Chart\Chart $chart): array {
+        return $this->chartFormulas($this->chartDataSeries($chart)->getPlotCategories());
+    }
+
+    /**
+     * @return array<int,string>
+     */
+    private function chartValueFormulas(\PhpOffice\PhpSpreadsheet\Chart\Chart $chart): array {
+        return $this->chartFormulas($this->chartDataSeries($chart)->getPlotValues());
+    }
+
+    /**
+     * @param array<int|string,\PhpOffice\PhpSpreadsheet\Chart\DataSeriesValues|bool> $items
+     * @return array<int,string>
+     */
+    private function chartFormulas(array $items): array {
+        $formulas = [];
+        foreach ($items as $item) {
+            if (!$item instanceof \PhpOffice\PhpSpreadsheet\Chart\DataSeriesValues) {
+                continue;
+            }
+            $formulas[] = str_replace("'", '', (string) $item->getDataSource());
+        }
+        return $formulas;
     }
 
     private function bookingSql(): string {
