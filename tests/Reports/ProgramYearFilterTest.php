@@ -8,6 +8,7 @@ use InterSoccer\ReportsRosters\Data\Models\Player;
 use InterSoccer\ReportsRosters\Data\Models\Roster;
 use InterSoccer\ReportsRosters\Data\Repositories\RosterRepository;
 use InterSoccer\ReportsRosters\Services\RosterBuilder;
+use InterSoccer\ReportsRosters\Services\RosterExportService;
 use InterSoccer\ReportsRosters\Services\RosterListingService;
 use InterSoccer\ReportsRosters\Tests\TestCase;
 use Mockery;
@@ -1042,6 +1043,197 @@ class ProgramYearFilterTest extends TestCase {
         $this->assertNotFalse($if_at, $function);
         $condition = substr($prefix, $if_at, $button_at - $if_at);
         $this->assertStringContainsString('$program_year_filter_active', $condition, $function);
+    }
+
+    /**
+     * Regression: one event signature can hold rows from more than one program year.
+     * A year-filtered list export must return only that year's rows. No year filter
+     * returns every row of the signature. A missing program_year column adds no predicate.
+     *
+     * @return void
+     */
+    public function test_signature_export_keeps_program_year_on_each_row(): void {
+        $signature = 'sig-mixed-year';
+        $fixtures = [
+            ['player_name' => 'Fixture Player 2026', 'program_year' => 2026],
+            ['player_name' => 'Fixture Player 2027', 'program_year' => 2027],
+            ['player_name' => 'Fixture Player No Year', 'program_year' => null],
+        ];
+        $all_names = ['Fixture Player 2026', 'Fixture Player 2027', 'Fixture Player No Year'];
+
+        $GLOBALS['intersoccer_rosters_program_year_column_override'] = true;
+
+        $year_2026 = $this->exportRowsForSignatureYear($signature, $fixtures, '2026');
+        $this->assertSame(['Fixture Player 2026'], array_column($year_2026['rows'], 'player_name'));
+        $this->assertStringContainsString('event_signature IN', $year_2026['sql']);
+        $this->assertStringContainsString('program_year = %d', $year_2026['sql']);
+        $this->assertContains(2026, $year_2026['params']);
+        $this->assertNotContains(2027, $year_2026['params']);
+
+        $year_2027 = $this->exportRowsForSignatureYear($signature, $fixtures, '2027');
+        $this->assertSame(['Fixture Player 2027'], array_column($year_2027['rows'], 'player_name'));
+        $this->assertContains(2027, $year_2027['params']);
+        $this->assertNotContains(2026, $year_2027['params']);
+
+        $unfiltered = $this->exportRowsForSignatureYear($signature, $fixtures, null);
+        $this->assertSame($all_names, array_column($unfiltered['rows'], 'player_name'));
+        $this->assertStringNotContainsString('program_year', $unfiltered['sql']);
+
+        foreach (['', 'all', 'ALL'] as $open) {
+            $open_year = $this->exportRowsForSignatureYear($signature, $fixtures, $open);
+            $this->assertSame($all_names, array_column($open_year['rows'], 'player_name'), $open === '' ? 'empty' : $open);
+            $this->assertStringNotContainsString('program_year', $open_year['sql']);
+        }
+
+        $unknown = $this->exportRowsForSignatureYear($signature, $fixtures, 'unknown');
+        $this->assertSame(['Fixture Player No Year'], array_column($unknown['rows'], 'player_name'));
+        $this->assertStringContainsString('program_year IS NULL', $unknown['sql']);
+        $this->assertStringNotContainsString('program_year =', $unknown['sql']);
+
+        $by_signature = $this->exportRowsForSignatureYear($signature, $fixtures, '2026', false);
+        $this->assertSame(['Fixture Player 2026'], array_column($by_signature['rows'], 'player_name'));
+        $this->assertStringContainsString('event_signature = %s', $by_signature['sql']);
+        $this->assertStringContainsString('program_year = %d', $by_signature['sql']);
+        $this->assertContains(2026, $by_signature['params']);
+
+        $GLOBALS['intersoccer_rosters_program_year_column_override'] = false;
+        $missing_column = $this->exportRowsForSignatureYear($signature, $fixtures, '2026');
+        $this->assertSame($all_names, array_column($missing_column['rows'], 'player_name'));
+        $this->assertStringNotContainsString('program_year', strtolower($missing_column['sql']));
+    }
+
+    /**
+     * Camps, courses (including Consolidated), girls-only, and tournaments pass Program Year
+     * into the shared signature reload. Other Events and All Rosters do not.
+     *
+     * @return void
+     */
+    public function test_year_honoring_exports_pass_program_year_and_other_exports_do_not(): void {
+        $filter = ['program_year' => '2026', 'season' => 'Winter'];
+        foreach (['camps', 'courses', 'girls_only', 'tournaments'] as $type) {
+            $year = intersoccer_roster_export_program_year_for_row_query($type, $filter);
+            $this->assertSame('2026', $year, $type);
+            $row_filters = intersoccer_export_signature_row_filters(['sig-mixed-year'], $year);
+            $this->assertSame('2026', $row_filters['program_year'], $type);
+            $this->assertTrue($row_filters['use_fields'], $type);
+            $this->assertSame(['sig-mixed-year'], $row_filters['event_signatures'], $type);
+        }
+
+        $this->assertSame('', intersoccer_roster_export_program_year_for_row_query('camps', []));
+        $open = intersoccer_export_signature_row_filters(['sig-mixed-year'], '');
+        $this->assertSame('', $open['program_year']);
+
+        foreach (['other', 'all'] as $type) {
+            $this->assertNull(intersoccer_roster_export_program_year_for_row_query($type, $filter), $type);
+        }
+        $ignored = intersoccer_export_signature_row_filters(['sig-mixed-year'], null);
+        $this->assertArrayNotHasKey('program_year', $ignored);
+        $this->assertSame(['sig-mixed-year'], $ignored['event_signatures']);
+
+        $handler = (string) file_get_contents(dirname(__DIR__, 2) . '/includes/roster-export-all-handler.php');
+        $this->assertSame(2, substr_count($handler, 'intersoccer_roster_export_program_year_for_row_query'));
+        $this->assertSame(2, substr_count($handler, 'intersoccer_export_signature_row_filters'));
+        $this->assertSame(1, preg_match_all(
+            '/intersoccer_export_stream_csv_from_signatures\(\s*\$signatures,\s*\$export_type,\s*intersoccer_roster_export_program_year_for_row_query\(\$export_type,\s*\$filter\)\s*\)/',
+            $handler
+        ));
+        $this->assertStringContainsString("intersoccer_export_stream_csv_from_signatures(\$signatures, 'other')", $handler);
+        $this->assertStringContainsString("intersoccer_export_stream_csv_from_signatures(\$signatures, 'all')", $handler);
+        $this->assertDoesNotMatchRegularExpression(
+            "/intersoccer_export_stream_csv_from_signatures\\(\\\$signatures, '(other|all)',/",
+            $handler
+        );
+    }
+
+    /**
+     * @param array<int,array<string,mixed>> $fixtures
+     * @param mixed                          $program_year Null omits the filter.
+     * @param bool                           $use_fields   False uses the variation signature path.
+     * @return array{rows:array<int,array<string,mixed>>,sql:string,params:array<int,mixed>}
+     */
+    private function exportRowsForSignatureYear(string $signature, array $fixtures, $program_year, bool $use_fields = true): array {
+        global $wpdb;
+        $previous = $wpdb;
+        $captured_sql = '';
+        $captured_params = [];
+
+        $wpdb = Mockery::mock('wpdb');
+        $wpdb->prefix = 'wp_';
+        $wpdb->last_error = '';
+        $wpdb->shouldReceive('esc_like')->andReturnUsing(static function ($value) {
+            return (string) $value;
+        });
+        $wpdb->shouldReceive('prepare')->andReturnUsing(function ($sql, ...$args) use (&$captured_sql, &$captured_params) {
+            $captured_sql = (string) $sql;
+            $flat = [];
+            foreach ($args as $arg) {
+                if (is_array($arg)) {
+                    foreach ($arg as $item) {
+                        $flat[] = $item;
+                    }
+                    continue;
+                }
+                $flat[] = $arg;
+            }
+            $captured_params = $flat;
+            $index = 0;
+
+            return (string) preg_replace_callback('/%[dfs]/', static function ($match) use (&$flat, &$index) {
+                $value = $flat[$index] ?? '';
+                $index++;
+                if ($match[0] === '%d') {
+                    return (string) (int) $value;
+                }
+                if ($match[0] === '%f') {
+                    return (string) (float) $value;
+                }
+
+                return "'" . str_replace("'", "''", (string) $value) . "'";
+            }, (string) $sql);
+        });
+        $wpdb->shouldReceive('get_results')->andReturnUsing(function ($sql) use ($fixtures) {
+            $sql = (string) $sql;
+            $matched = $fixtures;
+            if (preg_match('/program_year\s+IS\s+NULL/', $sql)) {
+                $matched = array_values(array_filter($matched, static function ($row) {
+                    return !array_key_exists('program_year', $row) || $row['program_year'] === null || $row['program_year'] === '';
+                }));
+            } elseif (preg_match('/program_year\s*=\s*(\d+)/', $sql, $found)) {
+                $year = (int) $found[1];
+                $matched = array_values(array_filter($matched, static function ($row) use ($year) {
+                    return array_key_exists('program_year', $row) && $row['program_year'] !== null && (int) $row['program_year'] === $year;
+                }));
+            }
+
+            return array_map(static function ($row) {
+                return ['player_name' => (string) ($row['player_name'] ?? '')];
+            }, $matched);
+        });
+
+        try {
+            $database = Mockery::mock(Database::class);
+            $database->shouldReceive('get_wpdb')->andReturn($wpdb);
+            $service = new RosterExportService(new Logger(), $database);
+            if ($use_fields) {
+                $filters = intersoccer_export_signature_row_filters([$signature], $program_year);
+            } else {
+                $filters = [
+                    'use_fields' => false,
+                    'event_signature' => $signature,
+                ];
+                if ($program_year !== null) {
+                    $filters['program_year'] = $program_year;
+                }
+            }
+
+            return [
+                'rows' => $service->getExportRows($filters),
+                'sql' => $captured_sql,
+                'params' => $captured_params,
+            ];
+        } finally {
+            $wpdb = $previous;
+        }
     }
 }
 

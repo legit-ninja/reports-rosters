@@ -102,9 +102,49 @@ function intersoccer_export_all_rosters_signatures_sql(array $filter, array $con
 }
 
 /**
+ * Row filters for the signature CSV reload.
+ * A null program year means this export ignores Program Year (Other Events, All Rosters).
+ * Camps, courses (including Consolidated), girls-only, and tournaments pass the current filter.
+ *
  * @param string[] $signatures
+ * @param mixed    $program_year
+ * @return array<string,mixed>
  */
-function intersoccer_export_stream_csv_from_signatures(array $signatures, string $slug): void {
+function intersoccer_export_signature_row_filters(array $signatures, $program_year = null): array {
+    $filters = [
+        'use_fields' => true,
+        'event_signatures' => array_values($signatures),
+        'activity_types' => ['Camp', 'Course', 'Tournament', 'Girls Only', 'Camp, Girls Only', "Camp, Girls' only", 'Course, Girls Only', "Course, Girls' only", 'Tournament, Girls Only', "Tournament, Girls' only", 'Birthday', 'Other'],
+    ];
+    if ($program_year !== null) {
+        $filters['program_year'] = is_scalar($program_year) ? (string) $program_year : '';
+    }
+
+    return $filters;
+}
+
+/**
+ * Program Year for the row reload, or null when this export type ignores it.
+ * Camps, courses (including Consolidated), girls-only, and tournaments honor it.
+ *
+ * @param string              $export_type
+ * @param array<string,mixed> $filter
+ * @return string|null
+ */
+function intersoccer_roster_export_program_year_for_row_query($export_type, array $filter) {
+    $honors_program_year = ['camps', 'courses', 'girls_only', 'tournaments'];
+    if (!in_array((string) $export_type, $honors_program_year, true)) {
+        return null;
+    }
+
+    return array_key_exists('program_year', $filter) ? (string) $filter['program_year'] : '';
+}
+
+/**
+ * @param string[] $signatures
+ * @param mixed    $program_year Null when the export type ignores Program Year.
+ */
+function intersoccer_export_stream_csv_from_signatures(array $signatures, string $slug, $program_year = null): void {
     if ($signatures === []) {
         wp_die(esc_html__('No roster data found for export.', 'intersoccer-reports-rosters'));
     }
@@ -112,16 +152,13 @@ function intersoccer_export_stream_csv_from_signatures(array $signatures, string
         wp_die(esc_html__('Export services are not available.', 'intersoccer-reports-rosters'));
     }
     $export_service = intersoccer_oop_get_roster_export_service();
-    $activity_types = ['Camp', 'Course', 'Tournament', 'Girls Only', 'Camp, Girls Only', "Camp, Girls' only", 'Course, Girls Only', "Course, Girls' only", 'Tournament, Girls Only', "Tournament, Girls' only", 'Birthday', 'Other'];
     $chunk_size = 800;
     $chunks = array_chunk($signatures, $chunk_size);
     $all_rows = [];
     foreach ($chunks as $chunk) {
-        $part = $export_service->getExportRows([
-            'use_fields' => true,
-            'event_signatures' => $chunk,
-            'activity_types' => $activity_types,
-        ]);
+        $part = $export_service->getExportRows(
+            intersoccer_export_signature_row_filters($chunk, $program_year)
+        );
         if (is_array($part) && $part !== []) {
             $all_rows = array_merge($all_rows, $part);
         }
@@ -347,7 +384,11 @@ function intersoccer_export_all_rosters_handler(): void {
         wp_die(esc_html__('No roster groups match the current filters for export.', 'intersoccer-reports-rosters'));
     }
 
-    intersoccer_export_stream_csv_from_signatures($signatures, $export_type);
+    intersoccer_export_stream_csv_from_signatures(
+        $signatures,
+        $export_type,
+        intersoccer_roster_export_program_year_for_row_query($export_type, $filter)
+    );
 }
 
 add_action('wp_ajax_intersoccer_export_all_rosters', 'intersoccer_export_all_rosters_handler');

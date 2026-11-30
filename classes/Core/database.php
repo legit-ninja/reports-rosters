@@ -1156,26 +1156,11 @@ class Database {
      * @return array{sql:string,value?:int}|null
      */
     private function listing_program_year_condition($value) {
-        if (is_array($value) || $value === null || $value === '') {
-            if ($value === null) {
-                return ['sql' => 'r.program_year IS NULL'];
-            }
+        if (!function_exists('intersoccer_roster_program_year_filter_clause')) {
             return null;
         }
-        $raw = trim((string) $value);
-        $unknown = function_exists('intersoccer_roster_program_year_unknown_value')
-            ? intersoccer_roster_program_year_unknown_value()
-            : 'unknown';
-        if ($raw === $unknown) {
-            return ['sql' => 'r.program_year IS NULL'];
-        }
-        if (!preg_match('/^(19|20)\d{2}$/', $raw)) {
-            return null;
-        }
-        return [
-            'sql' => 'r.program_year = %d',
-            'value' => (int) $raw,
-        ];
+
+        return intersoccer_roster_program_year_filter_clause($value, 'r.program_year');
     }
 
     /**

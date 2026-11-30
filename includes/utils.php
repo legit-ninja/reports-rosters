@@ -8169,6 +8169,77 @@ if (!function_exists('intersoccer_roster_program_year_unknown_value')) {
     }
 }
 
+if (!function_exists('intersoccer_roster_normalise_program_year_filter')) {
+    /**
+     * Normalise a Program Year list or export filter.
+     * Empty and "all" (any case) mean no year predicate. "unknown" stays unknown.
+     * A calendar year stays the four-digit string. Anything else is empty.
+     *
+     * @param mixed $value
+     * @return string
+     */
+    function intersoccer_roster_normalise_program_year_filter($value) {
+        if (is_array($value)) {
+            return '';
+        }
+        $value = function_exists('sanitize_text_field')
+            ? sanitize_text_field((string) $value)
+            : trim((string) $value);
+        if ($value === '' || strcasecmp($value, 'all') === 0) {
+            return '';
+        }
+        $unknown = function_exists('intersoccer_roster_program_year_unknown_value')
+            ? intersoccer_roster_program_year_unknown_value()
+            : 'unknown';
+        if ($value === $unknown) {
+            return $unknown;
+        }
+
+        return preg_match('/^(19|20)\d{2}$/', $value) ? $value : '';
+    }
+}
+
+if (!function_exists('intersoccer_roster_program_year_filter_clause')) {
+    /**
+     * SQL predicate for a Program Year filter, shared by roster lists and exports.
+     * PHP null and the request value "unknown" are IS NULL. A calendar year uses %d.
+     * Empty, "all", and any other value add no predicate. Returns null when the
+     * program_year column is not on the table, so callers must not mention it.
+     *
+     * @param mixed  $value
+     * @param string $column Bare or qualified column name.
+     * @return array{sql:string,value?:int}|null
+     */
+    function intersoccer_roster_program_year_filter_clause($value, $column = 'program_year') {
+        if (!function_exists('intersoccer_rosters_program_year_column_exists')
+            || !intersoccer_rosters_program_year_column_exists()) {
+            return null;
+        }
+        if (!is_string($column) || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$/', $column)) {
+            return null;
+        }
+        if (is_array($value)) {
+            return null;
+        }
+        if ($value === null) {
+            return ['sql' => $column . ' IS NULL'];
+        }
+        $normalised = intersoccer_roster_normalise_program_year_filter($value);
+        if ($normalised === '') {
+            return null;
+        }
+        $unknown = intersoccer_roster_program_year_unknown_value();
+        if ($normalised === $unknown) {
+            return ['sql' => $column . ' IS NULL'];
+        }
+
+        return [
+            'sql' => $column . ' = %d',
+            'value' => (int) $normalised,
+        ];
+    }
+}
+
 if (!function_exists('intersoccer_roster_program_year_for_storage')) {
     /**
      * Program year to store on a roster row.

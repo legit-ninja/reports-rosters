@@ -206,6 +206,9 @@ class RosterListingService {
      * @param mixed $value
      */
     private function normaliseProgramYearFilter($value): string {
+        if (function_exists('intersoccer_roster_normalise_program_year_filter')) {
+            return intersoccer_roster_normalise_program_year_filter($value);
+        }
         $value = sanitize_text_field((string) $value);
         if ($value === '' || strcasecmp($value, 'all') === 0) {
             return '';
