@@ -1357,6 +1357,43 @@ function intersoccer_rosters_admin_print_girls_only_filter($current) {
 }
 
 /**
+ * Print the Program Year dropdown. English admin label. Value "unknown" means SQL NULL.
+ *
+ * @param string             $selected
+ * @param array<int,int|string> $years
+ */
+function intersoccer_rosters_admin_print_program_year_filter($selected, array $years) {
+    $selected = sanitize_text_field((string) $selected);
+    $unknown = function_exists('intersoccer_roster_program_year_unknown_value')
+        ? intersoccer_roster_program_year_unknown_value()
+        : 'unknown';
+    $clean = [];
+    foreach ($years as $year) {
+        $year = (int) $year;
+        if ($year >= 1900 && $year <= 2100) {
+            $clean[$year] = $year;
+        }
+    }
+    rsort($clean, SORT_NUMERIC);
+    if (preg_match('/^(19|20)\d{2}$/', $selected) && !isset($clean[(int) $selected])) {
+        $clean[(int) $selected] = (int) $selected;
+        rsort($clean, SORT_NUMERIC);
+    }
+    ?>
+    <div class="filter-group">
+        <label>Program Year</label>
+        <select name="program_year" onchange="this.form.submit()">
+            <option value="">All Years</option>
+            <?php foreach ($clean as $year) : ?>
+                <option value="<?php echo esc_attr((string) $year); ?>" <?php selected($selected, (string) $year); ?>><?php echo esc_html((string) $year); ?></option>
+            <?php endforeach; ?>
+            <option value="<?php echo esc_attr($unknown); ?>" <?php selected($selected, $unknown); ?>>No Year</option>
+        </select>
+    </div>
+    <?php
+}
+
+/**
  * Unified Rosters admin page — dispatches by Activity Type (Camps / Courses / Tournaments).
  *
  * Girls Only is filtered via girls_only_mode (All / Yes / No), not a peer Activity Type.
@@ -1428,7 +1465,7 @@ function intersoccer_render_camps_page() {
     $activity_type = $unified ? intersoccer_rosters_admin_activity_type_from_request() : 'camps';
 
     if (function_exists('intersoccer_rosters_bootstrap_saved_list_filters')) {
-        $filter_keys = ['season', 'venue', 'camp_terms', 'age_group', 'city', 'status', 'girls_only_mode'];
+        $filter_keys = ['season', 'venue', 'camp_terms', 'age_group', 'city', 'status', 'girls_only_mode', 'program_year'];
         if ($unified) {
             $filter_keys[] = 'activity_type';
             intersoccer_rosters_bootstrap_saved_list_filters('rosters_camps', $filter_keys, true);
@@ -1456,6 +1493,7 @@ function intersoccer_render_camps_page() {
     }
 
     $selected_season = isset($_GET['season']) ? sanitize_text_field($_GET['season']) : '';
+    $selected_program_year = isset($_GET['program_year']) ? sanitize_text_field($_GET['program_year']) : '';
     $selected_venue = isset($_GET['venue']) ? sanitize_text_field($_GET['venue']) : '';
     $selected_camp_terms = isset($_GET['camp_terms']) ? sanitize_text_field($_GET['camp_terms']) : '';
     $selected_age_group = isset($_GET['age_group']) ? sanitize_text_field($_GET['age_group']) : '';
@@ -1469,6 +1507,7 @@ function intersoccer_render_camps_page() {
     $result = $service->getCampListings(
         [
             'season' => $selected_season,
+            'program_year' => $selected_program_year,
             'venue' => $selected_venue,
             'camp_terms' => $selected_camp_terms,
             'age_group' => $selected_age_group,
@@ -1489,6 +1528,7 @@ function intersoccer_render_camps_page() {
     $display_groups = $result['display_groups'];
     $grouped = $result['grouped'];
     $all_seasons = $result['filters']['seasons'];
+    $all_program_years = isset($result['filters']['program_years']) ? (array) $result['filters']['program_years'] : [];
     $all_venues = $result['filters']['venues'];
     $all_camp_terms = $result['filters']['camp_terms'];
     $all_age_groups = $result['filters']['age_groups'];
@@ -1570,6 +1610,7 @@ function intersoccer_render_camps_page() {
                 if (function_exists('intersoccer_rosters_print_export_filter_hidden_fields')) {
                     intersoccer_rosters_print_export_filter_hidden_fields([
                         'season' => $selected_season,
+                        'program_year' => $selected_program_year,
                         'venue' => $selected_venue,
                         'camp_terms' => $selected_camp_terms,
                         'age_group' => $selected_age_group,
@@ -1630,6 +1671,7 @@ function intersoccer_render_camps_page() {
                 <?php endforeach; ?>
             </select>
         </div>
+        <?php intersoccer_rosters_admin_print_program_year_filter($selected_program_year, $all_program_years); ?>
         <div class="filter-group">
             <label>Venue</label>
             <select name="venue" onchange="this.form.submit()">
@@ -1876,7 +1918,7 @@ function intersoccer_render_courses_page() {
     $activity_type = $unified ? intersoccer_rosters_admin_activity_type_from_request() : 'courses';
 
     if (function_exists('intersoccer_rosters_bootstrap_saved_list_filters')) {
-        $filter_keys = ['season', 'venue', 'course_day', 'age_group', 'city', 'status', 'girls_only_mode'];
+        $filter_keys = ['season', 'venue', 'course_day', 'age_group', 'city', 'status', 'girls_only_mode', 'program_year'];
         if ($unified) {
             $filter_keys[] = 'activity_type';
             intersoccer_rosters_bootstrap_saved_list_filters('rosters_courses', $filter_keys, true);
@@ -1907,6 +1949,7 @@ function intersoccer_render_courses_page() {
     $girls_only_mode = intersoccer_rosters_admin_girls_only_mode_from_request();
 
     $selected_season = isset($_GET['season']) ? sanitize_text_field($_GET['season']) : '';
+    $selected_program_year = isset($_GET['program_year']) ? sanitize_text_field($_GET['program_year']) : '';
     $selected_venue = isset($_GET['venue']) ? sanitize_text_field($_GET['venue']) : '';
     $selected_course_day = isset($_GET['course_day']) ? sanitize_text_field($_GET['course_day']) : '';
     $selected_age_group = isset($_GET['age_group']) ? sanitize_text_field($_GET['age_group']) : '';
@@ -1917,6 +1960,7 @@ function intersoccer_render_courses_page() {
     $result = $service->getCourseListings(
         [
             'season' => $selected_season,
+            'program_year' => $selected_program_year,
             'venue' => $selected_venue,
             'course_day' => $selected_course_day,
             'age_group' => $selected_age_group,
@@ -1937,6 +1981,7 @@ function intersoccer_render_courses_page() {
     $display_groups = $result['display_groups'];
     $grouped = $result['grouped'];
     $all_seasons = $result['filters']['seasons'];
+    $all_program_years = isset($result['filters']['program_years']) ? (array) $result['filters']['program_years'] : [];
     $all_venues = $result['filters']['venues'];
     $all_course_days = $result['filters']['course_days'];
     $all_age_groups = $result['filters']['age_groups'];
@@ -2019,6 +2064,7 @@ function intersoccer_render_courses_page() {
                 if (function_exists('intersoccer_rosters_print_export_filter_hidden_fields')) {
                     intersoccer_rosters_print_export_filter_hidden_fields([
                         'season' => $selected_season,
+                        'program_year' => $selected_program_year,
                         'venue' => $selected_venue,
                         'course_day' => $selected_course_day,
                         'age_group' => $selected_age_group,
@@ -2079,6 +2125,7 @@ function intersoccer_render_courses_page() {
                         <?php endforeach; ?>
                     </select>
                 </div>
+                <?php intersoccer_rosters_admin_print_program_year_filter($selected_program_year, $all_program_years); ?>
                 <div class="filter-group">
                     <label>Venue</label>
                     <select name="venue" onchange="this.form.submit()">
@@ -2361,7 +2408,7 @@ function intersoccer_render_girls_only_page() {
     $activity_type = $unified ? intersoccer_rosters_admin_activity_type_from_request() : 'girls_only';
 
     if (function_exists('intersoccer_rosters_bootstrap_saved_list_filters')) {
-        $filter_keys = ['season', 'type', 'venue', 'camp_terms', 'course_day', 'age_group', 'city', 'status'];
+        $filter_keys = ['season', 'type', 'venue', 'camp_terms', 'course_day', 'age_group', 'city', 'status', 'program_year'];
         if ($unified) {
             $filter_keys[] = 'activity_type';
             intersoccer_rosters_bootstrap_saved_list_filters('rosters_girls_only', $filter_keys, false);
@@ -2415,6 +2462,7 @@ function intersoccer_render_girls_only_page() {
     }
 
     $selected_season = isset($_GET['season']) ? sanitize_text_field($_GET['season']) : '';
+    $selected_program_year = isset($_GET['program_year']) ? sanitize_text_field($_GET['program_year']) : '';
     $selected_type = isset($_GET['type']) ? sanitize_text_field($_GET['type']) : '';
     $selected_venue = isset($_GET['venue']) ? sanitize_text_field($_GET['venue']) : '';
     $selected_camp_terms = isset($_GET['camp_terms']) ? sanitize_text_field($_GET['camp_terms']) : '';
@@ -2426,6 +2474,7 @@ function intersoccer_render_girls_only_page() {
     $result = $service->getGirlsOnlyListings(
         [
             'season' => $selected_season,
+            'program_year' => $selected_program_year,
             'type' => $selected_type,
             'venue' => $selected_venue,
             'camp_terms' => $selected_camp_terms,
@@ -2444,6 +2493,7 @@ function intersoccer_render_girls_only_page() {
     $grouped_camps = $result['grouped_camps'];
     $grouped_courses = $result['grouped_courses'];
     $all_seasons = $result['filters']['seasons'];
+    $all_program_years = isset($result['filters']['program_years']) ? (array) $result['filters']['program_years'] : [];
     $all_venues = $result['filters']['venues'];
     $all_camp_terms = $result['filters']['camp_terms'];
     $all_course_days = $result['filters']['course_days'];
@@ -2475,6 +2525,7 @@ function intersoccer_render_girls_only_page() {
                 if (function_exists('intersoccer_rosters_print_export_filter_hidden_fields')) {
                     intersoccer_rosters_print_export_filter_hidden_fields([
                         'season' => $selected_season,
+                        'program_year' => $selected_program_year,
                         'type' => $selected_type,
                         'venue' => $selected_venue,
                         'camp_terms' => $selected_camp_terms,
@@ -2509,6 +2560,7 @@ function intersoccer_render_girls_only_page() {
                 <?php endforeach; ?>
             </select>
         </div>
+        <?php intersoccer_rosters_admin_print_program_year_filter($selected_program_year, $all_program_years); ?>
         <div class="filter-group">
             <label>Type</label>
             <select name="type" onchange="this.form.submit()">
@@ -2895,7 +2947,7 @@ function intersoccer_render_tournaments_page() {
     $activity_type = $unified ? intersoccer_rosters_admin_activity_type_from_request() : 'tournaments';
 
     if (function_exists('intersoccer_rosters_bootstrap_saved_list_filters')) {
-        $filter_keys = ['season', 'venue', 'age_group', 'city', 'times'];
+        $filter_keys = ['season', 'venue', 'age_group', 'city', 'times', 'program_year'];
         if ($unified) {
             $filter_keys[] = 'activity_type';
             intersoccer_rosters_bootstrap_saved_list_filters('rosters_tournaments', $filter_keys, false);
@@ -2921,6 +2973,7 @@ function intersoccer_render_tournaments_page() {
     }
 
     $selected_season = isset($_GET['season']) ? sanitize_text_field($_GET['season']) : '';
+    $selected_program_year = isset($_GET['program_year']) ? sanitize_text_field($_GET['program_year']) : '';
     $selected_venue = isset($_GET['venue']) ? sanitize_text_field($_GET['venue']) : '';
     $selected_age_group = isset($_GET['age_group']) ? sanitize_text_field($_GET['age_group']) : '';
     $selected_city = isset($_GET['city']) ? sanitize_text_field($_GET['city']) : '';
@@ -2929,6 +2982,7 @@ function intersoccer_render_tournaments_page() {
     $result = intersoccer_oop_get_tournament_listings(
         [
             'season' => $selected_season,
+            'program_year' => $selected_program_year,
             'venue' => $selected_venue,
             'age_group' => $selected_age_group,
             'city' => $selected_city,
@@ -2943,6 +2997,7 @@ function intersoccer_render_tournaments_page() {
     $query_time = $result['query_time'];
     $grouped = $result['grouped'];
     $all_seasons = $result['filters']['seasons'];
+    $all_program_years = isset($result['filters']['program_years']) ? (array) $result['filters']['program_years'] : [];
     $all_venues = $result['filters']['venues'];
     $all_age_groups = $result['filters']['age_groups'];
     $all_cities = $result['filters']['cities'];
@@ -2971,6 +3026,7 @@ function intersoccer_render_tournaments_page() {
                 if (function_exists('intersoccer_rosters_print_export_filter_hidden_fields')) {
                     intersoccer_rosters_print_export_filter_hidden_fields([
                         'season' => $selected_season,
+                        'program_year' => $selected_program_year,
                         'venue' => $selected_venue,
                         'age_group' => $selected_age_group,
                         'city' => $selected_city,
@@ -3001,6 +3057,7 @@ function intersoccer_render_tournaments_page() {
                         <?php endforeach; ?>
                     </select>
                 </div>
+                <?php intersoccer_rosters_admin_print_program_year_filter($selected_program_year, $all_program_years); ?>
                 <div class="filter-group">
                     <label><?php _e('Venue', 'intersoccer-reports-rosters'); ?></label>
                     <select name="venue" onchange="this.form.submit()">

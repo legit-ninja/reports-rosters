@@ -645,8 +645,9 @@ class Database {
                 }
             }
             
-            // Sanitize and validate data
+            // Sanitize and validate data. A null program year is the column default.
             $sanitized_data = $this->sanitize_roster_data($data);
+            $this->pull_null_program_year($sanitized_data);
             
             // Check for duplicate entry
             if ($this->roster_entry_exists($data['order_id'], $data['order_item_id'], $data['player_index'] ?? 0)) {
@@ -697,6 +698,7 @@ class Database {
             
             // Sanitize data
             $sanitized_data = $this->sanitize_roster_data($data);
+            $clear_program_year = $this->pull_null_program_year($sanitized_data);
             
             // Determine where clause
             if (isset($data['id'])) {
@@ -711,10 +713,16 @@ class Database {
                 unset($sanitized_data['order_id'], $sanitized_data['order_item_id'], $sanitized_data['player_index']);
             }
             
-            $result = $this->wpdb->update($table_name, $sanitized_data, $where);
-            
-            if ($result === false) {
-                throw new DatabaseException('Update failed: ' . $this->wpdb->last_error);
+            $result = 0;
+            if ($sanitized_data !== []) {
+                $result = $this->wpdb->update($table_name, $sanitized_data, $where);
+                if ($result === false) {
+                    throw new DatabaseException('Update failed: ' . $this->wpdb->last_error);
+                }
+            }
+
+            if ($clear_program_year) {
+                $this->clear_program_year_where($table_name, $where);
             }
             
             $this->logger->debug('Roster entry updated', [
@@ -894,6 +902,7 @@ class Database {
                 'times',
                 'product_id',
                 'variation_id',
+                'program_year',
             ];
 
             $where_conditions = ['r.order_id > 0'];
@@ -901,6 +910,17 @@ class Database {
 
             foreach ($filters as $field => $value) {
                 if (!in_array($field, $allowed_fields, true)) {
+                    continue;
+                }
+                if ($field === 'program_year') {
+                    $year_clause = $this->listing_program_year_condition($value);
+                    if ($year_clause === null) {
+                        continue;
+                    }
+                    $where_conditions[] = $year_clause['sql'];
+                    if (array_key_exists('value', $year_clause)) {
+                        $where_values[] = $year_clause['value'];
+                    }
                     continue;
                 }
                 $column = 'r.' . $field;
@@ -951,9 +971,16 @@ class Database {
                 )
             END";
 
-            // Allow large GROUP_CONCAT for order_item_ids / variation_ids on busy events.
             $this->wpdb->query('SET SESSION group_concat_max_len = 1000000');
 
+            if (!empty($options['distinct_program_year'])) {
+                $sql = "
+                    SELECT DISTINCT r.program_year AS program_year
+                    FROM {$table_name} r
+                    INNER JOIN {$posts_table} p ON p.ID = r.order_id
+                    WHERE " . implode(' AND ', $where_conditions) . "
+                ";
+            } else {
             $sql = "
                 SELECT
                     {$group_key_expr} AS group_key,
@@ -969,6 +996,7 @@ class Database {
                     MAX(r.course_day) AS course_day,
                     MAX(r.times) AS times,
                     MAX(r.season) AS season,
+                    MAX(r.program_year) AS program_year,
                     MAX(r.activity_type) AS activity_type,
                     MAX(r.start_date) AS start_date,
                     MAX(r.end_date) AS end_date,
@@ -982,6 +1010,7 @@ class Database {
                 WHERE " . implode(' AND ', $where_conditions) . "
                 GROUP BY {$group_key_expr}
             ";
+            }
 
             $prepared = $this->wpdb->prepare($sql, $where_values);
             if ($prepared === false || $prepared === null) {
@@ -1084,6 +1113,70 @@ class Database {
     }
     
     /**
+     * SQL predicate for the Program Year list filter.
+     * A 4-digit year compares with %d. The request value "unknown" is IS NULL.
+     *
+     * @param mixed $value
+     * @return array{sql:string,value?:int}|null
+     */
+    private function listing_program_year_condition($value) {
+        if (is_array($value) || $value === null || $value === '') {
+            if ($value === null) {
+                return ['sql' => 'r.program_year IS NULL'];
+            }
+            return null;
+        }
+        $raw = trim((string) $value);
+        $unknown = function_exists('intersoccer_roster_program_year_unknown_value')
+            ? intersoccer_roster_program_year_unknown_value()
+            : 'unknown';
+        if ($raw === $unknown) {
+            return ['sql' => 'r.program_year IS NULL'];
+        }
+        if (!preg_match('/^(19|20)\d{2}$/', $raw)) {
+            return null;
+        }
+        return [
+            'sql' => 'r.program_year = %d',
+            'value' => (int) $raw,
+        ];
+    }
+
+    /**
+     * Drop a null program_year so INSERT uses the column default and UPDATE can SET NULL separately.
+     *
+     * @param array<string,mixed> $data
+     * @return bool True when the caller must store SQL NULL.
+     */
+    private function pull_null_program_year(array &$data) {
+        if (!array_key_exists('program_year', $data) || $data['program_year'] !== null) {
+            return false;
+        }
+        unset($data['program_year']);
+        return true;
+    }
+
+    /**
+     * @param array<string,mixed> $where
+     */
+    private function clear_program_year_where($table_name, array $where) {
+        $clauses = [];
+        $values = [];
+        foreach ($where as $column => $value) {
+            $clauses[] = $column . ' = %d';
+            $values[] = (int) $value;
+        }
+        if ($clauses === []) {
+            return;
+        }
+        $sql = "UPDATE {$table_name} SET program_year = NULL WHERE " . implode(' AND ', $clauses);
+        $prepared = $this->wpdb->prepare($sql, $values);
+        if ($prepared) {
+            $this->wpdb->query($prepared);
+        }
+    }
+
+    /**
      * Sanitize roster data
      * 
      * @param array $data Raw data
@@ -1122,6 +1215,7 @@ class Database {
             'booking_type' => 'text',
             'selected_days' => 'text',
             'season' => 'text',
+            'program_year' => 'nullable_year',
             'region' => 'text',
             'city' => 'text',
             'course_day' => 'text',
@@ -1183,6 +1277,16 @@ class Database {
         switch ($type) {
             case 'int':
                 return (int) $value;
+
+            case 'nullable_year':
+                if ($value === null || $value === '') {
+                    return null;
+                }
+                $year = (int) $value;
+                if ($year < 1900 || $year > 2100) {
+                    return null;
+                }
+                return $year;
 
             case 'roster_flag':
                 if ($value === null || $value === '') {

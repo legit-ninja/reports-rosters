@@ -73,6 +73,7 @@ class Roster extends AbstractModel {
         'selected_days',
         'day_presence',
         'season',
+        'program_year',
         'region',
         'city',
         'course_day',
@@ -116,6 +117,7 @@ class Roster extends AbstractModel {
         // activity_type is required and limited to CANONICAL_ACTIVITY_TYPES (set in the constructor).
         'venue' => ['string', 'max:200'],
         'start_date' => ['nullable', 'date'],
+        'program_year' => ['nullable', 'integer'],
         'order_status' => ['required', 'in:pending,processing,on-hold,completed,cancelled,refunded,failed']
     ];
     

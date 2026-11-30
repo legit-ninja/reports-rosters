@@ -218,7 +218,7 @@ function intersoccer_roster_export_listing_context_from_globals(): array {
  */
 function intersoccer_roster_export_parse_filter_post(array $raw): array {
     $out = [];
-    $keys = ['season', 'venue', 'camp_terms', 'course_day', 'age_group', 'city', 'status', 'type', 'consolidated', 'product_name', 'times', 'girls_only_mode'];
+    $keys = ['season', 'venue', 'camp_terms', 'course_day', 'age_group', 'city', 'status', 'type', 'consolidated', 'product_name', 'times', 'girls_only_mode', 'program_year'];
     foreach ($keys as $k) {
         if (isset($raw[$k]) && $raw[$k] !== '') {
             $out[$k] = sanitize_text_field((string) $raw[$k]);
@@ -226,6 +226,65 @@ function intersoccer_roster_export_parse_filter_post(array $raw): array {
     }
 
     return $out;
+}
+
+/**
+ * Listing-service filters for the four roster export types that honor Program Year.
+ * "other" and "all" use a separate SQL path and do not apply this filter.
+ *
+ * @param string              $export_type
+ * @param array<string,mixed> $filter
+ * @return array<string,string>
+ */
+function intersoccer_roster_export_listing_filters($export_type, array $filter): array {
+    $year = isset($filter['program_year']) ? (string) $filter['program_year'] : '';
+    switch ($export_type) {
+        case 'camps':
+            return [
+                'season' => (string) ($filter['season'] ?? ''),
+                'program_year' => $year,
+                'venue' => (string) ($filter['venue'] ?? ''),
+                'camp_terms' => (string) ($filter['camp_terms'] ?? ''),
+                'age_group' => (string) ($filter['age_group'] ?? ''),
+                'city' => (string) ($filter['city'] ?? ''),
+                'status' => (string) ($filter['status'] ?? ''),
+                'girls_only_mode' => (string) ($filter['girls_only_mode'] ?? ''),
+            ];
+        case 'courses':
+            return [
+                'season' => (string) ($filter['season'] ?? ''),
+                'program_year' => $year,
+                'venue' => (string) ($filter['venue'] ?? ''),
+                'course_day' => (string) ($filter['course_day'] ?? ''),
+                'age_group' => (string) ($filter['age_group'] ?? ''),
+                'city' => (string) ($filter['city'] ?? ''),
+                'status' => (string) ($filter['status'] ?? ''),
+                'girls_only_mode' => (string) ($filter['girls_only_mode'] ?? ''),
+            ];
+        case 'girls_only':
+            return [
+                'season' => (string) ($filter['season'] ?? ''),
+                'program_year' => $year,
+                'venue' => (string) ($filter['venue'] ?? ''),
+                'camp_terms' => (string) ($filter['camp_terms'] ?? ''),
+                'course_day' => (string) ($filter['course_day'] ?? ''),
+                'age_group' => (string) ($filter['age_group'] ?? ''),
+                'city' => (string) ($filter['city'] ?? ''),
+                'type' => (string) ($filter['type'] ?? ''),
+                'status' => (string) ($filter['status'] ?? ''),
+            ];
+        case 'tournaments':
+            return [
+                'season' => (string) ($filter['season'] ?? ''),
+                'program_year' => $year,
+                'venue' => (string) ($filter['venue'] ?? ''),
+                'age_group' => (string) ($filter['age_group'] ?? ''),
+                'city' => (string) ($filter['city'] ?? ''),
+                'times' => (string) ($filter['times'] ?? ''),
+            ];
+        default:
+            return [];
+    }
 }
 
 function intersoccer_export_all_rosters_handler(): void {
@@ -249,59 +308,24 @@ function intersoccer_export_all_rosters_handler(): void {
 
     $service = intersoccer_oop_get_roster_listing_service();
     $context = intersoccer_roster_export_listing_context_from_globals();
-
-    $camp_filters = [
-        'season' => $filter['season'] ?? '',
-        'venue' => $filter['venue'] ?? '',
-        'camp_terms' => $filter['camp_terms'] ?? '',
-        'age_group' => $filter['age_group'] ?? '',
-        'city' => $filter['city'] ?? '',
-        'status' => $filter['status'] ?? '',
-        'girls_only_mode' => $filter['girls_only_mode'] ?? '',
-    ];
-    $course_filters = [
-        'season' => $filter['season'] ?? '',
-        'venue' => $filter['venue'] ?? '',
-        'course_day' => $filter['course_day'] ?? '',
-        'age_group' => $filter['age_group'] ?? '',
-        'city' => $filter['city'] ?? '',
-        'status' => $filter['status'] ?? '',
-        'girls_only_mode' => $filter['girls_only_mode'] ?? '',
-    ];
+    $listing_filters = intersoccer_roster_export_listing_filters($export_type, $filter);
 
     $groups = [];
     switch ($export_type) {
         case 'camps':
-            $res = $service->getCampListings($camp_filters, $context, false, $consolidated);
+            $res = $service->getCampListings($listing_filters, $context, false, $consolidated);
             $groups = $res['display_groups'] ?? [];
             break;
         case 'courses':
-            $res = $service->getCourseListings($course_filters, $context, false, $consolidated);
+            $res = $service->getCourseListings($listing_filters, $context, false, $consolidated);
             $groups = $res['display_groups'] ?? [];
             break;
         case 'girls_only':
-            $gf = [
-                'season' => $filter['season'] ?? '',
-                'venue' => $filter['venue'] ?? '',
-                'camp_terms' => $filter['camp_terms'] ?? '',
-                'course_day' => $filter['course_day'] ?? '',
-                'age_group' => $filter['age_group'] ?? '',
-                'city' => $filter['city'] ?? '',
-                'type' => $filter['type'] ?? '',
-                'status' => $filter['status'] ?? '',
-            ];
-            $res = $service->getGirlsOnlyListings($gf, $context);
+            $res = $service->getGirlsOnlyListings($listing_filters, $context);
             $groups = array_merge($res['display_groups'] ?? [], []);
             break;
         case 'tournaments':
-            $tf = [
-                'season' => $filter['season'] ?? '',
-                'venue' => $filter['venue'] ?? '',
-                'age_group' => $filter['age_group'] ?? '',
-                'city' => $filter['city'] ?? '',
-                'times' => $filter['times'] ?? '',
-            ];
-            $res = $service->getTournamentListings($tf, $context);
+            $res = $service->getTournamentListings($listing_filters, $context);
             $groups = $res['display_groups'] ?? [];
             break;
         case 'other':

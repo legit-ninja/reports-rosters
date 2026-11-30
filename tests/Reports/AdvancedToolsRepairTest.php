@@ -409,6 +409,10 @@ class AdvancedToolsRepairTest extends TestCase {
     public function test_upgrade_lists_pending_steps_and_refuses_when_current(): void {
         unset($GLOBALS['intersoccer_rr_test_tool_runner']);
         $GLOBALS['intersoccer_test_option_store']['intersoccer_db_version'] = '2.4.0';
+        $pending_year = $this->postTool('upgrade_database', 'preview');
+        $this->assertStringContainsString('2.5.0', $pending_year['message']);
+
+        $GLOBALS['intersoccer_test_option_store']['intersoccer_db_version'] = '2.5.0';
         $current = $this->postTool('upgrade_database', 'preview');
         $this->assertSame('error', $current['type']);
         $this->assertStringContainsString('No database upgrades are pending', $current['message']);

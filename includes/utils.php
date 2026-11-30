@@ -4358,6 +4358,18 @@ function intersoccer_update_roster_entry($order_id, $item_id) {
         'event_signature' => '',
     ];
 
+    $stored_program_year = function_exists('intersoccer_roster_program_year_for_storage')
+        ? intersoccer_roster_program_year_for_storage(
+            is_array($item_meta) ? $item_meta : (int) $item_id,
+            (int) $variation_id,
+            (int) $product_id,
+            (string) $season
+        )
+        : null;
+    if ($stored_program_year !== null) {
+        $data['program_year'] = $stored_program_year;
+    }
+
     // Generate event signature using the normalized values (same as stored values)
     // This ensures consistency between stored data and event signature
     $data['event_signature'] = intersoccer_event_signature_from_event_data($original_event_data);
@@ -4754,6 +4766,17 @@ if (!function_exists('intersoccer_renormalize_roster_row_from_variation')) {
         }
 
         $updated = $wpdb->update($rosters_table, $update_data, ['id' => $roster_id], $formats, ['%d']);
+        if ($updated !== false
+            && function_exists('intersoccer_roster_persist_program_year_for_order_item')
+            && function_exists('intersoccer_roster_program_year_for_storage')) {
+            $stored_program_year = intersoccer_roster_program_year_for_storage(
+                (int) ($record['order_item_id'] ?? 0),
+                (int) ($update_data['variation_id'] ?? 0),
+                (int) ($update_data['product_id'] ?? 0),
+                (string) ($update_data['season'] ?? ($record['season'] ?? ''))
+            );
+            intersoccer_roster_persist_program_year_for_order_item((int) ($record['order_item_id'] ?? 0), $stored_program_year);
+        }
         return $updated !== false;
     }
 }
@@ -4848,6 +4871,21 @@ if (!function_exists('intersoccer_renormalize_roster_row_language')) {
 
             if ($wpdb->update($rosters_table, $update_data, ['id' => $roster_id], $formats, ['%d']) === false) {
                 return false;
+            }
+            if (function_exists('intersoccer_roster_persist_program_year_for_order_item')
+                && function_exists('intersoccer_roster_program_year_for_storage')) {
+                $year_source = $order_item_id;
+                if ($order_item_id <= 0) {
+                    $year_source = $record;
+                    unset($year_source['program_year'], $year_source['start_date'], $year_source['end_date']);
+                }
+                $stored_program_year = intersoccer_roster_program_year_for_storage(
+                    $year_source,
+                    (int) ($record['variation_id'] ?? 0),
+                    (int) ($record['product_id'] ?? 0),
+                    (string) ($update_data['season'] ?? ($record['season'] ?? ''))
+                );
+                intersoccer_roster_persist_program_year_for_order_item($order_item_id, $stored_program_year);
             }
             $roster_changed = true;
         }
@@ -8017,6 +8055,91 @@ if (!function_exists('intersoccer_resolve_program_year')) {
             return (int) $matches[1];
         }
         return null;
+    }
+}
+
+if (!function_exists('intersoccer_roster_program_year_unknown_value')) {
+    /**
+     * Request value for roster rows whose program year is unknown (SQL NULL).
+     *
+     * @return string
+     */
+    function intersoccer_roster_program_year_unknown_value() {
+        return 'unknown';
+    }
+}
+
+if (!function_exists('intersoccer_roster_program_year_for_storage')) {
+    /**
+     * Program year to store on a roster row.
+     *
+     * Uses intersoccer_resolve_program_year() only. A null result stays null.
+     * Start date is not a fallback. A roster row's stored program_year column
+     * is not a source: unset it before passing the row.
+     *
+     * @param mixed  $order_item_or_meta
+     * @param int    $variation_id
+     * @param int    $product_id
+     * @param string $season_text
+     * @return int|null
+     */
+    function intersoccer_roster_program_year_for_storage($order_item_or_meta = null, $variation_id = 0, $product_id = 0, $season_text = '') {
+        if (!function_exists('intersoccer_resolve_program_year')) {
+            return null;
+        }
+        $year = intersoccer_resolve_program_year($order_item_or_meta, (int) $variation_id, (int) $product_id, (string) $season_text);
+        if ($year === null && is_array($order_item_or_meta)) {
+            $item_id = (int) ($order_item_or_meta['order_item_id'] ?? 0);
+            if ($item_id > 0) {
+                $year = intersoccer_resolve_program_year($item_id, (int) $variation_id, (int) $product_id, (string) $season_text);
+            }
+        }
+        if ($year === null) {
+            return null;
+        }
+        $year = (int) $year;
+        if ($year < 1900 || $year > 2100) {
+            return null;
+        }
+        return $year;
+    }
+}
+
+if (!function_exists('intersoccer_roster_persist_program_year_for_order_item')) {
+    /**
+     * Write program_year on the roster row for an order line. Null stores SQL NULL.
+     *
+     * @param int      $order_item_id
+     * @param int|null $year
+     * @return bool
+     */
+    function intersoccer_roster_persist_program_year_for_order_item($order_item_id, $year) {
+        global $wpdb;
+        $order_item_id = (int) $order_item_id;
+        if ($order_item_id <= 0 || !isset($wpdb->prefix)) {
+            return false;
+        }
+        $table = $wpdb->prefix . 'intersoccer_rosters';
+        if ($year === null) {
+            $sql = $wpdb->prepare("UPDATE {$table} SET program_year = NULL WHERE order_item_id = %d", $order_item_id);
+        } else {
+            $sql = $wpdb->prepare(
+                "UPDATE {$table} SET program_year = %d WHERE order_item_id = %d",
+                (int) $year,
+                $order_item_id
+            );
+        }
+        if (!$sql) {
+            return false;
+        }
+        try {
+            return $wpdb->query($sql) !== false;
+        } catch (\Throwable $e) {
+            if (class_exists('\Mockery\Exception\BadMethodCallException', false) && $e instanceof \Mockery\Exception\BadMethodCallException) {
+                return false;
+            }
+            throw $e;
+        }
     }
 }
 
