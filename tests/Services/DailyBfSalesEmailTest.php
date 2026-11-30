@@ -4925,6 +4925,205 @@ class DailyBfSalesEmailTest extends TestCase {
         }
     }
 
+    public function test_empty_line_venue_uses_the_variation_venue_and_not_the_parent_city(): void {
+        $parentId = 770210;
+        $variationId = 770211;
+        $parentCity = 'Parent City';
+        $venue = '  Alpha Town - Room One  ';
+        $service = $this->enabledService($this->novemberCoupon(), 'ops@example.com');
+        $this->useTownVariationProducts($parentId, [$variationId => $venue], $parentCity);
+        $this->wpdb->orders = [[
+            'id' => 770301,
+            'post_date' => '2026-11-28 09:00:00',
+            'date_paid' => (string) $this->unix('2026-11-28 09:00:00'),
+            'items' => [
+                $this->item(770311, 'Sample Course Alpha', $parentId, $variationId, 1, '10.00', '10.00', '0.00'),
+            ],
+        ]];
+        $this->wpdb->itemMeta = [
+            770311 => $this->emptyVenueLineMeta('   '),
+        ];
+        $path = sys_get_temp_dir() . '/rr-bf-variation-venue-' . uniqid('', true) . '.xlsx';
+        try {
+            $digest = $service->buildDigest($this->zurich('2026-11-29 08:00:00'));
+            $byProduct = [];
+            foreach ($digest['booking_lines'] as $line) {
+                $byProduct[$line['product']] = $line;
+            }
+            $this->assertSame('Alpha Town', $byProduct['Sample Course Alpha']['city']);
+            $this->assertSame('Unknown', $byProduct['Sample Course Alpha']['venue']);
+            $this->assertNotSame($parentCity, $byProduct['Sample Course Alpha']['city']);
+
+            $bookings = $this->htmlSection($service->renderHtml($digest), '<h3>Bookings</h3>', '<h3>Regions</h3>');
+            $this->assertStringContainsString('>Alpha Town<', $bookings);
+            $this->assertStringNotContainsString($parentCity, $bookings);
+            $this->assertStringNotContainsString('Unused Parent Site', $bookings);
+
+            $write = new \ReflectionMethod(DailyBfSalesEmail::class, 'writeWorkbook');
+            $write->setAccessible(true);
+            $write->invoke($service, $digest, $path);
+            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+            $sheet = $spreadsheet->getSheetByName('2026');
+            $row = $this->ordersSheetRow($sheet, 770301);
+            $this->assertSame('Alpha Town - Room One', (string) $sheet->getCell('N' . $row)->getValue());
+            $blob = $this->sheetTextBlob($sheet);
+            $this->assertStringNotContainsString($parentCity, $blob);
+            $this->assertStringNotContainsString('Unused Parent Site', $blob);
+            $spreadsheet->disconnectWorksheets();
+        } finally {
+            unset($GLOBALS['intersoccer_test_wc_get_product_callback']);
+            unset(\InterSoccerRRTestMeta::$data[$parentId]);
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+    }
+
+    public function test_empty_line_venue_without_a_variation_venue_stays_unknown(): void {
+        $parentId = 770210;
+        $parentCity = 'Parent City';
+        $service = $this->enabledService($this->novemberCoupon(), 'ops@example.com');
+        $this->useTownVariationProducts($parentId, [770212 => 'N/A'], $parentCity);
+        $this->wpdb->orders = [
+            [
+                'id' => 770302,
+                'post_date' => '2026-11-28 10:00:00',
+                'date_paid' => (string) $this->unix('2026-11-28 10:00:00'),
+                'items' => [
+                    $this->item(770321, 'Sample Course Beta', $parentId, 0, 1, '10.00', '10.00', '0.00'),
+                ],
+            ],
+            [
+                'id' => 770303,
+                'post_date' => '2026-11-28 11:00:00',
+                'date_paid' => (string) $this->unix('2026-11-28 11:00:00'),
+                'items' => [
+                    $this->item(770331, 'Sample Course Gamma', $parentId, 770212, 1, '10.00', '10.00', '0.00'),
+                ],
+            ],
+        ];
+        $this->wpdb->itemMeta = [
+            770321 => $this->emptyVenueLineMeta('N/A'),
+            770331 => $this->emptyVenueLineMeta(''),
+        ];
+        $path = sys_get_temp_dir() . '/rr-bf-no-variation-venue-' . uniqid('', true) . '.xlsx';
+        try {
+            $digest = $service->buildDigest($this->zurich('2026-11-29 08:00:00'));
+            $byProduct = [];
+            foreach ($digest['booking_lines'] as $line) {
+                $byProduct[$line['product']] = $line;
+            }
+            $this->assertSame('Unknown', $byProduct['Sample Course Beta']['city']);
+            $this->assertSame('Unknown', $byProduct['Sample Course Gamma']['city']);
+            $bookings = $this->htmlSection($service->renderHtml($digest), '<h3>Bookings</h3>', '<h3>Regions</h3>');
+            $this->assertStringContainsString('>Unknown<', $bookings);
+            $this->assertStringNotContainsString($parentCity, $bookings);
+            $this->assertStringNotContainsString('Unused Parent Site', $bookings);
+
+            $write = new \ReflectionMethod(DailyBfSalesEmail::class, 'writeWorkbook');
+            $write->setAccessible(true);
+            $write->invoke($service, $digest, $path);
+            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+            $sheet = $spreadsheet->getSheetByName('2026');
+            $this->assertSame('Unknown', (string) $sheet->getCell('N' . $this->ordersSheetRow($sheet, 770302))->getValue());
+            $this->assertSame('Unknown', (string) $sheet->getCell('N' . $this->ordersSheetRow($sheet, 770303))->getValue());
+            $blob = $this->sheetTextBlob($sheet);
+            $this->assertStringNotContainsString($parentCity, $blob);
+            $this->assertStringNotContainsString('Unused Parent Site', $blob);
+            $spreadsheet->disconnectWorksheets();
+        } finally {
+            unset($GLOBALS['intersoccer_test_wc_get_product_callback']);
+            unset(\InterSoccerRRTestMeta::$data[$parentId]);
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+    }
+
+    /**
+     * @param string $lineVenue
+     * @return array<string,string>
+     */
+    private function emptyVenueLineMeta(string $lineVenue): array {
+        return [
+            '_intersoccer_canonical_activity_type' => 'course',
+            'Season' => 'Autumn',
+            'Sites InterSoccer' => $lineVenue,
+            'pa_city' => 'Parent City',
+            'attribute_pa_city' => 'Parent City',
+        ];
+    }
+
+    /**
+     * @param array<int,string> $venues
+     */
+    private function useTownVariationProducts(int $parentId, array $venues, string $parentCity): void {
+        \InterSoccerRRTestMeta::$data[$parentId] = [
+            'City' => $parentCity,
+            'pa_city' => $parentCity,
+            'attribute_pa_city' => $parentCity,
+        ];
+        $GLOBALS['intersoccer_test_wc_get_product_callback'] = static function ($id) use ($parentId, $venues, $parentCity) {
+            return new class((int) $id, $parentId, $venues, $parentCity) {
+                /** @var int */
+                private $id;
+                /** @var int */
+                private $parentId;
+                /** @var array<int,string> */
+                private $venues;
+                /** @var string */
+                private $parentCity;
+
+                /**
+                 * @param array<int,string> $venues
+                 */
+                public function __construct($id, $parentId, array $venues, $parentCity) {
+                    $this->id = (int) $id;
+                    $this->parentId = (int) $parentId;
+                    $this->venues = $venues;
+                    $this->parentCity = (string) $parentCity;
+                }
+
+                public function get_id() {
+                    return $this->id;
+                }
+
+                public function get_parent_id() {
+                    return isset($this->venues[$this->id]) ? $this->parentId : 0;
+                }
+
+                public function is_type($type) {
+                    if ($this->id === $this->parentId) {
+                        return $type === 'variable';
+                    }
+                    if (isset($this->venues[$this->id])) {
+                        return $type === 'variation';
+                    }
+                    return false;
+                }
+
+                public function get_attribute($name) {
+                    if ($name === 'pa_intersoccer-venues') {
+                        if (isset($this->venues[$this->id])) {
+                            return $this->venues[$this->id];
+                        }
+                        if ($this->id === $this->parentId) {
+                            return 'Unused Parent Site';
+                        }
+                    }
+                    if ($name === 'pa_city' || $name === 'attribute_pa_city') {
+                        return $this->parentCity;
+                    }
+                    return '';
+                }
+
+                public function get_name() {
+                    return 'Sample Course';
+                }
+            };
+        };
+    }
+
     /**
      * @param array<string,string> $extra
      * @return array<string,string>

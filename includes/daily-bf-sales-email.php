@@ -3508,8 +3508,10 @@ class DailyBfSalesEmail {
 
     /**
      * HTML City. An explicit line-level City, Ville, or Stadt wins. Otherwise
-     * the town is taken from the report-row venue. Parent product city is
-     * not read, and pa_city / attribute_pa_city are not line-level City.
+     * the town is taken from the line venue. When that venue is missing,
+     * whitespace, or N/A, the variation product venue is used instead.
+     * Parent product city is not read, and pa_city / attribute_pa_city are
+     * not line-level City.
      *
      * @param array<string,mixed> $row
      * @return string
@@ -3519,7 +3521,7 @@ class DailyBfSalesEmail {
         if ($city !== '') {
             return $city;
         }
-        return $this->townFromVenue($this->reportVenue($row));
+        return $this->townFromVenue($this->lineOrVariationVenue($row));
     }
 
     /**
@@ -3555,6 +3557,51 @@ class DailyBfSalesEmail {
     }
 
     /**
+     * Line venue, or the variation product venue when the line venue is
+     * missing, whitespace, or N/A. Parent product city is not read.
+     *
+     * @param array<string,mixed> $row
+     * @return string
+     */
+    private function lineOrVariationVenue(array $row) {
+        $venue = $this->reportVenue($row);
+        if ($venue !== '') {
+            return $venue;
+        }
+        return $this->variationProductVenue($row);
+    }
+
+    /**
+     * Venue on the variation product for this line. Empty when the variation
+     * is missing or its venue is missing, whitespace, or N/A.
+     *
+     * @param array<string,mixed> $row
+     * @return string
+     */
+    private function variationProductVenue(array $row) {
+        $variationId = (int) ($row['variation_id'] ?? 0);
+        if ($variationId <= 0 || !function_exists('wc_get_product')) {
+            return '';
+        }
+        $product = wc_get_product($variationId);
+        if (!is_object($product) || !method_exists($product, 'get_attribute')) {
+            return '';
+        }
+        $attr = $product->get_attribute('pa_intersoccer-venues');
+        if (is_array($attr)) {
+            $attr = implode(', ', array_map('strval', $attr));
+        }
+        if (!is_string($attr)) {
+            return '';
+        }
+        $venue = trim($attr);
+        if ($venue === '' || strcasecmp($venue, 'N/A') === 0) {
+            return '';
+        }
+        return $venue;
+    }
+
+    /**
      * Town from a venue. The separator is the literal " - ". An empty prefix
      * yields no town. Any other dash is part of the venue text.
      *
@@ -3583,14 +3630,16 @@ class DailyBfSalesEmail {
     }
 
     /**
-     * One line's Town/Venue text. Blank when the line has neither a venue
-     * nor a line-level city. Callers join the results and use Unknown.
+     * One line's Town/Venue text. Uses the line venue, or the variation
+     * product venue when the line venue is empty. Blank when neither a
+     * venue nor a line-level city resolves. Callers join the results and
+     * use Unknown.
      *
      * @param array<string,mixed> $row
      * @return string
      */
     private function townVenueContribution(array $row) {
-        $venue = $this->reportVenue($row);
+        $venue = $this->lineOrVariationVenue($row);
         $city = $this->lineLevelCity($row);
         if ($venue !== '') {
             if (strpos($venue, ' - ') !== false) {
