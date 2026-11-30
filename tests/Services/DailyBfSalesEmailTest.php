@@ -4171,8 +4171,35 @@ class DailyBfSalesEmailTest extends TestCase {
         $this->assertSame('new', (string) $orders->getCell('F3')->getValue());
         $this->assertSame('', (string) $orders->getCell('K3')->getValue());
         $this->assertSame('N. Revenue (formatted)', (string) $orders->getCell('C1')->getValue());
+        $this->assertSame('Currency', (string) $orders->getCell('M1')->getValue());
+        $this->assertSame('Town/Venue', (string) $orders->getCell('N1')->getValue());
+        $this->assertSame('', (string) $orders->getCell('O1')->getValue());
+        $this->assertSame('s', $orders->getCell('N2')->getDataType());
+        $this->assertSame('Sampletown - Example Park', (string) $orders->getCell('N2')->getValue());
+        $this->assertSame('Sampletown - Example Park', (string) $orders->getCell('N3')->getValue());
         $this->assertTrue($orders->getStyle('A1')->getFont()->getBold());
+        $this->assertTrue($orders->getStyle('N1')->getFont()->getBold());
         $this->assertFalse($orders->getStyle('A2')->getFont()->getBold());
+        $this->assertFalse($orders->getStyle('O1')->getFont()->getBold());
+        $this->assertEqualsWithDelta(28, $orders->getColumnDimension('N')->getWidth(), 0.001);
+        $orderWidths = [
+            'A' => 20,
+            'B' => 14,
+            'C' => 14,
+            'D' => 14,
+            'E' => 20,
+            'F' => 16,
+            'G' => 36,
+            'H' => 14,
+            'I' => 18,
+            'J' => 14,
+            'K' => 22,
+            'L' => 12,
+            'M' => 12,
+        ];
+        foreach ($orderWidths as $column => $width) {
+            $this->assertEqualsWithDelta($width, $orders->getColumnDimension($column)->getWidth(), 0.001);
+        }
 
         $blob = $this->sheetTextBlob($summary) . $this->sheetTextBlob($orders);
         $this->assertStringNotContainsString('@', $blob);
@@ -4372,6 +4399,31 @@ class DailyBfSalesEmailTest extends TestCase {
         $this->assertSame('CHF13.77', (string) $orders->getCell('C2')->getValue());
         $this->assertNumericCell($orders, 'J2', 11.62, '#,##0.00');
         $this->assertSame('n', $orders->getCell('A2')->getDataType());
+        $liveHeaders = [
+            'A' => 'Date',
+            'B' => 'Order #',
+            'C' => 'N. Revenue (formatted)',
+            'D' => 'Status',
+            'E' => 'Customer',
+            'F' => 'Customer type',
+            'G' => 'Product(s)',
+            'H' => 'Items sold',
+            'I' => 'Coupon(s)',
+            'J' => 'Net Sales',
+            'K' => 'Attribution',
+            'L' => 'Language',
+            'M' => 'Currency',
+            'N' => 'Town/Venue',
+        ];
+        foreach ($liveHeaders as $column => $header) {
+            $this->assertSame($header, (string) $orders->getCell($column . '1')->getValue());
+        }
+        $this->assertSame('', (string) $orders->getCell('O1')->getValue());
+        $this->assertSame('Unknown', (string) $orders->getCell('N2')->getValue());
+        $this->assertSame('Unknown', (string) $orders->getCell('N3')->getValue());
+        $this->assertSame('s', $orders->getCell('N2')->getDataType());
+        $this->assertTrue($orders->getStyle('N1')->getFont()->getBold());
+        $this->assertEqualsWithDelta(28, $orders->getColumnDimension('N')->getWidth(), 0.001);
         $column = $this->columnA($summary);
         $winter = $this->rowIndex($column, 'Winter Camps');
         $this->assertNumericCell($summary, 'B' . $winter, 5, '0');
@@ -4472,6 +4524,452 @@ class DailyBfSalesEmailTest extends TestCase {
         $this->assertCalculated($tournamentSummary, 'F' . $returning, 100 / 140, '0.00%');
         $tournament->disconnectWorksheets();
         unlink($tournamentPath);
+    }
+
+    public function test_town_venue_change_does_not_move_the_final_campaign_morning(): void {
+        $coupon = $this->novemberCoupon();
+        $this->assertTrue(DailyBfSalesEmail::isFinalCampaignDay('2026-11-30', $coupon['start'], $coupon['expires']));
+        $this->assertFalse(DailyBfSalesEmail::isFinalCampaignDay('2026-12-01', $coupon['start'], $coupon['expires']));
+        $this->assertFalse(DailyBfSalesEmail::isFinalCampaignDay('2026-11-29', $coupon['start'], $coupon['expires']));
+        $service = $this->enabledService($coupon, 'ops@example.com');
+        $this->assertSame('outside_window', $service->runScheduled($this->zurich('2026-12-02 08:00:00')));
+        $this->assertSame([], $GLOBALS['intersoccer_rr_bf_wp_mail_log']);
+    }
+
+    public function test_line_city_uses_the_venue_town_and_not_the_parent_city(): void {
+        $service = $this->wooService();
+        $lineCity = new \ReflectionMethod(DailyBfSalesEmail::class, 'lineCity');
+        $lineCity->setAccessible(true);
+        $contribution = new \ReflectionMethod(DailyBfSalesEmail::class, 'townVenueContribution');
+        $contribution->setAccessible(true);
+        $full = 'Lausanne/Pully - Example Hall';
+        $enDash = 'Lausanne/Pully ' . "\u{2013}" . ' Example Hall';
+        $emDash = 'Lausanne/Pully ' . "\u{2014}" . ' Example Hall';
+        $cases = [
+            [
+                'label' => 'line city wins over a site-only venue',
+                'row' => $this->townReportRow(1, 'Example Park', ['City' => 'Sampletown']),
+                'city' => 'Sampletown',
+                'town' => 'Sampletown - Example Park',
+            ],
+            [
+                'label' => 'ville wins and pa_city is ignored',
+                'row' => $this->townReportRow(1, 'Example Park', ['Ville' => 'Sampletown', 'pa_city' => 'Nyon', 'attribute_pa_city' => 'Nyon']),
+                'city' => 'Sampletown',
+                'town' => 'Sampletown - Example Park',
+            ],
+            [
+                'label' => 'stadt wins',
+                'row' => $this->townReportRow(1, 'Example Park', ['Stadt' => 'Sampletown', 'pa_city' => 'Nyon']),
+                'city' => 'Sampletown',
+                'town' => 'Sampletown - Example Park',
+            ],
+            [
+                'label' => 'n/a city falls through to ville',
+                'row' => $this->townReportRow(1, 'Example Park', ['City' => 'N/A', 'Ville' => 'Sampletown']),
+                'city' => 'Sampletown',
+                'town' => 'Sampletown - Example Park',
+            ],
+            [
+                'label' => 'separator-less venue is the town',
+                'row' => $this->townReportRow(1, 'Chavannes des Bois', ['pa_city' => 'Nyon', 'attribute_pa_city' => 'Nyon']),
+                'city' => 'Chavannes des Bois',
+                'town' => 'Chavannes des Bois',
+            ],
+            [
+                'label' => 'venue prefix is the city and the full venue is the column',
+                'row' => $this->townReportRow(1, '  ' . $full . '  ', ['pa_city' => 'Nyon']),
+                'city' => 'Lausanne/Pully',
+                'town' => $full,
+            ],
+            [
+                'label' => 'explicit city still wins when the venue has a separator',
+                'row' => $this->townReportRow(1, $full, ['City' => 'Sampletown', 'pa_city' => 'Nyon']),
+                'city' => 'Sampletown',
+                'town' => $full,
+            ],
+            [
+                'label' => 'same town and site are written once',
+                'row' => $this->townReportRow(1, 'Sampletown', ['City' => 'sampletown']),
+                'city' => 'sampletown',
+                'town' => 'Sampletown',
+            ],
+            [
+                'label' => 'city only',
+                'row' => $this->townReportRow(1, 'N/A', ['City' => 'Sampletown', 'pa_city' => 'Nyon']),
+                'city' => 'Sampletown',
+                'town' => 'Sampletown',
+            ],
+            [
+                'label' => 'empty venue and empty city',
+                'row' => $this->townReportRow(1, '   ', ['City' => 'N/A', 'pa_city' => 'Nyon', 'attribute_pa_city' => 'Nyon']),
+                'city' => '',
+                'town' => '',
+            ],
+            [
+                'label' => 'empty prefix is not a town',
+                'row' => $this->townReportRow(1, ' - Example Hall', []),
+                'city' => '',
+                'town' => '- Example Hall',
+            ],
+            [
+                'label' => 'en dash is not a separator',
+                'row' => $this->townReportRow(1, $enDash, []),
+                'city' => $enDash,
+                'town' => $enDash,
+            ],
+            [
+                'label' => 'em dash is not a separator',
+                'row' => $this->townReportRow(1, $emDash, []),
+                'city' => $emDash,
+                'town' => $emDash,
+            ],
+            [
+                'label' => 'hyphen without spaces on both sides is not a separator',
+                'row' => $this->townReportRow(1, 'Lausanne/Pully- Example Hall', []),
+                'city' => 'Lausanne/Pully- Example Hall',
+                'town' => 'Lausanne/Pully- Example Hall',
+            ],
+        ];
+        foreach ($cases as $case) {
+            $this->assertSame($case['city'], $lineCity->invoke($service, $case['row']), $case['label']);
+            $this->assertSame($case['town'], $contribution->invoke($service, $case['row']), $case['label']);
+            $this->assertStringNotContainsString('Nyon', (string) $case['city'], $case['label']);
+            $this->assertStringNotContainsString('Nyon', (string) $case['town'], $case['label']);
+        }
+
+        \InterSoccerRRTestMeta::$data[880074] = [
+            'City' => 'Nyon',
+            'pa_city' => 'Nyon',
+            'attribute_pa_city' => 'Nyon',
+        ];
+        $build = new \ReflectionMethod(DailyBfSalesEmail::class, 'workbookFromReport');
+        $build->setAccessible(true);
+        $book = $build->invoke($service, [
+            'data' => [
+                $this->townReportRow(42, $full, ['pa_city' => 'Nyon'], '1000'),
+                $this->townReportRow(42, 'Chavannes des Bois', ['attribute_pa_city' => 'Nyon'], '1000'),
+                $this->townReportRow(42, 'Chavannes des Bois', [], '1000'),
+                $this->townReportRow(43, '', ['pa_city' => 'Nyon'], '2000'),
+            ],
+        ], '2026-11-10', '2026-11-01', 'sample-code');
+        $byNumber = [];
+        foreach ($book['orders'] as $order) {
+            $byNumber[(string) $order['order_number']] = $order;
+        }
+        $this->assertSame($full . '; Chavannes des Bois', $byNumber['42']['town_venue']);
+        $this->assertSame('Unknown', $byNumber['43']['town_venue']);
+        $this->assertStringNotContainsString('Nyon', $byNumber['42']['town_venue']);
+        foreach ($book['lines'] as $line) {
+            $this->assertSame('Vaud', $line['region']);
+        }
+    }
+
+    public function test_multi_town_vaud_lines_keep_the_town_and_the_canton(): void {
+        $parentId = 880074;
+        $service = $this->enabledService($this->novemberCoupon(), 'ops@example.com');
+        \InterSoccerRRTestMeta::$data[$parentId] = [
+            'City' => 'Nyon',
+            'pa_city' => 'Nyon',
+            'attribute_pa_city' => 'Nyon',
+        ];
+        $GLOBALS['intersoccer_test_wc_get_product_callback'] = static function ($id) use ($parentId) {
+            return new class((int) $id, $parentId) {
+                /** @var int */
+                private $id;
+                /** @var int */
+                private $parentId;
+
+                public function __construct($id, $parentId) {
+                    $this->id = (int) $id;
+                    $this->parentId = (int) $parentId;
+                }
+
+                public function get_id() {
+                    return $this->id;
+                }
+
+                public function get_parent_id() {
+                    return $this->id === $this->parentId ? 0 : $this->parentId;
+                }
+
+                public function is_type($type) {
+                    if ($this->id === $this->parentId) {
+                        return $type === 'variable';
+                    }
+                    return $type === 'variation';
+                }
+
+                public function get_attribute($name) {
+                    if ($name === 'pa_city') {
+                        return 'Nyon';
+                    }
+                    return '';
+                }
+
+                public function get_name() {
+                    return 'Sample Course';
+                }
+            };
+        };
+        $full = 'Lausanne/Pully - Example Hall';
+        $orders = [];
+        $meta = [];
+        $add = function ($orderId, $hour, array $items) use (&$orders, &$meta, $parentId) {
+            $lines = [];
+            foreach ($items as $item) {
+                $lines[] = $this->item(
+                    $item['id'],
+                    $item['name'],
+                    $parentId,
+                    $item['variation'],
+                    1,
+                    '10.00',
+                    '10.00',
+                    '0.00'
+                );
+                $meta[$item['id']] = $item['meta'];
+            }
+            $orders[] = [
+                'id' => $orderId,
+                'post_date' => '2026-11-28 09:00:00',
+                'date_paid' => (string) $this->unix(sprintf('2026-11-28 %02d:00:00', $hour)),
+                'items' => $lines,
+            ];
+        };
+        $poison = [
+            'pa_city' => 'Nyon',
+            'attribute_pa_city' => 'Nyon',
+        ];
+        $add(88101, 9, [[
+            'id' => 881011,
+            'name' => 'Sample Course One',
+            'variation' => 880081,
+            'meta' => $this->townLineMeta($poison + ['Sites InterSoccer' => 'Chavannes des Bois']),
+        ]]);
+        $add(88102, 10, [[
+            'id' => 881021,
+            'name' => 'Sample Course Two',
+            'variation' => 880082,
+            'meta' => $this->townLineMeta($poison + ['pa_intersoccer-venues' => $full]),
+        ]]);
+        $add(88103, 11, [
+            [
+                'id' => 881031,
+                'name' => 'Sample Course Three',
+                'variation' => 880081,
+                'meta' => $this->townLineMeta($poison + ['attribute_pa_intersoccer-venues' => $full]),
+            ],
+            [
+                'id' => 881032,
+                'name' => 'Sample Course Four',
+                'variation' => 880082,
+                'meta' => $this->townLineMeta($poison + ['InterSoccer Venues' => 'Chavannes des Bois']),
+            ],
+        ]);
+        $add(88104, 12, [[
+            'id' => 881041,
+            'name' => 'Sample Course Five',
+            'variation' => 880081,
+            'meta' => $this->townLineMeta($poison + [
+                'Sites InterSoccer' => 'Example Park',
+                'City' => 'Sampletown',
+            ]),
+        ]]);
+        $add(88105, 13, [[
+            'id' => 881051,
+            'name' => 'Sample Course Six',
+            'variation' => 880082,
+            'meta' => $this->townLineMeta($poison),
+        ]]);
+        $add(88106, 14, [[
+            'id' => 881061,
+            'name' => 'Sample Course Seven',
+            'variation' => 880081,
+            'meta' => $this->townLineMeta($poison + [
+                'Sites InterSoccer' => 'Example Park',
+                'Ville' => 'Sampletown',
+            ]),
+        ]]);
+        $add(88107, 15, [[
+            'id' => 881071,
+            'name' => 'Sample Course Eight',
+            'variation' => 880082,
+            'meta' => $this->townLineMeta($poison + [
+                'Sites InterSoccer' => 'Example Hall',
+                'Stadt' => 'Sampletown',
+            ]),
+        ]]);
+        $this->wpdb->orders = $orders;
+        $this->wpdb->itemMeta = $meta;
+
+        $path = sys_get_temp_dir() . '/rr-bf-town-' . uniqid('', true) . '.xlsx';
+        try {
+            $digest = $service->buildDigest($this->zurich('2026-11-29 08:00:00'));
+            $byProduct = [];
+            foreach ($digest['booking_lines'] as $line) {
+                $byProduct[$line['product']] = $line;
+            }
+            $this->assertSame('Chavannes des Bois', $byProduct['Sample Course One']['city']);
+            $this->assertSame('Chavannes des Bois', $byProduct['Sample Course One']['venue']);
+            $this->assertSame('Lausanne/Pully', $byProduct['Sample Course Two']['city']);
+            $this->assertSame($full, $byProduct['Sample Course Two']['venue']);
+            $this->assertSame($full, $byProduct['Sample Course Three']['venue']);
+            $this->assertSame('Lausanne/Pully', $byProduct['Sample Course Three']['city']);
+            $this->assertSame('Chavannes des Bois', $byProduct['Sample Course Four']['city']);
+            $this->assertSame('Chavannes des Bois', $byProduct['Sample Course Four']['venue']);
+            $this->assertSame('Sampletown', $byProduct['Sample Course Five']['city']);
+            $this->assertSame('Example Park', $byProduct['Sample Course Five']['venue']);
+            $this->assertNotSame('Example Park', $byProduct['Sample Course Five']['city']);
+            $this->assertSame('Unknown', $byProduct['Sample Course Six']['city']);
+            $this->assertSame('Unknown', $byProduct['Sample Course Six']['venue']);
+            $this->assertSame('Sampletown', $byProduct['Sample Course Seven']['city']);
+            $this->assertSame('Example Park', $byProduct['Sample Course Seven']['venue']);
+            $this->assertSame('Sampletown', $byProduct['Sample Course Eight']['city']);
+            $this->assertSame('Example Hall', $byProduct['Sample Course Eight']['venue']);
+
+            $bookings = $this->htmlSection($service->renderHtml($digest), '<h3>Bookings</h3>', '<h3>Regions</h3>');
+            $this->assertStringContainsString('>Chavannes des Bois<', $bookings);
+            $this->assertStringContainsString('>Lausanne/Pully<', $bookings);
+            $this->assertStringContainsString($full, $bookings);
+            $this->assertStringContainsString('>Sampletown<', $bookings);
+            $this->assertStringContainsString('>Example Park<', $bookings);
+            $this->assertStringContainsString('>Unknown<', $bookings);
+            $this->assertStringNotContainsString('Nyon', $bookings);
+            $regions = $this->htmlSection($service->renderHtml($digest), '<h3>Regions</h3>', '<h3>Season and type</h3>');
+            $this->assertStringContainsString('>Vaud<', $regions);
+            $this->assertStringNotContainsString('Chavannes des Bois', $regions);
+            $this->assertStringNotContainsString('Lausanne/Pully', $regions);
+            $this->assertStringNotContainsString('Nyon', $regions);
+            $this->assertSame(8, $this->regionByLabel($digest['daily'], 'Vaud')['quantity']);
+            foreach ($digest['daily']['regions'] as $region) {
+                $label = (string) ($region['label'] ?? '');
+                $this->assertNotContains($label, ['Chavannes des Bois', 'Lausanne/Pully', 'Nyon', 'Example Park']);
+            }
+
+            $paid = [];
+            foreach ($digest['daily_orders'] as $order) {
+                $paid[(string) $order['order_number']] = $order;
+            }
+            $this->assertSame($full . '; Chavannes des Bois', $paid['88103']['venues']);
+
+            $write = new \ReflectionMethod(DailyBfSalesEmail::class, 'writeWorkbook');
+            $write->setAccessible(true);
+            $write->invoke($service, $digest, $path);
+            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+            $this->assertSame(['Booking Summary', '2026'], $spreadsheet->getSheetNames());
+            $summary = $spreadsheet->getSheetByName('Booking Summary');
+            $sheet = $spreadsheet->getSheetByName('2026');
+            $this->assertSame('Courses/Camps', (string) $summary->getCell('A3')->getValue());
+            $this->assertSame('Number of bookings', (string) $summary->getCell('B3')->getValue());
+            $this->assertSame('Sales Numbers', (string) $summary->getCell('C3')->getValue());
+            $this->assertSame('% of Bookings', (string) $summary->getCell('E3')->getValue());
+            $this->assertSame('% of Sales', (string) $summary->getCell('F3')->getValue());
+            $this->assertSame('', (string) $summary->getCell('G3')->getValue());
+            $column = $this->columnA($summary);
+            $this->assertContains('Basel', $column);
+            $vaud = $this->rowIndex($column, 'Vaud');
+            $vaudTotal = $this->rowIndex($column, 'Total', $vaud + 1);
+            $autumn = $this->rowIndex($column, 'Autumn Courses', $vaud + 1);
+            $this->assertLessThan($vaudTotal, $autumn);
+            $this->assertNumericCell($summary, 'B' . $autumn, 8, '0');
+            $this->assertNotContains('Chavannes des Bois', $column);
+            $this->assertNotContains('Lausanne/Pully', $column);
+            $this->assertNotContains('Nyon', $column);
+            $headers = [
+                'A' => 'Date',
+                'B' => 'Order #',
+                'C' => 'N. Revenue (formatted)',
+                'D' => 'Status',
+                'E' => 'Customer',
+                'F' => 'Customer type',
+                'G' => 'Product(s)',
+                'H' => 'Items sold',
+                'I' => 'Coupon(s)',
+                'J' => 'Net Sales',
+                'K' => 'Attribution',
+                'L' => 'Language',
+                'M' => 'Currency',
+                'N' => 'Town/Venue',
+            ];
+            foreach ($headers as $letter => $header) {
+                $this->assertSame($header, (string) $sheet->getCell($letter . '1')->getValue());
+            }
+            $this->assertSame('', (string) $sheet->getCell('O1')->getValue());
+            $this->assertTrue($sheet->getStyle('N1')->getFont()->getBold());
+            $this->assertEqualsWithDelta(28, $sheet->getColumnDimension('N')->getWidth(), 0.001);
+            $one = $this->ordersSheetRow($sheet, 88101);
+            $this->assertSame('CHF10.00', (string) $sheet->getCell('C' . $one)->getValue());
+            $this->assertSame('s', $sheet->getCell('C' . $one)->getDataType());
+            $this->assertSame('1× Sample Course One', (string) $sheet->getCell('G' . $one)->getValue());
+            $this->assertNumericCell($sheet, 'J' . $one, 10, '#,##0.00');
+            $this->assertSame('', (string) $sheet->getCell('M' . $one)->getValue());
+            $this->assertSame('Chavannes des Bois', (string) $sheet->getCell('N' . $one)->getValue());
+            $this->assertSame('s', $sheet->getCell('N' . $one)->getDataType());
+            $this->assertSame($full, (string) $sheet->getCell('N' . $this->ordersSheetRow($sheet, 88102))->getValue());
+            $joined = $this->ordersSheetRow($sheet, 88103);
+            $this->assertSame('1× Sample Course Three, 1× Sample Course Four', (string) $sheet->getCell('G' . $joined)->getValue());
+            $this->assertSame($full . '; Chavannes des Bois', (string) $sheet->getCell('N' . $joined)->getValue());
+            $this->assertSame('Sampletown - Example Park', (string) $sheet->getCell('N' . $this->ordersSheetRow($sheet, 88104))->getValue());
+            $this->assertSame('Unknown', (string) $sheet->getCell('N' . $this->ordersSheetRow($sheet, 88105))->getValue());
+            $this->assertSame('Sampletown - Example Park', (string) $sheet->getCell('N' . $this->ordersSheetRow($sheet, 88106))->getValue());
+            $this->assertSame('Sampletown - Example Hall', (string) $sheet->getCell('N' . $this->ordersSheetRow($sheet, 88107))->getValue());
+            $blob = $this->sheetTextBlob($sheet);
+            $this->assertStringNotContainsString('Nyon', $blob);
+            $spreadsheet->disconnectWorksheets();
+        } finally {
+            unset($GLOBALS['intersoccer_test_wc_get_product_callback']);
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+    }
+
+    /**
+     * @param array<string,string> $extra
+     * @return array<string,string>
+     */
+    private function townLineMeta(array $extra): array {
+        return array_merge([
+            '_intersoccer_canonical_activity_type' => 'course',
+            '_intersoccer_canonical_canton' => 'vaud',
+            'Season' => 'Autumn',
+        ], $extra);
+    }
+
+    /**
+     * @param array<string,string> $meta
+     * @return array<string,mixed>
+     */
+    private function townReportRow(int $orderId, string $venue, array $meta, string $paid = '1000'): array {
+        $meta['_intersoccer_canonical_canton'] = 'vaud';
+        return [
+            'order_id' => $orderId,
+            'line_quantity' => 1,
+            'product_type' => 'Course',
+            'order_item_name' => 'Sample Course',
+            'net_ex_vat' => 10,
+            'final_price_raw' => 10,
+            'line_tax_amount' => 0,
+            'reimbursement_raw' => 0,
+            'discount_codes' => '',
+            'date_paid_gmt' => $paid,
+            'order_date_local' => '2026-11-10 11:00:00',
+            'venue' => $venue,
+            'line_meta' => $meta,
+            'product_id' => 880074,
+            'variation_id' => 880081,
+        ];
+    }
+
+    private function ordersSheetRow(\PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet, int $orderId): int {
+        for ($row = 2; $row <= 40; $row++) {
+            if ((int) $sheet->getCell('B' . $row)->getValue() === $orderId) {
+                return $row;
+            }
+        }
+        $this->fail('Missing order row');
+        return 0;
     }
 
     /**
