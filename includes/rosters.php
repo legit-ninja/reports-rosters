@@ -1363,6 +1363,10 @@ function intersoccer_rosters_admin_print_girls_only_filter($current) {
  * @param array<int,int|string> $years
  */
 function intersoccer_rosters_admin_print_program_year_filter($selected, array $years) {
+    if (function_exists('intersoccer_rosters_program_year_column_exists')
+        && !intersoccer_rosters_program_year_column_exists()) {
+        return;
+    }
     $selected = sanitize_text_field((string) $selected);
     $unknown = function_exists('intersoccer_roster_program_year_unknown_value')
         ? intersoccer_roster_program_year_unknown_value()
@@ -1389,6 +1393,7 @@ function intersoccer_rosters_admin_print_program_year_filter($selected, array $y
             <?php endforeach; ?>
             <option value="<?php echo esc_attr($unknown); ?>" <?php selected($selected, $unknown); ?>>No Year</option>
         </select>
+        <p class="description"><?php esc_html_e('The Other Events export and the All Rosters export ignore the Program Year filter.', 'intersoccer-reports-rosters'); ?></p>
     </div>
     <?php
 }

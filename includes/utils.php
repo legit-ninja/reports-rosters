@@ -4366,7 +4366,9 @@ function intersoccer_update_roster_entry($order_id, $item_id) {
             (string) $season
         )
         : null;
-    if ($stored_program_year !== null) {
+    if ($stored_program_year !== null
+        && (!function_exists('intersoccer_rosters_program_year_column_exists')
+            || intersoccer_rosters_program_year_column_exists())) {
         $data['program_year'] = $stored_program_year;
     }
 
@@ -8058,6 +8060,90 @@ if (!function_exists('intersoccer_resolve_program_year')) {
     }
 }
 
+if (!function_exists('intersoccer_rosters_program_year_column_exists')) {
+    /**
+     * Whether intersoccer_rosters.program_year exists. One DESCRIBE per wpdb per request.
+     *
+     * A partial database double with no get_col cannot be probed. Those callers keep
+     * the program-year SQL. A real DESCRIBE that omits the column turns the SQL off.
+     *
+     * @param bool $reset Drop the request cache (after the schema step adds the column).
+     * @return bool
+     */
+    function intersoccer_rosters_program_year_column_exists($reset = false) {
+        static $cache = [];
+        if ($reset) {
+            $cache = [];
+            return false;
+        }
+        if (array_key_exists('intersoccer_rosters_program_year_column_override', $GLOBALS)) {
+            return (bool) $GLOBALS['intersoccer_rosters_program_year_column_override'];
+        }
+        global $wpdb;
+        if (!is_object($wpdb)) {
+            return false;
+        }
+        $key = spl_object_id($wpdb);
+        if (array_key_exists($key, $cache)) {
+            return $cache[$key];
+        }
+        if (!method_exists($wpdb, 'get_col') || !isset($wpdb->prefix)) {
+            $cache[$key] = true;
+            return true;
+        }
+        $table = $wpdb->prefix . 'intersoccer_rosters';
+        $columns = $wpdb->get_col("DESCRIBE {$table}", 0);
+        $cache[$key] = is_array($columns) && in_array('program_year', $columns, true);
+        return $cache[$key];
+    }
+}
+
+if (!function_exists('intersoccer_maybe_migrate_rosters_schema_2_5_0')) {
+    /**
+     * admin_init: add program_year and its index when the stored schema is below 2.5.0.
+     *
+     * Column and index only. No row backfill. intersoccer_db_version becomes 2.5.0
+     * only when 2.4.0 is already stored, so earlier steps are not skipped.
+     */
+    function intersoccer_maybe_migrate_rosters_schema_2_5_0() {
+        if ((defined('DOING_CRON') && DOING_CRON) || (function_exists('wp_doing_cron') && wp_doing_cron())) {
+            return;
+        }
+        if (function_exists('is_admin') && !is_admin()) {
+            return;
+        }
+        intersoccer_rosters_program_year_column_exists(true);
+
+        $current = (string) get_option('intersoccer_db_version', '1.0.0');
+        if (version_compare($current, '2.5.0', '>=')) {
+            return;
+        }
+        if (!function_exists('intersoccer_migrate_rosters_schema_2_5_0')) {
+            $db_file = __DIR__ . '/db.php';
+            if (is_readable($db_file)) {
+                require_once $db_file;
+            }
+        }
+        if (!function_exists('intersoccer_migrate_rosters_schema_2_5_0')) {
+            return;
+        }
+        global $wpdb;
+        if (!is_object($wpdb) || !isset($wpdb->prefix)) {
+            return;
+        }
+        $ok = intersoccer_migrate_rosters_schema_2_5_0($wpdb, $wpdb->prefix . 'intersoccer_rosters');
+        intersoccer_rosters_program_year_column_exists(true);
+        if ($ok !== true) {
+            return;
+        }
+        if (version_compare($current, '2.4.0', '>=')) {
+            update_option('intersoccer_db_version', '2.5.0');
+        }
+    }
+}
+
+add_action('admin_init', 'intersoccer_maybe_migrate_rosters_schema_2_5_0', 1);
+
 if (!function_exists('intersoccer_roster_program_year_unknown_value')) {
     /**
      * Request value for roster rows whose program year is unknown (SQL NULL).
@@ -8073,9 +8159,11 @@ if (!function_exists('intersoccer_roster_program_year_for_storage')) {
     /**
      * Program year to store on a roster row.
      *
-     * Uses intersoccer_resolve_program_year() only. A null result stays null.
-     * Start date is not a fallback. A roster row's stored program_year column
-     * is not a source: unset it before passing the row.
+     * When order_item_id is set, that line's meta is read first (every key from
+     * intersoccer_program_year_order_meta_keys()), then the variation term, the
+     * product term, and season digits. Start date is not a fallback. A null
+     * result stays null. A roster row's stored program_year column is not a
+     * source: unset it before passing the row.
      *
      * @param mixed  $order_item_or_meta
      * @param int    $variation_id
@@ -8087,12 +8175,28 @@ if (!function_exists('intersoccer_roster_program_year_for_storage')) {
         if (!function_exists('intersoccer_resolve_program_year')) {
             return null;
         }
-        $year = intersoccer_resolve_program_year($order_item_or_meta, (int) $variation_id, (int) $product_id, (string) $season_text);
-        if ($year === null && is_array($order_item_or_meta)) {
+        $variation_id = (int) $variation_id;
+        $product_id = (int) $product_id;
+        $season_text = (string) $season_text;
+        $item_id = 0;
+        if (is_numeric($order_item_or_meta) && (int) $order_item_or_meta > 0) {
+            $item_id = (int) $order_item_or_meta;
+        } elseif (is_array($order_item_or_meta)) {
             $item_id = (int) ($order_item_or_meta['order_item_id'] ?? 0);
-            if ($item_id > 0) {
-                $year = intersoccer_resolve_program_year($item_id, (int) $variation_id, (int) $product_id, (string) $season_text);
+        }
+
+        // Item meta wins over a variation term, a product term, and season digits.
+        // Start date is not a source. A null result stays null.
+        $year = null;
+        if ($item_id > 0 && function_exists('intersoccer_program_year_from_order_item_source')) {
+            $year = intersoccer_program_year_from_order_item_source($item_id);
+        }
+        if ($year === null) {
+            $source = $order_item_or_meta;
+            if ($item_id > 0 && !is_array($order_item_or_meta)) {
+                $source = [];
             }
+            $year = intersoccer_resolve_program_year($source, $variation_id, $product_id, $season_text);
         }
         if ($year === null) {
             return null;
@@ -8119,6 +8223,10 @@ if (!function_exists('intersoccer_roster_persist_program_year_for_order_item')) 
         if ($order_item_id <= 0 || !isset($wpdb->prefix)) {
             return false;
         }
+        if (function_exists('intersoccer_rosters_program_year_column_exists')
+            && !intersoccer_rosters_program_year_column_exists()) {
+            return false;
+        }
         $table = $wpdb->prefix . 'intersoccer_rosters';
         if ($year === null) {
             $sql = $wpdb->prepare("UPDATE {$table} SET program_year = NULL WHERE order_item_id = %d", $order_item_id);
@@ -8129,17 +8237,10 @@ if (!function_exists('intersoccer_roster_persist_program_year_for_order_item')) 
                 $order_item_id
             );
         }
-        if (!$sql) {
+        if (!$sql || !method_exists($wpdb, 'query')) {
             return false;
         }
-        try {
-            return $wpdb->query($sql) !== false;
-        } catch (\Throwable $e) {
-            if (class_exists('\Mockery\Exception\BadMethodCallException', false) && $e instanceof \Mockery\Exception\BadMethodCallException) {
-                return false;
-            }
-            throw $e;
-        }
+        return $wpdb->query($sql) !== false;
     }
 }
 

@@ -95,12 +95,12 @@ if (!function_exists('intersoccer_rr_advanced_tools_definitions')) {
                 ],
             ],
             'program_year_backfill' => [
-                'label' => 'Backfill Roster Program Year',
-                'description' => 'Preview writes nothing. Apply updates only the roster program year column. Unresolved rows stay empty. This never writes WooCommerce orders and never runs on page view or cron. Leave the row id range empty only for a shop-wide run (GLOBAL). No rollback.',
+                'label' => __('Backfill Roster Program Year', 'intersoccer-reports-rosters'),
+                'description' => __('Preview writes nothing. Apply updates only the roster program year column and never replaces a stored year with an empty value. Unresolved rows stay as they are. Each run is capped and the result names the next roster id and how many rows remain. This never writes WooCommerce orders and never runs on page view or cron. Leave the row id range empty only for a shop-wide run (GLOBAL). No rollback. The Other Events export and the All Rosters export ignore the Program Year filter.', 'intersoccer-reports-rosters'),
                 'fields' => [
-                    ['name' => 'only_null', 'label' => 'Only rows with no year (1, yes, or true)', 'type' => 'text'],
-                    ['name' => 'id_from', 'label' => 'Roster row id from', 'type' => 'number'],
-                    ['name' => 'id_to', 'label' => 'Roster row id to', 'type' => 'number'],
+                    ['name' => 'only_null', 'label' => __('Only rows with no year (1, yes, or true)', 'intersoccer-reports-rosters'), 'type' => 'text'],
+                    ['name' => 'id_from', 'label' => __('Roster row id from', 'intersoccer-reports-rosters'), 'type' => 'number'],
+                    ['name' => 'id_to', 'label' => __('Roster row id to', 'intersoccer-reports-rosters'), 'type' => 'number'],
                 ],
                 'no_rollback' => true,
             ],
@@ -911,17 +911,51 @@ if (!function_exists('intersoccer_rr_tool_program_year_only_null')) {
     }
 }
 
+if (!function_exists('intersoccer_rr_tool_program_year_backfill_batch_cap')) {
+    /**
+     * Maximum roster rows read in one Preview or Apply.
+     *
+     * A shop-wide run continues from next_start_id. Scope key "limit" may
+     * lower this cap. It cannot raise it.
+     *
+     * @param array<string,mixed> $scope
+     */
+    function intersoccer_rr_tool_program_year_backfill_batch_cap(array $scope = []): int {
+        $cap = 200;
+        $limit = (int) ($scope['limit'] ?? 0);
+        if ($limit > 0) {
+            $cap = min($cap, $limit);
+        }
+        return max(1, $cap);
+    }
+}
+
 if (!function_exists('intersoccer_rr_tool_program_year_backfill_rows')) {
     /**
-     * Roster rows in scope. A test fixture replaces the SQL read.
+     * Roster rows in one capped batch. A test fixture replaces the SQL read.
      *
      * @param array<string,mixed> $scope
      * @return array<int,array<string,mixed>>
      */
     function intersoccer_rr_tool_program_year_backfill_rows(array $scope): array {
+        $batch = intersoccer_rr_tool_program_year_backfill_batch($scope);
+        return $batch['rows'];
+    }
+}
+
+if (!function_exists('intersoccer_rr_tool_program_year_backfill_batch')) {
+    /**
+     * One id-ordered page of roster rows, plus the next start id and remainder.
+     *
+     * @param array<string,mixed> $scope
+     * @return array{rows:array<int,array<string,mixed>>,remaining:int,next_start_id:int}
+     */
+    function intersoccer_rr_tool_program_year_backfill_batch(array $scope): array {
+        $empty = ['rows' => [], 'remaining' => 0, 'next_start_id' => 0];
         $id_from = (int) ($scope['id_from'] ?? 0);
         $id_to = (int) ($scope['id_to'] ?? 0);
         $only_null = intersoccer_rr_tool_program_year_only_null($scope);
+        $cap = intersoccer_rr_tool_program_year_backfill_batch_cap($scope);
         if (isset($GLOBALS['intersoccer_rr_test_program_year_backfill_rows']) && is_array($GLOBALS['intersoccer_rr_test_program_year_backfill_rows'])) {
             $rows = [];
             foreach ($GLOBALS['intersoccer_rr_test_program_year_backfill_rows'] as $row) {
@@ -940,12 +974,26 @@ if (!function_exists('intersoccer_rr_tool_program_year_backfill_rows')) {
                 }
                 $rows[] = $row;
             }
-            return $rows;
+            usort($rows, static function ($left, $right) {
+                return ((int) ($left['id'] ?? 0)) <=> ((int) ($right['id'] ?? 0));
+            });
+            $batch = array_slice($rows, 0, $cap);
+            $rest = array_slice($rows, $cap);
+            return [
+                'rows' => $batch,
+                'remaining' => count($rest),
+                'next_start_id' => $rest === [] ? 0 : (int) ($rest[0]['id'] ?? 0),
+            ];
+        }
+
+        if (function_exists('intersoccer_rosters_program_year_column_exists')
+            && !intersoccer_rosters_program_year_column_exists()) {
+            return $empty;
         }
 
         global $wpdb;
         if (!isset($wpdb->prefix)) {
-            return [];
+            return $empty;
         }
         $table = $wpdb->prefix . 'intersoccer_rosters';
         $where = ['1=1'];
@@ -961,10 +1009,35 @@ if (!function_exists('intersoccer_rr_tool_program_year_backfill_rows')) {
         if ($only_null) {
             $where[] = 'program_year IS NULL';
         }
-        $sql = "SELECT id, order_item_id, variation_id, product_id, season, program_year FROM {$table} WHERE " . implode(' AND ', $where) . ' ORDER BY id ASC';
-        $prepared = $values === [] ? $sql : $wpdb->prepare($sql, $values);
+        $where_sql = implode(' AND ', $where);
+        $sql = "SELECT id, order_item_id, variation_id, product_id, season, program_year FROM {$table} WHERE {$where_sql} ORDER BY id ASC LIMIT %d";
+        $prepared = $wpdb->prepare($sql, array_merge($values, [$cap]));
         $rows = $prepared ? $wpdb->get_results($prepared, ARRAY_A) : [];
-        return is_array($rows) ? $rows : [];
+        if (!is_array($rows)) {
+            $rows = [];
+        }
+        if (count($rows) < $cap) {
+            return ['rows' => $rows, 'remaining' => 0, 'next_start_id' => 0];
+        }
+        $last_id = (int) ($rows[count($rows) - 1]['id'] ?? 0);
+        $rest_where = $where;
+        $rest_values = $values;
+        $rest_where[] = 'id > %d';
+        $rest_values[] = $last_id;
+        $rest_sql = "SELECT COUNT(*) FROM {$table} WHERE " . implode(' AND ', $rest_where);
+        $count_prepared = $wpdb->prepare($rest_sql, $rest_values);
+        $remaining = $count_prepared ? (int) $wpdb->get_var($count_prepared) : 0;
+        $next_sql = "SELECT MIN(id) FROM {$table} WHERE " . implode(' AND ', $rest_where);
+        $next_prepared = $wpdb->prepare($next_sql, $rest_values);
+        $next_start_id = $next_prepared ? (int) $wpdb->get_var($next_prepared) : 0;
+        if ($next_start_id <= 0) {
+            $remaining = 0;
+        }
+        return [
+            'rows' => $rows,
+            'remaining' => $remaining,
+            'next_start_id' => $next_start_id,
+        ];
     }
 }
 
@@ -975,6 +1048,13 @@ if (!function_exists('intersoccer_rr_tool_program_year_store')) {
      * @param int|null $year
      */
     function intersoccer_rr_tool_program_year_store(int $roster_id, $year): bool {
+        if ($year === null || $roster_id <= 0) {
+            return false;
+        }
+        $fail_ids = $GLOBALS['intersoccer_rr_test_program_year_backfill_fail_ids'] ?? null;
+        if (is_array($fail_ids) && in_array($roster_id, array_map('intval', $fail_ids), true)) {
+            return false;
+        }
         if (isset($GLOBALS['intersoccer_rr_test_program_year_backfill_writes']) && is_array($GLOBALS['intersoccer_rr_test_program_year_backfill_writes'])) {
             $GLOBALS['intersoccer_rr_test_program_year_backfill_writes'][] = [
                 'id' => $roster_id,
@@ -982,16 +1062,16 @@ if (!function_exists('intersoccer_rr_tool_program_year_store')) {
             ];
             return true;
         }
+        if (function_exists('intersoccer_rosters_program_year_column_exists')
+            && !intersoccer_rosters_program_year_column_exists()) {
+            return false;
+        }
         global $wpdb;
-        if (!isset($wpdb->prefix) || $roster_id <= 0) {
+        if (!isset($wpdb->prefix)) {
             return false;
         }
         $table = $wpdb->prefix . 'intersoccer_rosters';
-        if ($year === null) {
-            $sql = $wpdb->prepare("UPDATE {$table} SET program_year = NULL WHERE id = %d", $roster_id);
-        } else {
-            $sql = $wpdb->prepare("UPDATE {$table} SET program_year = %d WHERE id = %d", (int) $year, $roster_id);
-        }
+        $sql = $wpdb->prepare("UPDATE {$table} SET program_year = %d WHERE id = %d", (int) $year, $roster_id);
         return $sql && $wpdb->query($sql) !== false;
     }
 }
@@ -1004,7 +1084,10 @@ if (!function_exists('intersoccer_rr_tool_program_year_backfill')) {
      * @return array<string,mixed>
      */
     function intersoccer_rr_tool_program_year_backfill(bool $dry_run, array $scope): array {
-        $rows = intersoccer_rr_tool_program_year_backfill_rows($scope);
+        $batch = intersoccer_rr_tool_program_year_backfill_batch($scope);
+        $rows = $batch['rows'];
+        $remaining = (int) $batch['remaining'];
+        $next_start_id = (int) $batch['next_start_id'];
         $post_ids = [];
         foreach ($rows as $row) {
             foreach (['variation_id', 'product_id'] as $key) {
@@ -1040,24 +1123,56 @@ if (!function_exists('intersoccer_rr_tool_program_year_backfill')) {
                     (string) ($row['season'] ?? '')
                 )
                 : null;
-            if ($target === null) {
-                $unresolved++;
-            }
             $stored = $row['program_year'] ?? null;
             $stored_year = ($stored === null || $stored === '') ? null : (int) $stored;
+            if ($target === null) {
+                $unresolved++;
+                if ($stored_year === null) {
+                    $already++;
+                }
+                continue;
+            }
             if ($stored_year === $target) {
                 $already++;
                 continue;
             }
-            $updated++;
-            if (!$dry_run) {
-                intersoccer_rr_tool_program_year_store((int) ($row['id'] ?? 0), $target);
+            if ($dry_run) {
+                $updated++;
+                continue;
+            }
+            $roster_id = (int) ($row['id'] ?? 0);
+            if (intersoccer_rr_tool_program_year_store($roster_id, $target)) {
+                $updated++;
             }
         }
 
         $summary = $dry_run
-            ? sprintf('Preview scanned %d rows. %d would be updated, %d already set, %d unresolved. Nothing was written.', $scanned, $updated, $already, $unresolved)
-            : sprintf('Apply scanned %d rows. Updated %d, already set %d, unresolved %d. Only the roster program year column was written.', $scanned, $updated, $already, $unresolved);
+            ? sprintf(
+                /* translators: 1: rows scanned, 2: rows that would change, 3: rows already set, 4: unresolved rows */
+                __('Preview scanned %1$d rows. %2$d would be updated, %3$d already set, %4$d unresolved. Nothing was written.', 'intersoccer-reports-rosters'),
+                $scanned,
+                $updated,
+                $already,
+                $unresolved
+            )
+            : sprintf(
+                /* translators: 1: rows scanned, 2: rows updated, 3: rows already set, 4: unresolved rows */
+                __('Apply scanned %1$d rows. Updated %2$d, already set %3$d, unresolved %4$d. Only the roster program year column was written.', 'intersoccer-reports-rosters'),
+                $scanned,
+                $updated,
+                $already,
+                $unresolved
+            );
+        if ($remaining > 0 && $next_start_id > 0) {
+            $summary .= ' ' . sprintf(
+                /* translators: 1: rows still to scan, 2: next roster row id */
+                __('%1$d rows remain. Continue from roster id %2$d.', 'intersoccer-reports-rosters'),
+                $remaining,
+                $next_start_id
+            );
+        } else {
+            $summary .= ' ' . __('No rows remain in this scope.', 'intersoccer-reports-rosters');
+        }
 
         return [
             'summary' => $summary,
@@ -1069,9 +1184,13 @@ if (!function_exists('intersoccer_rr_tool_program_year_backfill')) {
                 'scanned' => $scanned,
                 'already_set' => $already,
                 'unresolved' => $unresolved,
+                'remaining' => $remaining,
+                'next_start_id' => $next_start_id,
             ],
             'rows' => [],
             'wrote' => !$dry_run && $updated > 0,
+            'next_start_id' => $next_start_id,
+            'remaining' => $remaining,
         ];
     }
 }

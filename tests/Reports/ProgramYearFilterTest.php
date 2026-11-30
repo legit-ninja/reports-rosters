@@ -39,10 +39,23 @@ class ProgramYearFilterTest extends TestCase {
         unset(
             $GLOBALS['intersoccer_rr_test_program_year_backfill_rows'],
             $GLOBALS['intersoccer_rr_test_program_year_backfill_writes'],
+            $GLOBALS['intersoccer_rr_test_program_year_backfill_fail_ids'],
             $GLOBALS['intersoccer_test_apply_filters_callback'],
             $GLOBALS['intersoccer_test_order_item_meta'],
-            $GLOBALS['intersoccer_test_is_admin']
+            $GLOBALS['intersoccer_test_wc_order_item_meta'],
+            $GLOBALS['intersoccer_test_program_year_attr_definition'],
+            $GLOBALS['intersoccer_rosters_program_year_column_override'],
+            $GLOBALS['intersoccer_test_current_user_caps'],
+            $GLOBALS['intersoccer_test_current_user'],
+            $GLOBALS['intersoccer_test_is_admin'],
+            $GLOBALS['intersoccer_test_option_store']
         );
+        if (function_exists('intersoccer_rosters_program_year_column_exists')) {
+            intersoccer_rosters_program_year_column_exists(true);
+        }
+        if (function_exists('intersoccer_roster_report_reset_order_item_meta_cache')) {
+            intersoccer_roster_report_reset_order_item_meta_cache();
+        }
         if (class_exists('InterSoccerRRTestMeta')) {
             \InterSoccerRRTestMeta::reset();
         }
@@ -291,6 +304,10 @@ class ProgramYearFilterTest extends TestCase {
         }
         $this->assertSame([], intersoccer_roster_export_listing_filters('all', $parsed));
         $this->assertSame([], intersoccer_roster_export_listing_filters('other', $parsed));
+        $this->assertStringContainsString(
+            'The Other Events export and the All Rosters export ignore the Program Year filter.',
+            $rosters
+        );
     }
 
     public function test_schema_migration_adds_column_without_backfill(): void {
@@ -338,7 +355,7 @@ class ProgramYearFilterTest extends TestCase {
 
     public function test_program_year_backfill_contract_gates_capability_and_shop_wide_apply(): void {
         if (!function_exists('intersoccer_test_set_user_caps')) {
-            $this->markTestSkipped('Repair capability stub is unavailable.');
+            $this->fail('Repair capability stub is unavailable.');
         }
         intersoccer_test_set_user_caps(['manage_options' => true]);
         try {
@@ -371,6 +388,254 @@ class ProgramYearFilterTest extends TestCase {
         ]);
         $this->assertNotSame('error', $applied['type']);
         $this->assertNotEmpty($GLOBALS['intersoccer_rr_test_program_year_backfill_writes']);
+    }
+
+    public function test_item_meta_beats_variation_product_and_season_including_localized_keys(): void {
+        $this->useProgramYearRegistryLabel('Programme Catalogue Year');
+        \InterSoccerRRTestMeta::$data[8801]['attribute_pa_program-year'] = '2027';
+        \InterSoccerRRTestMeta::$data[8802]['attribute_pa_program-year'] = '2027';
+        $keys = ['Year', 'Program Year', 'Année', 'Jahr', 'Programme Catalogue Year'];
+        foreach ($keys as $index => $key) {
+            $item_id = 5000 + $index;
+            $GLOBALS['intersoccer_test_wc_order_item_meta'] = [
+                $item_id => [$key => '2026'],
+            ];
+            $year = intersoccer_roster_program_year_for_storage(
+                [
+                    'order_item_id' => $item_id,
+                    'season' => 'Winter 2027',
+                    'start_date' => '2026-11-02',
+                ],
+                8801,
+                8802,
+                'Winter 2027'
+            );
+            $this->assertSame(2026, $year, $key);
+        }
+    }
+
+    public function test_backfill_primer_reads_localized_keys_ahead_of_a_later_term(): void {
+        $this->useProgramYearRegistryLabel('Programme Catalogue Year');
+        if (function_exists('intersoccer_roster_report_reset_order_item_meta_cache')) {
+            intersoccer_roster_report_reset_order_item_meta_cache();
+        }
+        \InterSoccerRRTestMeta::$data[8801]['attribute_pa_program-year'] = '2027';
+        $GLOBALS['intersoccer_test_order_item_meta'] = [
+            77 => [
+                'Jahr' => '2026',
+                'Programme Catalogue Year' => '2026',
+            ],
+        ];
+        $primed = intersoccer_roster_report_prime_program_year_meta_from_rows([
+            [
+                'id' => 8,
+                'order_item_id' => 77,
+                'variation_id' => 8801,
+                'product_id' => 8802,
+                'season' => 'Winter 2027',
+                'program_year' => null,
+            ],
+        ]);
+        $this->assertSame('2026', $primed[0]['Jahr']);
+        $this->assertSame('2026', $primed[0]['Programme Catalogue Year']);
+
+        $GLOBALS['intersoccer_rr_test_program_year_backfill_rows'] = [[
+            'id' => 8,
+            'order_item_id' => 77,
+            'variation_id' => 8801,
+            'product_id' => 8802,
+            'season' => 'Winter 2027',
+            'program_year' => null,
+            'start_date' => '2026-11-02',
+        ]];
+        $GLOBALS['intersoccer_rr_test_program_year_backfill_writes'] = [];
+        $applied = intersoccer_rr_tool_program_year_backfill(false, ['id_from' => '8', 'id_to' => '8']);
+        $this->assertSame(1, $applied['counts']['updated']);
+        $this->assertSame(2026, $GLOBALS['intersoccer_rr_test_program_year_backfill_writes'][0]['program_year']);
+    }
+
+    public function test_lists_and_inserts_omit_program_year_sql_when_the_column_is_missing(): void {
+        global $wpdb;
+        $previous = $wpdb;
+        $probe = new ProgramYearColumnProbe();
+        $probe->columns = ['id', 'order_id', 'order_item_id', 'season'];
+        $wpdb = $probe;
+        intersoccer_rosters_program_year_column_exists(true);
+
+        $logger = Mockery::mock(Logger::class);
+        $logger->shouldIgnoreMissing();
+        $db = new Database($logger);
+        $listed = $db->get_roster_listing_aggregates([
+            'activity_type' => ['Camp'],
+            'program_year' => '2027',
+        ]);
+        $distinct = $db->get_roster_listing_aggregates(
+            ['activity_type' => ['Camp']],
+            ['distinct_program_year' => true]
+        );
+        $inserted_id = $db->insert_roster_entry([
+            'order_id' => 10,
+            'order_item_id' => 20,
+            'product_id' => 30,
+            'customer_id' => 40,
+            'player_index' => 0,
+            'program_year' => 2027,
+            'first_name' => 'Fixture',
+        ]);
+        $updated = $db->update_roster_entry([
+            'id' => 9,
+            'order_id' => 10,
+            'order_item_id' => 20,
+            'product_id' => 30,
+            'customer_id' => 40,
+            'program_year' => null,
+            'first_name' => 'Fixture',
+        ]);
+        $persisted = intersoccer_roster_persist_program_year_for_order_item(20, 2026);
+
+        $wpdb = $previous;
+        intersoccer_rosters_program_year_column_exists(true);
+
+        $blob = implode("\n", $probe->queries);
+        $this->assertIsArray($listed);
+        $this->assertSame([], $distinct);
+        $this->assertSame(1, $inserted_id);
+        $this->assertTrue($updated);
+        $this->assertFalse($persisted);
+        $this->assertStringNotContainsString('program_year', strtolower($blob));
+        $this->assertIsArray($probe->inserted);
+        $this->assertArrayNotHasKey('program_year', $probe->inserted);
+        $this->assertSame(10, $probe->inserted['order_id']);
+        $this->assertStringContainsString('GROUP BY', $blob);
+    }
+
+    public function test_admin_init_adds_program_year_column_without_backfill_or_skipping_2_4_0(): void {
+        $root = dirname(__DIR__, 2);
+        $utils = (string) file_get_contents($root . '/includes/utils.php');
+        $this->assertStringContainsString(
+            "add_action('admin_init', 'intersoccer_maybe_migrate_rosters_schema_2_5_0', 1);",
+            $utils
+        );
+        require_once $root . '/includes/db.php';
+
+        $previous_admin = $GLOBALS['intersoccer_test_is_admin'] ?? null;
+        $previous_options = $GLOBALS['intersoccer_test_option_store'] ?? null;
+        global $wpdb;
+        $previous_wpdb = $wpdb;
+
+        $GLOBALS['intersoccer_test_is_admin'] = false;
+        $GLOBALS['intersoccer_test_option_store'] = ['intersoccer_db_version' => '2.4.0'];
+        $front = new ProgramYearColumnProbe();
+        $wpdb = $front;
+        intersoccer_rosters_program_year_column_exists(true);
+        intersoccer_maybe_migrate_rosters_schema_2_5_0();
+        $this->assertSame('2.4.0', $GLOBALS['intersoccer_test_option_store']['intersoccer_db_version']);
+        $this->assertSame([], $front->queries);
+
+        $GLOBALS['intersoccer_test_is_admin'] = true;
+        $GLOBALS['intersoccer_test_option_store'] = ['intersoccer_db_version' => '2.3.0'];
+        $older = new ProgramYearColumnProbe();
+        $wpdb = $older;
+        intersoccer_rosters_program_year_column_exists(true);
+        intersoccer_maybe_migrate_rosters_schema_2_5_0();
+        $older_sql = implode("\n", $older->queries);
+        $this->assertSame('2.3.0', $GLOBALS['intersoccer_test_option_store']['intersoccer_db_version']);
+        $this->assertStringContainsString('ADD COLUMN program_year', $older_sql);
+        $this->assertStringContainsString('ADD KEY idx_program_year', $older_sql);
+        $this->assertStringNotContainsString('UPDATE', $older_sql);
+        $this->assertStringNotContainsString('SET program_year', $older_sql);
+
+        $GLOBALS['intersoccer_test_option_store'] = ['intersoccer_db_version' => '2.4.0'];
+        $ready = new ProgramYearColumnProbe();
+        $wpdb = $ready;
+        intersoccer_rosters_program_year_column_exists(true);
+        intersoccer_maybe_migrate_rosters_schema_2_5_0();
+        $ready_sql = implode("\n", $ready->queries);
+        $this->assertSame('2.5.0', $GLOBALS['intersoccer_test_option_store']['intersoccer_db_version']);
+        $this->assertStringContainsString('ADD COLUMN program_year', $ready_sql);
+        $query_count = count($ready->queries);
+        intersoccer_maybe_migrate_rosters_schema_2_5_0();
+        $this->assertCount($query_count, $ready->queries);
+        $this->assertSame('2.5.0', $GLOBALS['intersoccer_test_option_store']['intersoccer_db_version']);
+        $this->assertStringNotContainsString('UPDATE', $ready_sql);
+        $this->assertStringNotContainsString('SET program_year', $ready_sql);
+
+        $wpdb = $previous_wpdb;
+        intersoccer_rosters_program_year_column_exists(true);
+        if ($previous_options === null) {
+            unset($GLOBALS['intersoccer_test_option_store']);
+        } else {
+            $GLOBALS['intersoccer_test_option_store'] = $previous_options;
+        }
+        if ($previous_admin === null) {
+            unset($GLOBALS['intersoccer_test_is_admin']);
+        } else {
+            $GLOBALS['intersoccer_test_is_admin'] = $previous_admin;
+        }
+    }
+
+    public function test_apply_does_not_store_null_or_count_a_failed_write(): void {
+        $GLOBALS['intersoccer_test_order_item_meta'] = [
+            21 => ['Year' => '2027'],
+        ];
+        $GLOBALS['intersoccer_rr_test_program_year_backfill_rows'] = [
+            [
+                'id' => 10,
+                'order_item_id' => 20,
+                'variation_id' => 0,
+                'product_id' => 0,
+                'season' => 'Evergreen',
+                'program_year' => 2026,
+                'start_date' => '2026-11-02',
+            ],
+            [
+                'id' => 11,
+                'order_item_id' => 21,
+                'variation_id' => 0,
+                'product_id' => 0,
+                'season' => 'Evergreen',
+                'program_year' => null,
+            ],
+        ];
+        $GLOBALS['intersoccer_rr_test_program_year_backfill_writes'] = [];
+        $GLOBALS['intersoccer_rr_test_program_year_backfill_fail_ids'] = [11];
+
+        $applied = intersoccer_rr_tool_program_year_backfill(false, ['id_from' => '10', 'id_to' => '11']);
+
+        $this->assertSame([], $GLOBALS['intersoccer_rr_test_program_year_backfill_writes']);
+        $this->assertSame(0, $applied['counts']['updated']);
+        $this->assertSame(1, $applied['counts']['unresolved']);
+        $this->assertFalse($applied['wrote']);
+    }
+
+    public function test_program_year_backfill_batch_reports_next_start_and_remaining(): void {
+        $this->seedBackfillRows();
+        $first = intersoccer_rr_tool_program_year_backfill(true, ['limit' => 2]);
+        $this->assertSame(2, $first['counts']['scanned']);
+        $this->assertSame(2, $first['remaining']);
+        $this->assertSame(3, $first['next_start_id']);
+        $this->assertStringContainsString('Continue from roster id 3', $first['summary']);
+
+        $second = intersoccer_rr_tool_program_year_backfill(true, [
+            'limit' => 2,
+            'id_from' => (string) $first['next_start_id'],
+        ]);
+        $this->assertSame(2, $second['counts']['scanned']);
+        $this->assertSame(0, $second['remaining']);
+        $this->assertSame(0, $second['next_start_id']);
+        $this->assertStringContainsString('No rows remain in this scope.', $second['summary']);
+    }
+
+    private function useProgramYearRegistryLabel(string $label): void {
+        if (!function_exists('\\intersoccer_attr_definition')) {
+            eval('namespace { function intersoccer_attr_definition($slug) { if ($slug === \'program-year\' && isset($GLOBALS[\'intersoccer_test_program_year_attr_definition\']) && is_array($GLOBALS[\'intersoccer_test_program_year_attr_definition\'])) { return $GLOBALS[\'intersoccer_test_program_year_attr_definition\']; } return null; } }');
+        }
+        if (!function_exists('\\intersoccer_attr_definition')) {
+            $this->fail('Program year registry stub is unavailable.');
+        }
+        $GLOBALS['intersoccer_test_program_year_attr_definition'] = [
+            'order_meta_label' => $label,
+        ];
     }
 
     /**
@@ -498,5 +763,106 @@ class ProgramYearFilterTest extends TestCase {
             'intersoccer_rr_repair_delete' => '',
         ], $extra);
         return intersoccer_rr_advanced_tools_handle_request();
+    }
+}
+
+/**
+ * Records SQL and reports a roster table without program_year until an ALTER adds it.
+ */
+class ProgramYearColumnProbe extends \InterSoccerTestWpdb {
+    /** @var string[] */
+    public $columns = [];
+
+    /** @var int */
+    public $indexCount = 0;
+
+    /** @var string[] */
+    public $queries = [];
+
+    /** @var array<string,mixed>|null */
+    public $inserted = null;
+
+    /**
+     * @param string|null $query
+     * @param int         $x
+     * @return string[]
+     */
+    public function get_col($query = null, $x = 0) {
+        $this->queries[] = (string) $query;
+        return $this->columns;
+    }
+
+    /**
+     * @param string|null $query
+     * @param int         $x
+     * @param int         $y
+     * @return string
+     */
+    public function get_var($query = null, $x = 0, $y = 0) {
+        $this->queries[] = (string) $query;
+        return (string) $this->indexCount;
+    }
+
+    /**
+     * @param string $query
+     * @return bool
+     */
+    public function query($query) {
+        $sql = (string) $query;
+        $this->queries[] = $sql;
+        if (strpos($sql, 'ADD COLUMN program_year') !== false && !in_array('program_year', $this->columns, true)) {
+            $this->columns[] = 'program_year';
+        }
+        if (strpos($sql, 'ADD KEY idx_program_year') !== false) {
+            $this->indexCount = 1;
+        }
+        return true;
+    }
+
+    /**
+     * @param string $query
+     * @param mixed  ...$args
+     * @return string|null
+     */
+    public function prepare($query, ...$args) {
+        $prepared = parent::prepare($query, ...$args);
+        $this->queries[] = (string) $prepared;
+        return $prepared;
+    }
+
+    /**
+     * @param string               $table
+     * @param array<string,mixed>  $data
+     * @param mixed                $format
+     * @return int
+     */
+    public function insert($table, $data, $format = null) {
+        $this->inserted = is_array($data) ? $data : [];
+        $this->queries[] = 'INSERT ' . implode(',', array_keys($this->inserted));
+        return 1;
+    }
+
+    /**
+     * @param string               $table
+     * @param array<string,mixed>  $data
+     * @param array<string,mixed>  $where
+     * @param mixed                $format
+     * @param mixed                $where_format
+     * @return int
+     */
+    public function update($table, $data, $where, $format = null, $where_format = null) {
+        $keys = is_array($data) ? array_keys($data) : [];
+        $this->queries[] = 'UPDATE ' . implode(',', $keys);
+        return 1;
+    }
+
+    /**
+     * @param string|null $query
+     * @param string      $output
+     * @return array<int,mixed>
+     */
+    public function get_results($query = null, $output = OBJECT) {
+        $this->queries[] = (string) $query;
+        return [];
     }
 }
