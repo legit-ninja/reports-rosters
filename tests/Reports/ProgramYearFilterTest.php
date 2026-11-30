@@ -310,6 +310,100 @@ class ProgramYearFilterTest extends TestCase {
         );
     }
 
+    /**
+     * Regression: a Program Year selection by itself must show Clear Filters.
+     * All Years (empty or "all") must not. Other Events does not use this filter.
+     */
+    public function test_program_year_alone_counts_as_an_active_list_filter(): void {
+        $this->loadRosterListPages();
+
+        $this->assertFalse(intersoccer_rosters_program_year_filter_is_active(''));
+        $this->assertFalse(intersoccer_rosters_program_year_filter_is_active('all'));
+        $this->assertFalse(intersoccer_rosters_program_year_filter_is_active('ALL'));
+        $this->assertTrue(intersoccer_rosters_program_year_filter_is_active('2027'));
+        $unknown = intersoccer_roster_program_year_unknown_value();
+        $this->assertTrue(intersoccer_rosters_program_year_filter_is_active($unknown));
+        $this->assertSame('', intersoccer_rosters_program_year_active_filter_label(''));
+        $this->assertSame('', intersoccer_rosters_program_year_active_filter_label('all'));
+        $this->assertSame('Program Year: 2027', intersoccer_rosters_program_year_active_filter_label('2027'));
+        $this->assertSame('Program Year: No Year', intersoccer_rosters_program_year_active_filter_label($unknown));
+
+        foreach ([
+            'intersoccer_render_camps_page',
+            'intersoccer_render_courses_page',
+            'intersoccer_render_girls_only_page',
+            'intersoccer_render_tournaments_page',
+        ] as $function) {
+            $this->assertPageTreatsProgramYearAsClearableFilter($function);
+        }
+
+        $other = $this->rosterPageFunctionBody('intersoccer_render_other_events_page');
+        $this->assertStringNotContainsString('intersoccer_rosters_program_year_filter_is_active', $other);
+        $this->assertStringNotContainsString('$selected_program_year', $other);
+        $this->assertMatchesRegularExpression(
+            '/\$has_active_filters\s*=\s*\$selected_season\s*\|\|\s*\$selected_product_name\s*;/',
+            $other
+        );
+    }
+
+    /**
+     * Regression: Clear Filters deletes a saved program_year and does not copy it back onto the next request.
+     */
+    public function test_clear_filters_removes_persisted_program_year_and_does_not_restore_it(): void {
+        $this->loadRosterListPages();
+        $this->ensureListFilterPersistenceStubs();
+
+        $previous_get = $_GET;
+        $previous_request = $_REQUEST;
+        $previous_admin = $GLOBALS['intersoccer_test_is_admin'] ?? null;
+        $previous_meta = $GLOBALS['intersoccer_test_user_meta'] ?? null;
+        $previous_headers = $GLOBALS['intersoccer_test_headers_sent'] ?? null;
+
+        $uid = get_current_user_id();
+        $meta_key = intersoccer_rosters_filter_meta_key('camps');
+        $keys = ['season', 'venue', 'camp_terms', 'age_group', 'city', 'status', 'girls_only_mode', 'program_year'];
+
+        try {
+            $GLOBALS['intersoccer_test_is_admin'] = true;
+            $GLOBALS['intersoccer_test_headers_sent'] = true;
+            $GLOBALS['intersoccer_test_user_meta'][(int) $uid][$meta_key] = ['program_year' => '2027'];
+
+            $_GET = ['page' => 'intersoccer-camps'];
+            $_REQUEST = $_GET;
+            intersoccer_rosters_bootstrap_saved_list_filters('camps', $keys, true);
+            $this->assertSame('2027', $_GET['program_year'] ?? null);
+
+            $_GET = ['page' => 'intersoccer-camps', 'clear_isrr_filters' => '1'];
+            $_REQUEST = $_GET;
+            intersoccer_rosters_bootstrap_saved_list_filters('camps', $keys, true);
+            $stored = $GLOBALS['intersoccer_test_user_meta'][(int) $uid] ?? [];
+            $this->assertArrayNotHasKey($meta_key, $stored);
+
+            $_GET = ['page' => 'intersoccer-camps'];
+            $_REQUEST = $_GET;
+            intersoccer_rosters_bootstrap_saved_list_filters('camps', $keys, true);
+            $this->assertArrayNotHasKey('program_year', $_GET);
+        } finally {
+            $_GET = $previous_get;
+            $_REQUEST = $previous_request;
+            if ($previous_admin === null) {
+                unset($GLOBALS['intersoccer_test_is_admin']);
+            } else {
+                $GLOBALS['intersoccer_test_is_admin'] = $previous_admin;
+            }
+            if ($previous_meta === null) {
+                unset($GLOBALS['intersoccer_test_user_meta']);
+            } else {
+                $GLOBALS['intersoccer_test_user_meta'] = $previous_meta;
+            }
+            if ($previous_headers === null) {
+                unset($GLOBALS['intersoccer_test_headers_sent']);
+            } else {
+                $GLOBALS['intersoccer_test_headers_sent'] = $previous_headers;
+            }
+        }
+    }
+
     public function test_schema_migration_adds_column_without_backfill(): void {
         $root = dirname(__DIR__, 2);
         $db = (string) file_get_contents($root . '/includes/db.php');
@@ -894,6 +988,60 @@ class ProgramYearFilterTest extends TestCase {
             'intersoccer_rr_repair_delete' => '',
         ], $extra);
         return intersoccer_rr_advanced_tools_handle_request();
+    }
+
+    private function loadRosterListPages(): void {
+        if (!function_exists('intersoccer_rosters_program_year_filter_is_active')) {
+            require_once dirname(__DIR__, 2) . '/includes/rosters.php';
+        }
+    }
+
+    private function ensureListFilterPersistenceStubs(): void {
+        if (!function_exists('is_user_logged_in')) {
+            eval('function is_user_logged_in() { return !array_key_exists("intersoccer_test_user_logged_in", $GLOBALS) || (bool) $GLOBALS["intersoccer_test_user_logged_in"]; }');
+        }
+        if (!function_exists('headers_sent')) {
+            eval('function headers_sent(&$file = null, &$line = null) { return !empty($GLOBALS["intersoccer_test_headers_sent"]); }');
+        }
+        if (!function_exists('delete_user_meta')) {
+            eval('function delete_user_meta($user_id, $meta_key, $meta_value = "") { unset($GLOBALS["intersoccer_test_user_meta"][(int) $user_id][$meta_key]); return true; }');
+        }
+    }
+
+    private function rosterPageFunctionBody(string $function): string {
+        $src = (string) file_get_contents(dirname(__DIR__, 2) . '/includes/rosters.php');
+        $needle = 'function ' . $function . '(';
+        $start = strpos($src, $needle);
+        $this->assertNotFalse($start, $function);
+        $next = strpos($src, "\nfunction ", $start + strlen($needle));
+
+        return $next === false ? substr($src, $start) : substr($src, $start, $next - $start);
+    }
+
+    private function assertPageTreatsProgramYearAsClearableFilter(string $function): void {
+        $body = $this->rosterPageFunctionBody($function);
+        $this->assertStringContainsString(
+            'intersoccer_rosters_program_year_filter_is_active($selected_program_year)',
+            $body,
+            $function
+        );
+        $this->assertStringContainsString(
+            'intersoccer_rosters_program_year_active_filter_label($selected_program_year)',
+            $body,
+            $function
+        );
+        $this->assertMatchesRegularExpression(
+            '/\$has_active_filters\s*=\s*[^;]*\$program_year_filter_active\s*;/',
+            $body,
+            $function
+        );
+        $button_at = strpos($body, 'Clear Filters');
+        $this->assertNotFalse($button_at, $function);
+        $prefix = substr($body, 0, $button_at);
+        $if_at = strrpos($prefix, 'if (');
+        $this->assertNotFalse($if_at, $function);
+        $condition = substr($prefix, $if_at, $button_at - $if_at);
+        $this->assertStringContainsString('$program_year_filter_active', $condition, $function);
     }
 }
 
