@@ -751,8 +751,8 @@ if (!function_exists('intersoccer_rr_scope_is_shop_wide')) {
                     && intersoccer_rr_repair_scope_value_is_blank($scope['order_id_from'] ?? '')
                     && intersoccer_rr_repair_scope_value_is_blank($scope['order_id_to'] ?? '');
             case 'program_year_backfill':
-                return intersoccer_rr_repair_scope_value_is_blank($scope['id_from'] ?? '')
-                    && intersoccer_rr_repair_scope_value_is_blank($scope['id_to'] ?? '');
+                // A blank id_to is shop-wide, including a continuation that sets id_from.
+                return intersoccer_rr_repair_scope_value_is_blank($scope['id_to'] ?? '');
             case 'upgrade_database':
             case 'sync_placeholders':
                 return true;

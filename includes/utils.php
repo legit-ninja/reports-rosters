@@ -8102,14 +8102,18 @@ if (!function_exists('intersoccer_maybe_migrate_rosters_schema_2_5_0')) {
     /**
      * admin_init: add program_year and its index when the stored schema is below 2.5.0.
      *
-     * Column and index only. No row backfill. intersoccer_db_version becomes 2.5.0
-     * only when 2.4.0 is already stored, so earlier steps are not skipped.
+     * Column and index only. No row backfill. Skips cron, the front end, and
+     * any request that cannot manage_options. intersoccer_db_version becomes
+     * 2.5.0 only when 2.4.0 is already stored, so earlier steps are not skipped.
      */
     function intersoccer_maybe_migrate_rosters_schema_2_5_0() {
         if ((defined('DOING_CRON') && DOING_CRON) || (function_exists('wp_doing_cron') && wp_doing_cron())) {
             return;
         }
         if (function_exists('is_admin') && !is_admin()) {
+            return;
+        }
+        if (!function_exists('current_user_can') || !current_user_can('manage_options')) {
             return;
         }
         intersoccer_rosters_program_year_column_exists(true);
@@ -8131,7 +8135,17 @@ if (!function_exists('intersoccer_maybe_migrate_rosters_schema_2_5_0')) {
         if (!is_object($wpdb) || !isset($wpdb->prefix)) {
             return;
         }
+        $lock_key = 'intersoccer_rr_schema_25_lock';
+        if (function_exists('get_transient') && get_transient($lock_key)) {
+            return;
+        }
+        if (function_exists('set_transient')) {
+            set_transient($lock_key, '1', 60);
+        }
         $ok = intersoccer_migrate_rosters_schema_2_5_0($wpdb, $wpdb->prefix . 'intersoccer_rosters');
+        if (function_exists('delete_transient')) {
+            delete_transient($lock_key);
+        }
         intersoccer_rosters_program_year_column_exists(true);
         if ($ok !== true) {
             return;

@@ -96,11 +96,12 @@ if (!function_exists('intersoccer_rr_advanced_tools_definitions')) {
             ],
             'program_year_backfill' => [
                 'label' => __('Backfill Roster Program Year', 'intersoccer-reports-rosters'),
-                'description' => __('Preview writes nothing. Apply updates only the roster program year column and never replaces a stored year with an empty value. Unresolved rows stay as they are. Each run is capped and the result names the next roster id and how many rows remain. This never writes WooCommerce orders and never runs on page view or cron. Leave the row id range empty only for a shop-wide run (GLOBAL). No rollback. The Other Events export and the All Rosters export ignore the Program Year filter.', 'intersoccer-reports-rosters'),
+                'description' => __('Preview writes nothing. Apply updates only the roster program year column and never replaces a stored year with an empty value. Unresolved rows stay as they are. Batch size defaults to 200 and cannot exceed 2000. The result names the next roster id and how many rows remain. This never writes WooCommerce orders and never runs on page view or cron. A blank roster id to is shop-wide (GLOBAL), including a continuation that sets only id from. Set both id from and id to to limit the run to that range. No rollback. The Other Events export and the All Rosters export ignore the Program Year filter.', 'intersoccer-reports-rosters'),
                 'fields' => [
                     ['name' => 'only_null', 'label' => __('Only rows with no year (1, yes, or true)', 'intersoccer-reports-rosters'), 'type' => 'text'],
                     ['name' => 'id_from', 'label' => __('Roster row id from', 'intersoccer-reports-rosters'), 'type' => 'number'],
                     ['name' => 'id_to', 'label' => __('Roster row id to', 'intersoccer-reports-rosters'), 'type' => 'number'],
+                    ['name' => 'batch_size', 'label' => __('Batch size (default 200, maximum 2000)', 'intersoccer-reports-rosters'), 'type' => 'number'],
                 ],
                 'no_rollback' => true,
             ],
@@ -913,20 +914,29 @@ if (!function_exists('intersoccer_rr_tool_program_year_only_null')) {
 
 if (!function_exists('intersoccer_rr_tool_program_year_backfill_batch_cap')) {
     /**
-     * Maximum roster rows read in one Preview or Apply.
+     * Roster rows read in one Preview or Apply.
      *
-     * A shop-wide run continues from next_start_id. Scope key "limit" may
-     * lower this cap. It cannot raise it.
+     * Empty or invalid batch_size uses 200. A requested size above 2000 is
+     * capped at 2000. Scope key "limit" may lower this further. It cannot raise it.
+     * A shop-wide run continues from next_start_id.
      *
      * @param array<string,mixed> $scope
      */
     function intersoccer_rr_tool_program_year_backfill_batch_cap(array $scope = []): int {
+        $max = 2000;
         $cap = 200;
+        $raw = $scope['batch_size'] ?? '';
+        if (is_string($raw)) {
+            $raw = trim($raw);
+        }
+        if ($raw !== null && $raw !== '' && is_numeric($raw) && (int) $raw >= 1) {
+            $cap = min($max, (int) $raw);
+        }
         $limit = (int) ($scope['limit'] ?? 0);
         if ($limit > 0) {
             $cap = min($cap, $limit);
         }
-        return max(1, $cap);
+        return max(1, min($max, $cap));
     }
 }
 
@@ -1100,6 +1110,16 @@ if (!function_exists('intersoccer_rr_tool_program_year_backfill')) {
         if ($post_ids !== [] && function_exists('update_meta_cache')) {
             update_meta_cache('post', array_values($post_ids));
         }
+        // Snapshot the roster column first. The pre-loader may copy a raw item
+        // meta key named program_year onto the row for resolution.
+        $stored_program_years = [];
+        foreach ($rows as $index => $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $stored_program_years[$index] = array_key_exists('program_year', $row) ? $row['program_year'] : null;
+            unset($rows[$index]['program_year']);
+        }
         if (function_exists('intersoccer_roster_report_prime_program_year_meta_from_rows')) {
             $rows = intersoccer_roster_report_prime_program_year_meta_from_rows($rows);
         }
@@ -1108,13 +1128,13 @@ if (!function_exists('intersoccer_rr_tool_program_year_backfill')) {
         $updated = 0;
         $already = 0;
         $unresolved = 0;
-        foreach ($rows as $row) {
+        foreach ($rows as $index => $row) {
             if (!is_array($row)) {
                 continue;
             }
             $scanned++;
             $source = $row;
-            unset($source['program_year'], $source['start_date'], $source['end_date']);
+            unset($source['start_date'], $source['end_date']);
             $target = function_exists('intersoccer_roster_program_year_for_storage')
                 ? intersoccer_roster_program_year_for_storage(
                     $source,
@@ -1123,7 +1143,7 @@ if (!function_exists('intersoccer_rr_tool_program_year_backfill')) {
                     (string) ($row['season'] ?? '')
                 )
                 : null;
-            $stored = $row['program_year'] ?? null;
+            $stored = $stored_program_years[$index] ?? null;
             $stored_year = ($stored === null || $stored === '') ? null : (int) $stored;
             if ($target === null) {
                 $unresolved++;

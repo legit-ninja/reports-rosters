@@ -532,6 +532,29 @@ class ProgramYearFilterTest extends TestCase {
         $this->assertSame('2.4.0', $GLOBALS['intersoccer_test_option_store']['intersoccer_db_version']);
         $this->assertSame([], $front->queries);
 
+        if (!function_exists('intersoccer_test_set_user_caps')) {
+            $this->fail('Capability stub is unavailable.');
+        }
+        $GLOBALS['intersoccer_test_is_admin'] = true;
+        $GLOBALS['intersoccer_test_option_store'] = ['intersoccer_db_version' => '2.4.0'];
+        intersoccer_test_set_user_caps([]);
+        $GLOBALS['intersoccer_test_current_user']->ID = 0;
+        $anonymous = new ProgramYearColumnProbe();
+        $wpdb = $anonymous;
+        intersoccer_rosters_program_year_column_exists(true);
+        intersoccer_maybe_migrate_rosters_schema_2_5_0();
+        $this->assertSame('2.4.0', $GLOBALS['intersoccer_test_option_store']['intersoccer_db_version']);
+        $this->assertSame([], $anonymous->queries);
+
+        intersoccer_test_set_user_caps(['read' => true]);
+        $denied = new ProgramYearColumnProbe();
+        $wpdb = $denied;
+        intersoccer_rosters_program_year_column_exists(true);
+        intersoccer_maybe_migrate_rosters_schema_2_5_0();
+        $this->assertSame('2.4.0', $GLOBALS['intersoccer_test_option_store']['intersoccer_db_version']);
+        $this->assertSame([], $denied->queries);
+
+        intersoccer_test_set_user_caps(['manage_options' => true]);
         $GLOBALS['intersoccer_test_is_admin'] = true;
         $GLOBALS['intersoccer_test_option_store'] = ['intersoccer_db_version' => '2.3.0'];
         $older = new ProgramYearColumnProbe();
@@ -624,6 +647,114 @@ class ProgramYearFilterTest extends TestCase {
         $this->assertSame(0, $second['remaining']);
         $this->assertSame(0, $second['next_start_id']);
         $this->assertStringContainsString('No rows remain in this scope.', $second['summary']);
+    }
+
+    public function test_null_roster_year_is_not_treated_as_set_when_item_meta_uses_the_same_key(): void {
+        if (function_exists('intersoccer_roster_report_reset_order_item_meta_cache')) {
+            intersoccer_roster_report_reset_order_item_meta_cache();
+        }
+        $GLOBALS['intersoccer_test_order_item_meta'] = [
+            31 => ['program_year' => '2026'],
+        ];
+        $GLOBALS['intersoccer_rr_test_program_year_backfill_rows'] = [[
+            'id' => 31,
+            'order_item_id' => 31,
+            'variation_id' => 0,
+            'product_id' => 0,
+            'season' => 'Evergreen',
+            'program_year' => null,
+        ]];
+        $GLOBALS['intersoccer_rr_test_program_year_backfill_writes'] = [];
+
+        $preview = intersoccer_rr_tool_program_year_backfill(true, ['id_from' => '31', 'id_to' => '31']);
+        $this->assertSame([], $GLOBALS['intersoccer_rr_test_program_year_backfill_writes']);
+        $this->assertSame(0, $preview['counts']['already_set']);
+        $this->assertSame(1, $preview['counts']['updated']);
+        $this->assertSame(0, $preview['counts']['unresolved']);
+
+        $applied = intersoccer_rr_tool_program_year_backfill(false, ['id_from' => '31', 'id_to' => '31']);
+        $this->assertSame(1, $applied['counts']['updated']);
+        $this->assertSame(0, $applied['counts']['already_set']);
+        $this->assertCount(1, $GLOBALS['intersoccer_rr_test_program_year_backfill_writes']);
+        $this->assertSame(31, $GLOBALS['intersoccer_rr_test_program_year_backfill_writes'][0]['id']);
+        $this->assertSame(2026, $GLOBALS['intersoccer_rr_test_program_year_backfill_writes'][0]['program_year']);
+    }
+
+    public function test_blank_id_to_is_shop_wide_and_a_finite_range_is_not(): void {
+        $this->assertTrue(intersoccer_rr_scope_is_shop_wide('program_year_backfill', [
+            'id_from' => '12',
+            'id_to' => '',
+        ]));
+        $this->assertTrue(intersoccer_rr_scope_is_shop_wide('program_year_backfill', [
+            'id_from' => '12',
+        ]));
+        $this->assertTrue(intersoccer_rr_scope_is_shop_wide('program_year_backfill', [
+            'id_from' => '12',
+            'id_to' => '0',
+        ]));
+        $this->assertFalse(intersoccer_rr_scope_is_shop_wide('program_year_backfill', [
+            'id_from' => '1',
+            'id_to' => '40',
+        ]));
+
+        if (!function_exists('intersoccer_test_set_user_caps')) {
+            $this->fail('Repair capability stub is unavailable.');
+        }
+        intersoccer_test_set_user_caps([
+            'intersoccer_run_repairs' => true,
+            'manage_options' => true,
+        ]);
+        $this->seedBackfillRows();
+        $continuation = $this->postBackfill('preview', [
+            'id_from' => '3',
+            'id_to' => '',
+        ]);
+        $this->assertNotSame('error', $continuation['type']);
+        $this->assertTrue($continuation['result']['shop_wide']);
+
+        $refused = $this->postBackfill('apply', [
+            'id_from' => '3',
+            'id_to' => '',
+            'intersoccer_rr_repair_phrase' => 'APPLY',
+        ]);
+        $this->assertSame('error', $refused['type']);
+        $this->assertStringContainsString('GLOBAL', $refused['message']);
+        $this->assertSame([], $GLOBALS['intersoccer_rr_test_program_year_backfill_writes']);
+
+        $finite = $this->postBackfill('preview', [
+            'id_from' => '1',
+            'id_to' => '2',
+        ]);
+        $this->assertNotSame('error', $finite['type']);
+        $this->assertFalse($finite['result']['shop_wide']);
+    }
+
+    public function test_program_year_backfill_batch_size_is_honoured_and_capped_at_2000(): void {
+        $definitions = intersoccer_rr_advanced_tools_definitions();
+        $names = array_column($definitions['program_year_backfill']['fields'], 'name');
+        $this->assertContains('batch_size', $names);
+
+        $this->assertSame(200, intersoccer_rr_tool_program_year_backfill_batch_cap([]));
+        $this->assertSame(200, intersoccer_rr_tool_program_year_backfill_batch_cap(['batch_size' => '']));
+        $this->assertSame(50, intersoccer_rr_tool_program_year_backfill_batch_cap(['batch_size' => '50']));
+        $this->assertSame(2000, intersoccer_rr_tool_program_year_backfill_batch_cap(['batch_size' => '2000']));
+        $this->assertSame(2000, intersoccer_rr_tool_program_year_backfill_batch_cap(['batch_size' => '5000']));
+        $this->assertSame(2, intersoccer_rr_tool_program_year_backfill_batch_cap([
+            'batch_size' => '5000',
+            'limit' => 2,
+        ]));
+
+        $this->seedBackfillRows();
+        $limited = intersoccer_rr_tool_program_year_backfill(true, ['batch_size' => '2']);
+        $this->assertSame(2, $limited['counts']['scanned']);
+        $this->assertSame(2, $limited['remaining']);
+        $this->assertSame(3, $limited['next_start_id']);
+        $this->assertSame([], $GLOBALS['intersoccer_rr_test_program_year_backfill_writes']);
+
+        $capped = intersoccer_rr_tool_program_year_backfill(true, ['batch_size' => '5000']);
+        $this->assertSame(4, $capped['counts']['scanned']);
+        $this->assertSame(0, $capped['remaining']);
+        $this->assertSame(0, $capped['next_start_id']);
     }
 
     private function useProgramYearRegistryLabel(string $label): void {
