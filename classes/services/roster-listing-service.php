@@ -36,6 +36,13 @@ class RosterListingService {
      */
     private $allowed_statuses = ['wc-completed', 'wc-processing', 'wc-pending', 'wc-on-hold'];
 
+    /**
+     * Distinct stored program years for the listing currently being built.
+     *
+     * @var array{years:int[],has_unknown:bool}
+     */
+    private $listing_program_year_options = ['years' => [], 'has_unknown' => false];
+
     public function __construct(Logger $logger = null, RosterRepository $repository = null) {
         $this->logger = $logger ?: new Logger();
         $this->repository = $repository ?: new RosterRepository($this->logger);
@@ -76,6 +83,10 @@ class RosterListingService {
 
         $criteria = $this->applyListingFacetCriteria($criteria, $filters, $context, ['venue', 'camp_terms', 'age_group', 'city']);
 
+        $year_criteria = $criteria;
+        unset($year_criteria['program_year']);
+        $this->loadProgramYearOptions($year_criteria);
+
         $start_time = microtime(true);
         $aggregates = $this->repository->getListingAggregates($criteria, [
             'order_statuses' => $this->allowed_statuses,
@@ -95,7 +106,9 @@ class RosterListingService {
 
 
         if (empty($rosters)) {
-            return $this->emptyCampResponse($query_time);
+            $empty = $this->emptyCampResponse($query_time);
+            $empty['filters'] = $this->attachProgramYearFilterOptions($empty['filters']);
+            return $empty;
         }
 
         $aggregation = $this->aggregateCampGroups($rosters, $girls_only, $consolidated);
@@ -105,7 +118,9 @@ class RosterListingService {
 
         $display_groups = $this->applyCampFilters($all_groups, $filters);
         $grouped_by_season = $this->groupCampsBySeason($display_groups);
-        $available_filters = $this->getAvailableCampFilterOptions($all_groups, $filters);
+        $available_filters = $this->attachProgramYearFilterOptions(
+            $this->getAvailableCampFilterOptions($all_groups, $filters)
+        );
 
         return [
             'query_time' => $query_time,
@@ -125,6 +140,7 @@ class RosterListingService {
             'city' => isset($filters['city']) ? sanitize_text_field($filters['city']) : '',
             'status' => isset($filters['status']) ? sanitize_text_field($filters['status']) : '',
             'girls_only_mode' => $this->normaliseGirlsOnlyMode($filters['girls_only_mode'] ?? ''),
+            'program_year' => $this->normaliseProgramYearFilter($filters['program_year'] ?? ''),
         ];
     }
 
@@ -179,7 +195,104 @@ class RosterListingService {
             }
         }
 
+        if (!empty($filters['program_year'])) {
+            $criteria['program_year'] = $filters['program_year'];
+        }
+
         return $criteria;
+    }
+
+    /**
+     * @param mixed $value
+     */
+    private function normaliseProgramYearFilter($value): string {
+        if (function_exists('intersoccer_roster_normalise_program_year_filter')) {
+            return intersoccer_roster_normalise_program_year_filter($value);
+        }
+        $value = sanitize_text_field((string) $value);
+        if ($value === '' || strcasecmp($value, 'all') === 0) {
+            return '';
+        }
+        $unknown = function_exists('intersoccer_roster_program_year_unknown_value')
+            ? intersoccer_roster_program_year_unknown_value()
+            : 'unknown';
+        if ($value === $unknown) {
+            return $unknown;
+        }
+        return preg_match('/^(19|20)\d{2}$/', $value) ? $value : '';
+    }
+
+    /**
+     * @param array<string,mixed> $criteria Criteria without the program_year predicate.
+     */
+    private function loadProgramYearOptions(array $criteria): void {
+        $rows = $this->repository->getListingAggregates($criteria, [
+            'order_statuses' => $this->allowed_statuses,
+            'distinct_program_year' => true,
+            'skip_cache' => true,
+        ]);
+        $years = [];
+        $has_unknown = false;
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            if (!is_array($row) || !array_key_exists('program_year', $row) || $row['program_year'] === null || $row['program_year'] === '') {
+                $has_unknown = true;
+                continue;
+            }
+            $year = (int) $row['program_year'];
+            if ($year >= 1900 && $year <= 2100) {
+                $years[$year] = $year;
+            }
+        }
+        rsort($years, SORT_NUMERIC);
+        $this->listing_program_year_options = [
+            'years' => array_values($years),
+            'has_unknown' => $has_unknown,
+        ];
+    }
+
+    /**
+     * @param array<string,mixed> $filters
+     * @return array<string,mixed>
+     */
+    private function attachProgramYearFilterOptions(array $filters): array {
+        $filters['program_years'] = $this->listing_program_year_options['years'];
+        $filters['program_year_has_unknown'] = $this->listing_program_year_options['has_unknown'];
+        return $filters;
+    }
+
+    /**
+     * @param array<string,mixed> $group
+     */
+    private function groupMatchesProgramYear(array $group, string $filter): bool {
+        if ($filter === '') {
+            return true;
+        }
+        $unknown = function_exists('intersoccer_roster_program_year_unknown_value')
+            ? intersoccer_roster_program_year_unknown_value()
+            : 'unknown';
+        $value = $group['program_year'] ?? null;
+        if ($filter === $unknown) {
+            return $value === null || $value === '' ;
+        }
+        return (string) $value === $filter;
+    }
+
+    /**
+     * @param array<string,mixed> $row
+     * @return int|null
+     */
+    private function programYearForGroup(array $row) {
+        if (!array_key_exists('program_year', $row) || $row['program_year'] === null || $row['program_year'] === '') {
+            return null;
+        }
+        if (!is_numeric($row['program_year'])) {
+            return null;
+        }
+        $year = (int) $row['program_year'];
+        if ($year < 1900 || $year > 2100) {
+            return null;
+        }
+        return $year;
     }
 
     /**
@@ -214,6 +327,7 @@ class RosterListingService {
                 'course_day' => (string) ($agg['course_day'] ?? ''),
                 'times' => (string) ($agg['times'] ?? 'N/A'),
                 'season' => (string) ($agg['season'] ?? 'N/A'),
+                'program_year' => $this->programYearForGroup($agg),
                 'activity_type' => (string) ($agg['activity_type'] ?? ''),
                 'start_date' => (string) ($agg['start_date'] ?? ''),
                 'end_date' => (string) ($agg['end_date'] ?? ''),
@@ -389,6 +503,10 @@ class RosterListingService {
 
         $criteria = $this->applyListingFacetCriteria($criteria, $filters, $context, ['venue', 'course_day', 'age_group', 'city']);
 
+        $year_criteria = $criteria;
+        unset($year_criteria['program_year']);
+        $this->loadProgramYearOptions($year_criteria);
+
         $start_time = microtime(true);
         $aggregates = $this->repository->getListingAggregates($criteria, [
             'order_statuses' => $this->allowed_statuses,
@@ -421,7 +539,9 @@ class RosterListingService {
         }
 
         if (empty($rosters)) {
-            return $this->emptyCourseResponse($query_time);
+            $empty = $this->emptyCourseResponse($query_time);
+            $empty['filters'] = $this->attachProgramYearFilterOptions($empty['filters']);
+            return $empty;
         }
 
         $aggregation = $this->aggregateCourseGroups($rosters, $girls_only, $consolidated);
@@ -431,7 +551,9 @@ class RosterListingService {
 
         $display_groups = $this->applyCourseFilters($all_groups, $filters);
         $grouped = $this->groupCoursesBySeasonDay($display_groups);
-        $available_filters = $this->getAvailableCourseFilterOptions($all_groups, $filters);
+        $available_filters = $this->attachProgramYearFilterOptions(
+            $this->getAvailableCourseFilterOptions($all_groups, $filters)
+        );
 
         return [
             'query_time' => $query_time,
@@ -451,6 +573,7 @@ class RosterListingService {
             'city' => isset($filters['city']) ? sanitize_text_field($filters['city']) : '',
             'status' => isset($filters['status']) ? sanitize_text_field($filters['status']) : '',
             'girls_only_mode' => $this->normaliseGirlsOnlyMode($filters['girls_only_mode'] ?? ''),
+            'program_year' => $this->normaliseProgramYearFilter($filters['program_year'] ?? ''),
         ];
     }
 
@@ -538,6 +661,7 @@ class RosterListingService {
                     'event_signature' => $row['event_signature'] ?: $signature,
                     'season' => $season_display,
                     'season_raw' => $season_raw,
+                    'program_year' => $this->programYearForGroup($row),
                     'venue' => $row['venue'] ?? 'N/A',
                     'city' => $row['city'] ?? 'N/A',
                     'age_group' => $row['age_group'] ?? 'N/A',
@@ -647,6 +771,9 @@ class RosterListingService {
             if ($filters['city'] && $group['city'] !== $filters['city']) {
                 return false;
             }
+            if (!$this->groupMatchesProgramYear($group, (string) ($filters['program_year'] ?? ''))) {
+                return false;
+            }
             return true;
         }));
     }
@@ -675,6 +802,9 @@ class RosterListingService {
                 return false;
             }
             if ($omit_dimension !== 'city' && $filters['city'] && $group['city'] !== $filters['city']) {
+                return false;
+            }
+            if ($omit_dimension !== 'program_year' && !$this->groupMatchesProgramYear($group, (string) ($filters['program_year'] ?? ''))) {
                 return false;
             }
             return true;
@@ -757,6 +887,10 @@ class RosterListingService {
 
         $criteria = $this->applyListingFacetCriteria($criteria, $filters, $context, ['venue', 'camp_terms', 'course_day', 'age_group', 'city']);
 
+        $year_criteria = $criteria;
+        unset($year_criteria['program_year']);
+        $this->loadProgramYearOptions($year_criteria);
+
         $start_time = microtime(true);
         $aggregates = $this->repository->getListingAggregates($criteria, [
             'order_statuses' => $this->allowed_statuses,
@@ -767,7 +901,9 @@ class RosterListingService {
 
 
         if (empty($rosters)) {
-            return $this->emptyGirlsResponse($query_time);
+            $empty = $this->emptyGirlsResponse($query_time);
+            $empty['filters'] = $this->attachProgramYearFilterOptions($empty['filters']);
+            return $empty;
         }
 
         $aggregation = $this->aggregateGirlsGroups($rosters);
@@ -783,14 +919,14 @@ class RosterListingService {
             'display_groups' => $display_groups,
             'grouped_camps' => $grouped['camps'],
             'grouped_courses' => $grouped['courses'],
-            'filters' => [
+            'filters' => $this->attachProgramYearFilterOptions([
                 'seasons' => $filter_sets['seasons'],
                 'venues' => $filter_sets['venues'],
                 'camp_terms' => $filter_sets['camp_terms'],
                 'course_days' => $filter_sets['course_days'],
                 'age_groups' => $filter_sets['age_groups'],
                 'cities' => $filter_sets['cities'],
-            ],
+            ]),
         ];
     }
 
@@ -812,6 +948,10 @@ class RosterListingService {
 
         $criteria = $this->applyListingFacetCriteria($criteria, $filters, $context, ['venue', 'age_group', 'city', 'times']);
 
+        $year_criteria = $criteria;
+        unset($year_criteria['program_year']);
+        $this->loadProgramYearOptions($year_criteria);
+
         $start_time = microtime(true);
         $aggregates = $this->repository->getListingAggregates($criteria, [
             'order_statuses' => $this->allowed_statuses,
@@ -820,7 +960,9 @@ class RosterListingService {
         $query_time = microtime(true) - $start_time;
 
         if (empty($rosters)) {
-            return $this->emptyTournamentResponse($query_time);
+            $empty = $this->emptyTournamentResponse($query_time);
+            $empty['filters'] = $this->attachProgramYearFilterOptions($empty['filters']);
+            return $empty;
         }
 
         $aggregation = $this->aggregateTournamentGroups($rosters);
@@ -835,13 +977,13 @@ class RosterListingService {
             'all_groups' => $all_groups,
             'display_groups' => $display_groups,
             'grouped' => $grouped,
-            'filters' => [
+            'filters' => $this->attachProgramYearFilterOptions([
                 'seasons' => $filter_sets['seasons'],
                 'venues' => $filter_sets['venues'],
                 'age_groups' => $filter_sets['age_groups'],
                 'cities' => $filter_sets['cities'],
                 'times' => $filter_sets['times'],
-            ],
+            ]),
         ];
     }
 
@@ -855,6 +997,7 @@ class RosterListingService {
             'city' => isset($filters['city']) ? sanitize_text_field($filters['city']) : '',
             'type' => isset($filters['type']) ? sanitize_key($filters['type']) : '',
             'status' => isset($filters['status']) ? sanitize_text_field($filters['status']) : '',
+            'program_year' => $this->normaliseProgramYearFilter($filters['program_year'] ?? ''),
         ];
     }
 
@@ -958,6 +1101,7 @@ class RosterListingService {
             'event_signature' => $row['event_signature'] ?: md5(json_encode($row)),
             'season' => $season_display,
             'season_raw' => $season_raw,
+            'program_year' => $this->programYearForGroup($row),
             'venue' => $row['venue'] ?? 'N/A',
             'city' => $row['city'] ?? 'N/A',
             'age_group' => $row['age_group'] ?? 'N/A',
@@ -1066,6 +1210,9 @@ class RosterListingService {
             if ($city !== '' && ($group['city'] ?? '') !== $city) {
                 return false;
             }
+            if (!$this->groupMatchesProgramYear($group, (string) ($filters['program_year'] ?? ''))) {
+                return false;
+            }
             return true;
         }));
     }
@@ -1139,6 +1286,7 @@ class RosterListingService {
             'age_group' => isset($filters['age_group']) ? sanitize_text_field($filters['age_group']) : '',
             'city' => isset($filters['city']) ? sanitize_text_field($filters['city']) : '',
             'times' => isset($filters['times']) ? sanitize_text_field($filters['times']) : '',
+            'program_year' => $this->normaliseProgramYearFilter($filters['program_year'] ?? ''),
         ];
     }
 
@@ -1191,6 +1339,7 @@ class RosterListingService {
                     'event_signature' => !empty($row['event_signature']) ? $row['event_signature'] : $signature,
                     'season' => $season_display,
                     'season_raw' => $season_raw,
+                    'program_year' => $this->programYearForGroup($row),
                     'venue' => $venue,
                     'city' => $city,
                     'age_group' => $age_group,
@@ -1268,6 +1417,9 @@ class RosterListingService {
             if ($filters['times'] && $group['times'] !== $filters['times']) {
                 return false;
             }
+            if (!$this->groupMatchesProgramYear($group, (string) ($filters['program_year'] ?? ''))) {
+                return false;
+            }
             return true;
         }));
     }
@@ -1331,6 +1483,7 @@ class RosterListingService {
                     'girls_only' => (int) ($row['girls_only'] ?? 0),
                     'season' => $season_display,
                     'season_raw' => $season_raw,
+                    'program_year' => $this->programYearForGroup($row),
                     'event_completed' => !empty($row['event_completed']) ? 1 : 0,
                     'variation_ids' => [],
                     'order_item_ids' => [],
@@ -1538,6 +1691,9 @@ class RosterListingService {
             if ($filters['city'] && $group['city'] !== $filters['city']) {
                 return false;
             }
+            if (!$this->groupMatchesProgramYear($group, (string) ($filters['program_year'] ?? ''))) {
+                return false;
+            }
             return true;
         }));
     }
@@ -1571,6 +1727,9 @@ class RosterListingService {
                 return false;
             }
             if ($omit_dimension !== 'city' && $filters['city'] && $group['city'] !== $filters['city']) {
+                return false;
+            }
+            if ($omit_dimension !== 'program_year' && !$this->groupMatchesProgramYear($group, (string) ($filters['program_year'] ?? ''))) {
                 return false;
             }
             return true;

@@ -52,7 +52,7 @@ class DatabaseMigrator {
      * 
      * @var string
      */
-    const CURRENT_VERSION = '2.4.0';
+    const CURRENT_VERSION = '2.5.0';
 
     /** Migration mutex option (autoload=no). */
     const MIGRATION_LOCK_OPTION = 'intersoccer_rr_migration_lock';
@@ -243,6 +243,7 @@ class DatabaseMigrator {
             '2.2.0' => [$this, 'migrate_2_2_0'],
             '2.3.0' => [$this, 'migrate_2_3_0'],
             '2.4.0' => [$this, 'migrate_2_4_0'],
+            '2.5.0' => [$this, 'migrate_2_5_0'],
         ];
     }
     
@@ -427,6 +428,31 @@ class DatabaseMigrator {
             return true;
         } catch (\Exception $e) {
             $this->logger->error('Migration 2.4.0 failed', [
+                'error' => $e->getMessage(),
+            ]);
+            return false;
+        }
+    }
+
+    /**
+     * Migration for version 2.5.0
+     * Add nullable program_year and idx_program_year. Does not backfill row values.
+     *
+     * @return bool Success status
+     */
+    private function migrate_2_5_0() {
+        $table = $this->wpdb->prefix . 'intersoccer_rosters';
+        try {
+            $this->logger->info('Adding nullable program_year column without backfill');
+            if (!$this->addColumn($table, 'program_year', 'smallint unsigned DEFAULT NULL', 'season')) {
+                throw new DatabaseException('Failed to add program_year column');
+            }
+            if (!$this->addIndex($table, 'idx_program_year', 'program_year')) {
+                throw new DatabaseException('Failed to add idx_program_year');
+            }
+            return true;
+        } catch (\Exception $e) {
+            $this->logger->error('Migration 2.5.0 failed', [
                 'error' => $e->getMessage(),
             ]);
             return false;

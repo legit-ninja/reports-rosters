@@ -64,6 +64,7 @@ function intersoccer_create_rosters_table() {
         times varchar(191) DEFAULT '',
         days_selected varchar(200) DEFAULT '',
         season varchar(50) DEFAULT '',
+        program_year smallint unsigned DEFAULT NULL,
         canton_region varchar(100) DEFAULT '',
         city varchar(100) DEFAULT '',
         avs_number varchar(50) DEFAULT 'N/A',
@@ -87,7 +88,8 @@ function intersoccer_create_rosters_table() {
         KEY idx_order_id (order_id),
         KEY idx_event_signature (event_signature(100)),
         KEY idx_is_placeholder (is_placeholder),
-        KEY idx_event_completed (event_completed)
+        KEY idx_event_completed (event_completed),
+        KEY idx_program_year (program_year)
     ) $charset_collate;";
 
     require_once ABSPATH . 'wp-admin/includes/upgrade.php';
@@ -211,9 +213,52 @@ function intersoccer_migrate_rosters_table() {
         if (function_exists('intersoccer_migrate_rosters_schema_2_4_0')
             && intersoccer_migrate_rosters_schema_2_4_0($wpdb, $rosters_table) === true) {
             update_option('intersoccer_db_version', '2.4.0');
+            $db_version = '2.4.0';
             error_log('InterSoccer: Widened event_type, times and camp_times (schema 2.4.0)');
         }
     }
+
+    if (version_compare($db_version, '2.5.0', '<') && version_compare($db_version, '2.4.0', '>=')) {
+        if (intersoccer_migrate_rosters_schema_2_5_0($wpdb, $rosters_table) === true) {
+            update_option('intersoccer_db_version', '2.5.0');
+            error_log('InterSoccer: Added nullable program_year column (schema 2.5.0, no backfill)');
+        }
+    }
+}
+
+/**
+ * Schema 2.5.0: nullable indexed program_year. Does not write row values.
+ *
+ * @param wpdb   $wpdb
+ * @param string $rosters_table
+ * @return bool
+ */
+function intersoccer_migrate_rosters_schema_2_5_0($wpdb, $rosters_table) {
+    $columns = $wpdb->get_col("DESCRIBE {$rosters_table}", 0);
+    if (!is_array($columns)) {
+        $columns = [];
+    }
+    if (!in_array('program_year', $columns, true)) {
+        $added = $wpdb->query("ALTER TABLE {$rosters_table} ADD COLUMN program_year smallint unsigned DEFAULT NULL");
+        if ($added === false) {
+            error_log('InterSoccer: Failed to add program_year (schema 2.5.0): ' . intersoccer_db_redact_wpdb_error_for_log($wpdb->last_error));
+            return false;
+        }
+    }
+
+    $index_exists = $wpdb->get_var($wpdb->prepare(
+        "SELECT COUNT(1) FROM INFORMATION_SCHEMA.STATISTICS WHERE table_schema = DATABASE() AND table_name = %s AND index_name = 'idx_program_year'",
+        $rosters_table
+    ));
+    if (empty($index_exists)) {
+        $indexed = $wpdb->query("ALTER TABLE {$rosters_table} ADD KEY idx_program_year (program_year)");
+        if ($indexed === false) {
+            error_log('InterSoccer: Failed to add idx_program_year (schema 2.5.0): ' . intersoccer_db_redact_wpdb_error_for_log($wpdb->last_error));
+            return false;
+        }
+    }
+
+    return true;
 }
 
 /**

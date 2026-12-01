@@ -2185,6 +2185,17 @@ function intersoccer_manual_update_roster_entry($order_id, $item_id, $target_var
         throw new Exception('Database update failed for roster entry');
     }
 
+    if (function_exists('intersoccer_roster_persist_program_year_for_order_item')
+        && function_exists('intersoccer_roster_program_year_for_storage')) {
+        $stored_program_year = intersoccer_roster_program_year_for_storage(
+            (int) $item_id,
+            (int) ($update_data['variation_id'] ?? $target_variation_id),
+            (int) ($update_data['product_id'] ?? $parent_id),
+            (string) ($update_data['season'] ?? ($normalized['season'] ?? ($record['season'] ?? '')))
+        );
+        intersoccer_roster_persist_program_year_for_order_item((int) $item_id, $stored_program_year);
+    }
+
     if ((int) $update_result === 0) {
         $verify = $wpdb->get_row(
             $wpdb->prepare(

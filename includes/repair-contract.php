@@ -750,6 +750,9 @@ if (!function_exists('intersoccer_rr_scope_is_shop_wide')) {
                 return intersoccer_rr_repair_scope_value_is_blank($scope['season'] ?? '')
                     && intersoccer_rr_repair_scope_value_is_blank($scope['order_id_from'] ?? '')
                     && intersoccer_rr_repair_scope_value_is_blank($scope['order_id_to'] ?? '');
+            case 'program_year_backfill':
+                // A blank id_to is shop-wide, including a continuation that sets id_from.
+                return intersoccer_rr_repair_scope_value_is_blank($scope['id_to'] ?? '');
             case 'upgrade_database':
             case 'sync_placeholders':
                 return true;
@@ -800,7 +803,7 @@ if (!function_exists('intersoccer_rr_repair_tool_supports_rollback')) {
                 return empty($definitions[$tool]['no_rollback']);
             }
         }
-        return !in_array($tool, ['upgrade_database', 'fix_issues', 'financial_backfill', 'sync_placeholders'], true);
+        return !in_array($tool, ['upgrade_database', 'fix_issues', 'financial_backfill', 'sync_placeholders', 'program_year_backfill'], true);
     }
 }
 

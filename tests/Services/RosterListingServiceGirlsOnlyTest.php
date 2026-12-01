@@ -38,7 +38,10 @@ class RosterListingServiceGirlsOnlyTest extends TestCase {
         $captured = [];
         $repository = Mockery::mock(RosterRepository::class);
         $repository->shouldReceive('getListingAggregates')
-            ->andReturnUsing(function ($criteria) use (&$captured) {
+            ->andReturnUsing(function ($criteria, $options = []) use (&$captured) {
+                if (!empty($options['distinct_program_year'])) {
+                    return [];
+                }
                 $captured[] = $criteria;
                 return [];
             });
@@ -57,7 +60,10 @@ class RosterListingServiceGirlsOnlyTest extends TestCase {
         $captured = [];
         $repository = Mockery::mock(RosterRepository::class);
         $repository->shouldReceive('getListingAggregates')
-            ->andReturnUsing(function ($criteria) use (&$captured) {
+            ->andReturnUsing(function ($criteria, $options = []) use (&$captured) {
+                if (!empty($options['distinct_program_year'])) {
+                    return [];
+                }
                 $captured[] = $criteria;
                 return [];
             });
@@ -73,7 +79,10 @@ class RosterListingServiceGirlsOnlyTest extends TestCase {
         $captured = [];
         $repository = Mockery::mock(RosterRepository::class);
         $repository->shouldReceive('getListingAggregates')
-            ->andReturnUsing(function ($criteria) use (&$captured) {
+            ->andReturnUsing(function ($criteria, $options = []) use (&$captured) {
+                if (!empty($options['distinct_program_year'])) {
+                    return [];
+                }
                 $captured[] = $criteria;
                 return [];
             });
@@ -89,7 +98,10 @@ class RosterListingServiceGirlsOnlyTest extends TestCase {
         $captured = [];
         $repository = Mockery::mock(RosterRepository::class);
         $repository->shouldReceive('getListingAggregates')
-            ->andReturnUsing(function ($criteria) use (&$captured) {
+            ->andReturnUsing(function ($criteria, $options = []) use (&$captured) {
+                if (!empty($options['distinct_program_year'])) {
+                    return [];
+                }
                 $captured[] = $criteria;
                 return [];
             });
@@ -105,7 +117,10 @@ class RosterListingServiceGirlsOnlyTest extends TestCase {
         $captured = [];
         $repository = Mockery::mock(RosterRepository::class);
         $repository->shouldReceive('getListingAggregates')
-            ->andReturnUsing(function ($criteria) use (&$captured) {
+            ->andReturnUsing(function ($criteria, $options = []) use (&$captured) {
+                if (!empty($options['distinct_program_year'])) {
+                    return [];
+                }
                 $captured[] = $criteria;
                 return [];
             });
@@ -123,7 +138,10 @@ class RosterListingServiceGirlsOnlyTest extends TestCase {
         $captured = [];
         $repository = Mockery::mock(RosterRepository::class);
         $repository->shouldReceive('getListingAggregates')
-            ->andReturnUsing(function ($criteria) use (&$captured) {
+            ->andReturnUsing(function ($criteria, $options = []) use (&$captured) {
+                if (!empty($options['distinct_program_year'])) {
+                    return [];
+                }
                 $captured[] = $criteria;
                 return [];
             });

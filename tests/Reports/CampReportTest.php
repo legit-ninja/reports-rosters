@@ -98,7 +98,7 @@ class CampReportTest extends TestCase {
         $columns = [];
         $db = (string) file_get_contents($root . '/includes/db.php');
         if (preg_match('/CREATE TABLE \$rosters_table \((.*?)\n\s*\) \$charset_collate/s', $db, $create)) {
-            preg_match_all('/^\s*([a-z_]+) (?:bigint|int|varchar|text|date|datetime|timestamp|decimal|boolean|tinyint)/mi', $create[1], $m);
+            preg_match_all('/^\s*([a-z_]+) (?:bigint|int|smallint|varchar|text|date|datetime|timestamp|decimal|boolean|tinyint)/mi', $create[1], $m);
             $columns = array_merge($columns, $m[1]);
         }
         $schema = (string) file_get_contents($root . '/classes/Core/database.php');

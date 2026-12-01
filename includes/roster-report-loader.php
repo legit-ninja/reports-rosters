@@ -2062,12 +2062,18 @@ if (!function_exists('intersoccer_roster_report_batch_prime_order_item_meta')) {
 
 if (!function_exists('intersoccer_roster_report_prime_program_year_meta_from_rows')) {
 	/**
-	 * Attach Year / pa_program-year from batched order-item meta onto roster rows.
+	 * Attach program-year order-item meta onto roster rows.
+	 *
+	 * Uses every key from intersoccer_program_year_order_meta_keys(), including
+	 * Program Year, Année, Jahr, and registry labels.
 	 *
 	 * @param array<int,array<string,mixed>> $rows
 	 * @return array<int,array<string,mixed>>
 	 */
 	function intersoccer_roster_report_prime_program_year_meta_from_rows(array $rows) {
+		$meta_keys = function_exists('intersoccer_program_year_order_meta_keys')
+			? intersoccer_program_year_order_meta_keys()
+			: ['Year', 'program_year', 'pa_program-year', 'attribute_pa_program-year', 'Program Year', 'Année', 'Jahr'];
 		$item_ids = [];
 		foreach ($rows as $row) {
 			if (!is_array($row)) {
@@ -2081,7 +2087,7 @@ if (!function_exists('intersoccer_roster_report_prime_program_year_meta_from_row
 		if (!empty($item_ids)) {
 			intersoccer_roster_report_batch_prime_order_item_meta(
 				array_values($item_ids),
-				['Year', 'pa_program-year', 'attribute_pa_program-year']
+				$meta_keys
 			);
 		}
 		foreach ($rows as &$row) {
@@ -2092,7 +2098,7 @@ if (!function_exists('intersoccer_roster_report_prime_program_year_meta_from_row
 			if ($oid <= 0) {
 				continue;
 			}
-			foreach (['Year', 'pa_program-year', 'attribute_pa_program-year'] as $meta_key) {
+			foreach ($meta_keys as $meta_key) {
 				if (!empty($row[ $meta_key ])) {
 					continue;
 				}

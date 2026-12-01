@@ -2936,6 +2936,17 @@ class RosterBuilder {
 
         $roster_data = $this->truncateEventTypeForStorage($roster_data);
 
+        $storage_source = $roster_data;
+        unset($storage_source['program_year'], $storage_source['start_date'], $storage_source['end_date']);
+        $roster_data['program_year'] = function_exists('intersoccer_roster_program_year_for_storage')
+            ? intersoccer_roster_program_year_for_storage(
+                $storage_source,
+                (int) ($roster_data['variation_id'] ?? 0),
+                (int) ($roster_data['product_id'] ?? 0),
+                (string) ($roster_data['season'] ?? '')
+            )
+            : null;
+
         return $roster_data;
     }
 
