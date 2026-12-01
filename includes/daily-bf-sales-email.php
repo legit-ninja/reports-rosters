@@ -19,10 +19,14 @@
  * fixed fake dataset, with [SAMPLE] in the subject and a sample banner.
  * It does not read shop data, does not use the Send to list, and does
  * not mark the day.
- * The message also attaches an .xlsx workbook: a campaign booking summary
- * and one row per paid order in the campaign window. Workbook amounts are
- * CHF incl. VAT. If that file cannot be built, the HTML message is still
- * sent without the attachment.
+ * The message also attaches an .xlsx workbook: a campaign booking summary,
+ * one row per paid order in the campaign window, and a Charts sheet.
+ * Workbook amounts are CHF incl. VAT. The Charts sheet shows daily sales,
+ * new versus returning customers, daily sales by region, and sales by
+ * region for the campaign so far. Those figures use the same paid totals
+ * as the booking summary. If the Charts sheet cannot be written, the
+ * summary and orders sheets are still attached. If the workbook cannot
+ * be built, the HTML message is still sent without the attachment.
  * From name, From email, and Reply-To email are optional. Blank values
  * leave the site default sender and add no Reply-To header.
  *
@@ -135,6 +139,13 @@ class DailyBfSalesEmail {
      * @var callable|null
      */
     private $workbookBuilder;
+
+    /**
+     * When set, the charts sheet throws this and the other sheets are kept.
+     *
+     * @var \Throwable|null
+     */
+    private $chartsSheetFailure = null;
 
     /**
      * @var bool
@@ -5292,14 +5303,541 @@ class DailyBfSalesEmail {
             $orders->setTitle($this->ordersSheetTitle($this->workbookPayload($digest)['year']));
             $this->fillBookingSummarySheet($summary, $digest);
             $this->fillOrdersSheet($orders, $digest);
+            $chartsAttached = $this->attachChartsSheet($spreadsheet, $digest);
             $spreadsheet->setActiveSheetIndex(0);
-            $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
-            $writer->setPreCalculateFormulas(true);
-            $writer->setForceFullCalc(true);
-            $writer->save($path);
+            $this->saveWorkbookFile($spreadsheet, $path, $digest, $chartsAttached);
         } finally {
             $spreadsheet->disconnectWorksheets();
         }
+    }
+
+    /**
+     * Charts are additive. A failure here keeps the summary and orders sheets.
+     *
+     * @param \PhpOffice\PhpSpreadsheet\Spreadsheet $spreadsheet
+     * @param array<string,mixed>                   $digest
+     * @return bool
+     */
+    private function attachChartsSheet($spreadsheet, array $digest) {
+        try {
+            $sheet = $spreadsheet->createSheet();
+            $sheet->setTitle('Charts');
+            $this->fillChartsSheet($sheet, $digest);
+            return true;
+        } catch (\Throwable $e) {
+            $this->removeSheetByTitle($spreadsheet, 'Charts');
+            $this->logWorkbookFailure($e, $digest);
+            return false;
+        }
+    }
+
+    /**
+     * @param \PhpOffice\PhpSpreadsheet\Spreadsheet $spreadsheet
+     * @param string                                $path
+     * @param array<string,mixed>                   $digest
+     * @param bool                                  $chartsAttached
+     * @return void
+     */
+    private function saveWorkbookFile($spreadsheet, $path, array $digest, $chartsAttached) {
+        $spreadsheet->setActiveSheetIndex(0);
+        try {
+            $this->saveXlsx($spreadsheet, $path);
+        } catch (\Throwable $e) {
+            if (!$chartsAttached || !$this->removeSheetByTitle($spreadsheet, 'Charts')) {
+                throw $e;
+            }
+            $this->logWorkbookFailure($e, $digest);
+            $spreadsheet->setActiveSheetIndex(0);
+            $this->saveXlsx($spreadsheet, $path);
+        }
+    }
+
+    /**
+     * @param \PhpOffice\PhpSpreadsheet\Spreadsheet $spreadsheet
+     * @param string                                $path
+     * @return void
+     */
+    private function saveXlsx($spreadsheet, $path) {
+        $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+        $writer->setPreCalculateFormulas(true);
+        $writer->setForceFullCalc(true);
+        $writer->setIncludeCharts(true);
+        $writer->save($path);
+    }
+
+    /**
+     * @param \PhpOffice\PhpSpreadsheet\Spreadsheet $spreadsheet
+     * @param string                                $title
+     * @return bool
+     */
+    private function removeSheetByTitle($spreadsheet, $title) {
+        $sheet = $spreadsheet->getSheetByName((string) $title);
+        if ($sheet === null) {
+            return false;
+        }
+        $index = $spreadsheet->getIndex($sheet);
+        if ($spreadsheet->getActiveSheetIndex() === $index) {
+            $spreadsheet->setActiveSheetIndex(0);
+        }
+        $spreadsheet->removeSheetByIndex($index);
+        return true;
+    }
+
+    /**
+     * Visible chart tables, then four native column charts.
+     *
+     * Daily table: A1 Date, B1 Sales, C1 New, D1 Returning, data from row 2.
+     * Day-by-region table: F1 Date, then one column per display bucket from G.
+     * Campaign region table: column A/B, two rows below the daily table.
+     * The daily-sales series name lives in P1 so the Sales header can stay "Sales".
+     *
+     * @param \PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet
+     * @param array<string,mixed>                           $digest
+     * @return void
+     */
+    private function fillChartsSheet($sheet, array $digest) {
+        if ($this->chartsSheetFailure instanceof \Throwable) {
+            throw $this->chartsSheetFailure;
+        }
+        $model = $this->chartModel($digest);
+        $money = $this->summaryMoneyFormat();
+        $dates = $model['dates'];
+        $regions = $model['regions'];
+        $dayCount = count($dates);
+        $this->sheetText($sheet, 'A1', 'Date');
+        $this->sheetText($sheet, 'B1', 'Sales');
+        $this->sheetText($sheet, 'C1', 'New');
+        $this->sheetText($sheet, 'D1', 'Returning');
+        $this->sheetText($sheet, 'P1', 'Daily sales');
+        $dailySales = [];
+        $dailyNew = [];
+        $dailyReturning = [];
+        $row = 2;
+        foreach ($dates as $date) {
+            $day = $model['daily'][$date];
+            $this->sheetText($sheet, 'A' . $row, $date);
+            $this->sheetNumber($sheet, 'B' . $row, $day['sales'], $money);
+            $this->sheetNumber($sheet, 'C' . $row, $day['new'], $money);
+            $this->sheetNumber($sheet, 'D' . $row, $day['returning'], $money);
+            $dailySales[] = $day['sales'];
+            $dailyNew[] = $day['new'];
+            $dailyReturning[] = $day['returning'];
+            $row++;
+        }
+        $dailyLast = 1 + $dayCount;
+        $this->sheetText($sheet, 'F1', 'Date');
+        $regionColumns = [];
+        $columnIndex = 7;
+        foreach ($regions as $region) {
+            $letter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($columnIndex);
+            $regionColumns[$region] = $letter;
+            $this->sheetText($sheet, $letter . '1', $region);
+            $columnIndex++;
+        }
+        $regionSeries = [];
+        foreach ($regions as $region) {
+            $regionSeries[$region] = [];
+        }
+        $row = 2;
+        foreach ($dates as $date) {
+            $this->sheetText($sheet, 'F' . $row, $date);
+            foreach ($regions as $region) {
+                $amount = $model['daily'][$date]['regions'][$region];
+                $this->sheetNumber($sheet, $regionColumns[$region] . $row, $amount, $money);
+                $regionSeries[$region][] = $amount;
+            }
+            $row++;
+        }
+        $totalsHeader = ($dayCount > 0) ? ($dailyLast + 2) : 3;
+        $this->sheetText($sheet, 'A' . $totalsHeader, 'Region');
+        $this->sheetText($sheet, 'B' . $totalsHeader, 'Sales');
+        $regionNames = [];
+        $regionTotals = [];
+        $regionRow = $totalsHeader + 1;
+        $firstRegionRow = $regionRow;
+        foreach ($regions as $region) {
+            $this->sheetText($sheet, 'A' . $regionRow, $region);
+            $this->sheetNumber($sheet, 'B' . $regionRow, $model['totals'][$region], $money);
+            $regionNames[] = $region;
+            $regionTotals[] = $model['totals'][$region];
+            $regionRow++;
+        }
+        $lastRegionRow = $regionRow - 1;
+        $sheet->getStyle('A1:D1')->getFont()->setBold(true);
+        $sheet->getStyle('P1')->getFont()->setBold(true);
+        $sheet->getStyle('F1')->getFont()->setBold(true);
+        if ($regionColumns !== []) {
+            $lastLetter = $regionColumns[$regions[count($regions) - 1]];
+            $sheet->getStyle('G1:' . $lastLetter . '1')->getFont()->setBold(true);
+        }
+        $sheet->getStyle('A' . $totalsHeader . ':B' . $totalsHeader)->getFont()->setBold(true);
+        $this->sheetWidths($sheet, [
+            'A' => 18,
+            'B' => 16,
+            'C' => 16,
+            'D' => 16,
+            'F' => 18,
+            'P' => 18,
+        ]);
+        foreach ($regionColumns as $letter) {
+            $sheet->getColumnDimension($letter)->setWidth(18);
+        }
+        if ($dayCount > 0) {
+            $categories = $this->chartCellRange('A', 2, $dailyLast);
+            $this->addColumnChart(
+                $sheet,
+                'daily_sales',
+                'Daily sales',
+                \PhpOffice\PhpSpreadsheet\Chart\DataSeries::GROUPING_CLUSTERED,
+                [
+                    [
+                        'label' => 'Charts!$P$1',
+                        'name' => 'Daily sales',
+                        'range' => $this->chartCellRange('B', 2, $dailyLast),
+                        'points' => $dailySales,
+                    ],
+                ],
+                $categories,
+                $dates,
+                'N2',
+                'Z18'
+            );
+            $this->addColumnChart(
+                $sheet,
+                'new_vs_returning',
+                'New vs returning customers',
+                \PhpOffice\PhpSpreadsheet\Chart\DataSeries::GROUPING_STACKED,
+                [
+                    [
+                        'label' => 'Charts!$C$1',
+                        'name' => 'New',
+                        'range' => $this->chartCellRange('C', 2, $dailyLast),
+                        'points' => $dailyNew,
+                    ],
+                    [
+                        'label' => 'Charts!$D$1',
+                        'name' => 'Returning',
+                        'range' => $this->chartCellRange('D', 2, $dailyLast),
+                        'points' => $dailyReturning,
+                    ],
+                ],
+                $categories,
+                $dates,
+                'N20',
+                'Z36'
+            );
+            $byRegion = [];
+            foreach ($regions as $region) {
+                $letter = $regionColumns[$region];
+                $byRegion[] = [
+                    'label' => 'Charts!$' . $letter . '$1',
+                    'name' => $region,
+                    'range' => $this->chartCellRange($letter, 2, $dailyLast),
+                    'points' => $regionSeries[$region],
+                ];
+            }
+            $this->addColumnChart(
+                $sheet,
+                'daily_by_region',
+                'Daily sales by region',
+                \PhpOffice\PhpSpreadsheet\Chart\DataSeries::GROUPING_STACKED,
+                $byRegion,
+                $this->chartCellRange('F', 2, $dailyLast),
+                $dates,
+                'N38',
+                'Z54'
+            );
+        }
+        if ($lastRegionRow >= $firstRegionRow) {
+            $this->addColumnChart(
+                $sheet,
+                'sales_by_region',
+                'Sales by region',
+                \PhpOffice\PhpSpreadsheet\Chart\DataSeries::GROUPING_CLUSTERED,
+                [
+                    [
+                        'label' => 'Charts!$B$' . $totalsHeader,
+                        'name' => 'Sales',
+                        'range' => $this->chartCellRange('B', $firstRegionRow, $lastRegionRow),
+                        'points' => $regionTotals,
+                    ],
+                ],
+                $this->chartCellRange('A', $firstRegionRow, $lastRegionRow),
+                $regionNames,
+                'N56',
+                'Z72'
+            );
+        }
+    }
+
+    /**
+     * One Zurich day from the campaign start through the report date.
+     * A missing start uses the report date. An inverted window has no days.
+     *
+     * @param array<string,mixed> $digest
+     * @return array<int,string>
+     */
+    private function chartCampaignDates(array $digest) {
+        $end = isset($digest['report_date']) ? (string) $digest['report_date'] : '';
+        $start = isset($digest['campaign_start']) ? (string) $digest['campaign_start'] : '';
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $end) !== 1) {
+            return [];
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $start) !== 1) {
+            $start = $end;
+        }
+        if (strcmp($start, $end) > 0) {
+            return [];
+        }
+        try {
+            $zone = new \DateTimeZone(self::TIMEZONE);
+            $cursor = new \DateTimeImmutable($start . ' 00:00:00', $zone);
+            $last = new \DateTimeImmutable($end . ' 00:00:00', $zone);
+        } catch (\Exception $e) {
+            return [];
+        }
+        $dates = [];
+        while ($cursor <= $last) {
+            $dates[] = $cursor->format('Y-m-d');
+            $cursor = $cursor->modify('+1 day');
+        }
+        return $dates;
+    }
+
+    /**
+     * Paid incl. VAT from the workbook lines already built for Booking Summary.
+     * Birthday parties stay out. Customer type follows the order row, and any
+     * type other than Returning is New. Region buckets are the line regions
+     * the summary already stored. A line with no paid_at, or a paid_at day
+     * outside the campaign window, stays in the summary and is left out here.
+     * When that drops a region sales total, a warning is logged.
+     *
+     * @param array<string,mixed> $digest
+     * @return array{dates:array<int,string>,regions:array<int,string>,daily:array<string,array<string,mixed>>,totals:array<string,float>}
+     */
+    private function chartModel(array $digest) {
+        $book = $this->workbookPayload($digest);
+        $summary = $this->summaryModel($book['lines'], $book['orders']);
+        $regions = $this->summaryRegionsToShow($summary);
+        $dates = $this->chartCampaignDates($digest);
+        $allowed = array_fill_keys($regions, true);
+        $daily = [];
+        foreach ($dates as $date) {
+            $regionAmounts = [];
+            foreach ($regions as $region) {
+                $regionAmounts[$region] = 0.0;
+            }
+            $daily[$date] = [
+                'sales' => 0.0,
+                'new' => 0.0,
+                'returning' => 0.0,
+                'regions' => $regionAmounts,
+            ];
+        }
+        $orders = [];
+        foreach ($book['orders'] as $order) {
+            if (!is_array($order)) {
+                continue;
+            }
+            $number = trim((string) ($order['order_number'] ?? ''));
+            if ($number === '') {
+                continue;
+            }
+            $orders[$number] = $order;
+        }
+        foreach ($book['lines'] as $line) {
+            if (!is_array($line)) {
+                continue;
+            }
+            if ((string) ($line['product_type'] ?? '') === ProductTypeClassifierService::TYPE_BIRTHDAY) {
+                continue;
+            }
+            $region = trim((string) ($line['region'] ?? ''));
+            if ($region === '') {
+                $region = 'Unknown';
+            }
+            if (!isset($allowed[$region])) {
+                continue;
+            }
+            $number = trim((string) ($line['order_number'] ?? ''));
+            $paid = '';
+            $customer = 'New';
+            if ($number !== '' && isset($orders[$number])) {
+                $paidAt = isset($orders[$number]['paid_at']) ? (string) $orders[$number]['paid_at'] : '';
+                // zurichPaidLabel() stores Europe/Zurich wall time as Y-m-d H:i.
+                // That date is the same Zurich calendar day chartCampaignDates() uses.
+                if (preg_match('/^(\d{4}-\d{2}-\d{2})/', $paidAt, $match) === 1) {
+                    $paid = $match[1];
+                }
+                if ((string) ($orders[$number]['customer_type'] ?? '') === 'Returning') {
+                    $customer = 'Returning';
+                }
+            }
+            if ($paid === '' || !isset($daily[$paid])) {
+                continue;
+            }
+            $sales = round((float) ($line['sales'] ?? 0), 2);
+            $daily[$paid]['sales'] = round((float) $daily[$paid]['sales'] + $sales, 2);
+            if ($customer === 'Returning') {
+                $daily[$paid]['returning'] = round((float) $daily[$paid]['returning'] + $sales, 2);
+            } else {
+                $daily[$paid]['new'] = round((float) $daily[$paid]['new'] + $sales, 2);
+            }
+            $daily[$paid]['regions'][$region] = round((float) $daily[$paid]['regions'][$region] + $sales, 2);
+        }
+        $totals = [];
+        foreach ($regions as $region) {
+            $totals[$region] = 0.0;
+        }
+        foreach ($daily as $day) {
+            foreach ($regions as $region) {
+                $totals[$region] = round((float) $totals[$region] + (float) $day['regions'][$region], 2);
+            }
+        }
+        $this->logChartRegionMismatch($digest, $summary, $totals);
+        return [
+            'dates' => $dates,
+            'regions' => $regions,
+            'daily' => $daily,
+            'totals' => $totals,
+        ];
+    }
+
+    /**
+     * Chart region sales can be lower than Booking Summary when a line has
+     * no paid day inside the campaign window. The workbook still attaches.
+     *
+     * @param array<string,mixed> $digest
+     * @param array<string,mixed> $summary
+     * @param array<string,float> $totals
+     * @return void
+     */
+    private function logChartRegionMismatch(array $digest, array $summary, array $totals) {
+        $summaryRegions = (isset($summary['regions']) && is_array($summary['regions'])) ? $summary['regions'] : [];
+        $ordered = [];
+        foreach ($this->summaryRegionOrder() as $region) {
+            $ordered[$region] = true;
+        }
+        $ordered['Unknown'] = true;
+        foreach (array_keys($summaryRegions) as $region) {
+            $ordered[(string) $region] = true;
+        }
+        foreach (array_keys($totals) as $region) {
+            $ordered[(string) $region] = true;
+        }
+        $parts = [];
+        foreach (array_keys($ordered) as $region) {
+            $chartSales = round(isset($totals[$region]) ? (float) $totals[$region] : 0.0, 2);
+            $summarySales = 0.0;
+            if (isset($summaryRegions[$region]['total']) && is_array($summaryRegions[$region]['total'])) {
+                $summarySales = round((float) ($summaryRegions[$region]['total']['sales'] ?? 0), 2);
+            }
+            if (abs($chartSales - $summarySales) > 0.01) {
+                $parts[] = $region . ' chart=' . $this->money($chartSales) . ' summary=' . $this->money($summarySales);
+            }
+        }
+        if ($parts === []) {
+            return;
+        }
+        $reportDate = isset($digest['report_date']) ? (string) $digest['report_date'] : '';
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $reportDate) !== 1) {
+            $reportDate = '';
+        }
+        $message = 'Daily sales chart region totals differ from booking summary: ' . implode('; ', $parts);
+        if ($reportDate !== '') {
+            $message .= ' report_date=' . $reportDate;
+        }
+        try {
+            $this->logger->warning($message, ['report_date' => $reportDate]);
+        } catch (\Throwable $ignored) {
+            error_log($message);
+        }
+    }
+
+    /**
+     * @param string $column
+     * @param int    $startRow
+     * @param int    $endRow
+     * @return string
+     */
+    private function chartCellRange($column, $startRow, $endRow) {
+        $column = (string) $column;
+        $startRow = (int) $startRow;
+        $endRow = (int) $endRow;
+        if ($startRow === $endRow) {
+            return 'Charts!$' . $column . '$' . $startRow;
+        }
+        return 'Charts!$' . $column . '$' . $startRow . ':$' . $column . '$' . $endRow;
+    }
+
+    /**
+     * Clustered or stacked column chart. Categories and values are cell ranges
+     * on the Charts sheet.
+     *
+     * @param \PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet
+     * @param string                                        $name
+     * @param string                                        $title
+     * @param string                                        $grouping
+     * @param array<int,array{label:string,name:string,range:string,points:array<int,float|string>}> $series
+     * @param string                                        $categoryRange
+     * @param array<int,string>                             $categories
+     * @param string                                        $topLeft
+     * @param string                                        $bottomRight
+     * @return void
+     */
+    private function addColumnChart($sheet, $name, $title, $grouping, array $series, $categoryRange, array $categories, $topLeft, $bottomRight) {
+        $pointCount = count($categories);
+        if ($pointCount < 1 || $series === []) {
+            return;
+        }
+        $labels = [];
+        $cats = [];
+        $values = [];
+        $order = [];
+        foreach (array_values($series) as $index => $item) {
+            $order[] = $index;
+            $labels[] = new \PhpOffice\PhpSpreadsheet\Chart\DataSeriesValues(
+                \PhpOffice\PhpSpreadsheet\Chart\DataSeriesValues::DATASERIES_TYPE_STRING,
+                (string) $item['label'],
+                null,
+                1,
+                [(string) $item['name']]
+            );
+            $cats[] = new \PhpOffice\PhpSpreadsheet\Chart\DataSeriesValues(
+                \PhpOffice\PhpSpreadsheet\Chart\DataSeriesValues::DATASERIES_TYPE_STRING,
+                (string) $categoryRange,
+                null,
+                $pointCount,
+                array_values($categories)
+            );
+            $values[] = new \PhpOffice\PhpSpreadsheet\Chart\DataSeriesValues(
+                \PhpOffice\PhpSpreadsheet\Chart\DataSeriesValues::DATASERIES_TYPE_NUMBER,
+                (string) $item['range'],
+                null,
+                $pointCount,
+                array_values($item['points'])
+            );
+        }
+        $plot = new \PhpOffice\PhpSpreadsheet\Chart\DataSeries(
+            \PhpOffice\PhpSpreadsheet\Chart\DataSeries::TYPE_BARCHART,
+            (string) $grouping,
+            $order,
+            $labels,
+            $cats,
+            $values,
+            \PhpOffice\PhpSpreadsheet\Chart\DataSeries::DIRECTION_COL
+        );
+        $chart = new \PhpOffice\PhpSpreadsheet\Chart\Chart(
+            (string) $name,
+            new \PhpOffice\PhpSpreadsheet\Chart\Title((string) $title),
+            new \PhpOffice\PhpSpreadsheet\Chart\Legend(\PhpOffice\PhpSpreadsheet\Chart\Legend::POSITION_BOTTOM, null, false),
+            new \PhpOffice\PhpSpreadsheet\Chart\PlotArea(null, [$plot]),
+            true,
+            \PhpOffice\PhpSpreadsheet\Chart\DataSeries::EMPTY_AS_ZERO
+        );
+        $chart->setTopLeftPosition((string) $topLeft);
+        $chart->setBottomRightPosition((string) $bottomRight);
+        $sheet->addChart($chart);
     }
 
     /**
