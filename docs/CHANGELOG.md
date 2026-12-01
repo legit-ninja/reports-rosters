@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.11.30 — 2026-11-30
+
+### Added
+- A stored Program Year filter on roster list pages. Schema 2.5.0 adds the column and index; existing rows are not filled until the backfill is run from Advanced tools. Roster lists and new bookings keep working before that column exists (#245).
+
+### Notes
+- Saved year on a bare page reload is a known follow-up.
+- The tournament export and the Export All Rosters nonce are pre-existing issues, not part of this change.
+- 2027 appears twice in the year options.
+
 ## 2.11.25 — 2026-11-25
 
 ### Added
