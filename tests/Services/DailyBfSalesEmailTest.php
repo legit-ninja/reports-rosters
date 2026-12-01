@@ -4845,8 +4845,17 @@ class DailyBfSalesEmailTest extends TestCase {
         $this->assertFalse(DailyBfSalesEmail::isFinalCampaignDay('2026-12-01', $coupon['start'], $coupon['expires']));
         $this->assertFalse(DailyBfSalesEmail::isFinalCampaignDay('2026-11-29', $coupon['start'], $coupon['expires']));
         $service = $this->enabledService($coupon, 'ops@example.com');
+        // The Town/Venue column does not move the final email: it goes out on the morning
+        // after the last campaign day, reports that day, and nothing follows it.
+        $this->assertSame('sent', $service->runScheduled($this->zurich('2026-12-01 08:00:00')));
+        $this->assertCount(1, $GLOBALS['intersoccer_rr_bf_wp_mail_log']);
+        $mail = $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0];
+        $this->assertSame('Final Daily sales report 2026-11-30', $mail['subject']);
+        $this->assertStringContainsString('2026-11-28 through 2026-11-30', $mail['message']);
+        $this->assertStringContainsString(DailyBfSalesEmail::FINAL_CAMPAIGN_LINE, $mail['message']);
+        $this->assertArrayHasKey('2026-11-30', $service->state()['sent_dates']);
         $this->assertSame('outside_window', $service->runScheduled($this->zurich('2026-12-02 08:00:00')));
-        $this->assertSame([], $GLOBALS['intersoccer_rr_bf_wp_mail_log']);
+        $this->assertCount(1, $GLOBALS['intersoccer_rr_bf_wp_mail_log']);
     }
 
     public function test_line_city_uses_the_venue_town_and_not_the_parent_city(): void {
