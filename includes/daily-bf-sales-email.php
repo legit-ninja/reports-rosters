@@ -3507,17 +3507,153 @@ class DailyBfSalesEmail {
     }
 
     /**
+     * HTML City. An explicit line-level City, Ville, or Stadt wins. Otherwise
+     * the town is taken from the line venue. When that venue is missing,
+     * whitespace, or N/A, the variation product venue is used instead.
+     * Parent product city is not read, and pa_city / attribute_pa_city are
+     * not line-level City.
+     *
      * @param array<string,mixed> $row
      * @return string
      */
     private function lineCity(array $row) {
+        $city = $this->lineLevelCity($row);
+        if ($city !== '') {
+            return $city;
+        }
+        return $this->townFromVenue($this->lineOrVariationVenue($row));
+    }
+
+    /**
+     * Human City / Ville / Stadt on the order item. Empty and N/A are skipped.
+     *
+     * @param array<string,mixed> $row
+     * @return string
+     */
+    private function lineLevelCity(array $row) {
         $meta = (isset($row['line_meta']) && is_array($row['line_meta'])) ? $row['line_meta'] : [];
-        $keys = ['City', 'pa_city', 'attribute_pa_city', 'Ville', 'Stadt'];
-        $value = trim((string) $this->facetNormalizer()->meta_value($meta, $keys));
-        if ($value === '' || strcasecmp($value, 'N/A') === 0) {
+        foreach (['City', 'Ville', 'Stadt'] as $key) {
+            $value = trim((string) $this->facetNormalizer()->meta_value($meta, [$key]));
+            if ($value === '' || strcasecmp($value, 'N/A') === 0) {
+                continue;
+            }
+            return $value;
+        }
+        return '';
+    }
+
+    /**
+     * Report-row venue, or '' when it is missing, whitespace, or N/A.
+     *
+     * @param array<string,mixed> $row
+     * @return string
+     */
+    private function reportVenue(array $row) {
+        $venue = trim((string) ($row['venue'] ?? ''));
+        if ($venue === '' || strcasecmp($venue, 'N/A') === 0) {
             return '';
         }
-        return $value;
+        return $venue;
+    }
+
+    /**
+     * Line venue, or the variation product venue when the line venue is
+     * missing, whitespace, or N/A. Parent product city is not read.
+     *
+     * @param array<string,mixed> $row
+     * @return string
+     */
+    private function lineOrVariationVenue(array $row) {
+        $venue = $this->reportVenue($row);
+        if ($venue !== '') {
+            return $venue;
+        }
+        return $this->variationProductVenue($row);
+    }
+
+    /**
+     * Venue on the variation product for this line. Empty when the variation
+     * is missing or its venue is missing, whitespace, or N/A.
+     *
+     * @param array<string,mixed> $row
+     * @return string
+     */
+    private function variationProductVenue(array $row) {
+        $variationId = (int) ($row['variation_id'] ?? 0);
+        if ($variationId <= 0 || !function_exists('wc_get_product')) {
+            return '';
+        }
+        $product = wc_get_product($variationId);
+        if (!is_object($product) || !method_exists($product, 'get_attribute')) {
+            return '';
+        }
+        $attr = $product->get_attribute('pa_intersoccer-venues');
+        if (is_array($attr)) {
+            $attr = implode(', ', array_map('strval', $attr));
+        }
+        if (!is_string($attr)) {
+            return '';
+        }
+        $venue = trim($attr);
+        if ($venue === '' || strcasecmp($venue, 'N/A') === 0) {
+            return '';
+        }
+        return $venue;
+    }
+
+    /**
+     * Town from a venue. The separator is the literal " - ". An empty prefix
+     * yields no town. Any other dash is part of the venue text.
+     *
+     * @param string $venue
+     * @return string
+     */
+    private function townFromVenue($venue) {
+        $venue = trim((string) $venue);
+        if ($venue === '' || strcasecmp($venue, 'N/A') === 0) {
+            return '';
+        }
+        // " - Hall" trims to "- Hall". That leading separator is an empty prefix.
+        if (strncmp($venue, '- ', 2) === 0) {
+            return '';
+        }
+        $separator = ' - ';
+        $pos = strpos($venue, $separator);
+        if ($pos === false) {
+            return $venue;
+        }
+        $prefix = trim(substr($venue, 0, $pos));
+        if ($prefix === '') {
+            return '';
+        }
+        return $prefix;
+    }
+
+    /**
+     * One line's Town/Venue text. Uses the line venue, or the variation
+     * product venue when the line venue is empty. Blank when neither a
+     * venue nor a line-level city resolves. Callers join the results and
+     * use Unknown.
+     *
+     * @param array<string,mixed> $row
+     * @return string
+     */
+    private function townVenueContribution(array $row) {
+        $venue = $this->lineOrVariationVenue($row);
+        $city = $this->lineLevelCity($row);
+        if ($venue !== '') {
+            if (strpos($venue, ' - ') !== false) {
+                return $venue;
+            }
+            if ($city !== '' && strcasecmp($city, $venue) !== 0) {
+                return $city . ' - ' . $venue;
+            }
+            return $venue;
+        }
+        if ($city !== '') {
+            return $city;
+        }
+        return '';
     }
 
     /**
@@ -4897,12 +5033,14 @@ class DailyBfSalesEmail {
                     'items' => [],
                     'items_sold' => 0,
                     'coupon_tokens' => [],
+                    'town_venues' => [],
                 ];
             }
             $grouped[$orderId]['revenue'] = round((float) $grouped[$orderId]['revenue'] + $revenue, 2);
             $grouped[$orderId]['net_sales'] = round((float) $grouped[$orderId]['net_sales'] + $sales, 2);
             $grouped[$orderId]['items'][] = $this->productQuantityLabel($qty, $name);
             $grouped[$orderId]['items_sold'] += $qty;
+            $grouped[$orderId]['town_venues'][] = $this->townVenueContribution($row);
             $this->addCouponTokens($grouped[$orderId]['coupon_tokens'], isset($row['discount_codes']) ? (string) $row['discount_codes'] : '');
             $season = $this->seasonBucket($row, $type);
             $lines[] = [
@@ -4945,6 +5083,7 @@ class DailyBfSalesEmail {
                 'attribution' => $attribution,
                 'language' => (string) $facts['language'],
                 'currency' => (string) $facts['currency'],
+                'town_venue' => $this->joinLabels($order['town_venues'], 'Unknown'),
             ];
         }
         usort($orders, function ($a, $b) {
@@ -5015,6 +5154,14 @@ class DailyBfSalesEmail {
                 'attribution' => ($index === 0) ? 'Organic: Google' : '',
                 'language' => $languages[$index % 3],
                 'currency' => 'CHF',
+                'town_venue' => $this->joinLabels([
+                    $this->townVenueContribution([
+                        'venue' => array_key_exists('venue', $line) ? (string) $line['venue'] : 'Example Park',
+                        'line_meta' => [
+                            'City' => array_key_exists('city', $line) ? (string) $line['city'] : 'Sampletown',
+                        ],
+                    ]),
+                ], 'Unknown'),
             ];
             $index++;
         }
@@ -5864,11 +6011,12 @@ class DailyBfSalesEmail {
             'K' => 'Attribution',
             'L' => 'Language',
             'M' => 'Currency',
+            'N' => 'Town/Venue',
         ];
         foreach ($headers as $column => $header) {
             $this->sheetText($sheet, $column . '1', $header);
         }
-        $sheet->getStyle('A1:M1')->getFont()->setBold(true);
+        $sheet->getStyle('A1:N1')->getFont()->setBold(true);
         $row = 2;
         foreach ($book['orders'] as $order) {
             if (!is_array($order)) {
@@ -5887,6 +6035,11 @@ class DailyBfSalesEmail {
             $this->sheetText($sheet, 'K' . $row, isset($order['attribution']) ? (string) $order['attribution'] : '');
             $this->sheetText($sheet, 'L' . $row, isset($order['language']) ? (string) $order['language'] : '');
             $this->sheetText($sheet, 'M' . $row, isset($order['currency']) ? (string) $order['currency'] : '');
+            $townVenue = isset($order['town_venue']) ? trim((string) $order['town_venue']) : '';
+            if ($townVenue === '') {
+                $townVenue = 'Unknown';
+            }
+            $this->sheetText($sheet, 'N' . $row, $townVenue);
             $row++;
         }
         $this->sheetWidths($sheet, [
@@ -5903,6 +6056,7 @@ class DailyBfSalesEmail {
             'K' => 22,
             'L' => 12,
             'M' => 12,
+            'N' => 28,
         ]);
     }
 
