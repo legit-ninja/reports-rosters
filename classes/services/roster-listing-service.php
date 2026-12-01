@@ -1233,6 +1233,7 @@ class RosterListingService {
         foreach ($groups as &$group) {
             $group['variation_ids'] = array_values($group['variation_ids']);
             $group['order_item_ids'] = array_keys($group['order_item_ids']);
+            $group['merged_event_signatures'] = array_keys($group['merged_event_signatures'] ?? []);
             $group['total_players'] = count($group['order_item_ids']);
             $group['corrected_start_date'] = $this->getEarliestDate($group['start_dates']);
             $group['corrected_end_date'] = $this->getLatestDate($group['end_dates']);
