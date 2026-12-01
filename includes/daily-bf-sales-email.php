@@ -357,10 +357,14 @@ class DailyBfSalesEmail {
     }
 
     /**
-     * Send the scheduled digest when this Zurich morning is inside the coupon window.
+     * Send the scheduled digest when yesterday falls inside the coupon window.
      *
      * One successful send is recorded per reported date. A later run the same morning
      * does not send again. Failures are not marked sent.
+     *
+     * When yesterday is outside the window, this Zurich day is after the final
+     * morning, and the last window day has not been sent, that one final is sent
+     * for the last window day. A later expiry does not send that day again.
      *
      * @param \DateTimeImmutable|null $now
      * @return string Reason code.
@@ -385,10 +389,18 @@ class DailyBfSalesEmail {
             $this->writeResult($couponStatus['reason']);
             return $couponStatus['reason'];
         }
-        if (!self::zurichDayOverlapsWindow($reportDate, $couponStatus['coupon']['start_unix'], $couponStatus['coupon']['expires_unix'])) {
-            $this->logReason('outside_window');
-            $this->writeResult('outside_window');
-            return 'outside_window';
+        $digestNow = $now;
+        $startUnix = (int) $couponStatus['coupon']['start_unix'];
+        $expiresUnix = (int) $couponStatus['coupon']['expires_unix'];
+        if (!self::zurichDayOverlapsWindow($reportDate, $startUnix, $expiresUnix)) {
+            $finalDate = $this->unsentFinalReportDate($now, $startUnix, $expiresUnix);
+            if ($finalDate === null) {
+                $this->logReason('outside_window');
+                $this->writeResult('outside_window');
+                return 'outside_window';
+            }
+            $reportDate = $finalDate;
+            $digestNow = self::zurichMorningAfter($finalDate);
         }
 
         $parsed = $this->parseRecipientList($settings['recipients']);
@@ -399,7 +411,7 @@ class DailyBfSalesEmail {
         }
 
         try {
-            $digest = $this->buildDigest($now);
+            $digest = $this->buildDigest($digestNow);
         } catch (\Throwable $e) {
             $this->logReason('report_failed');
             $this->writeResult('report_failed');
@@ -416,6 +428,31 @@ class DailyBfSalesEmail {
         $this->markSent($reportDate, $now);
         $this->logReason('sent');
         return 'sent';
+    }
+
+    /**
+     * Last window day when this run is a later Zurich day than the final
+     * morning and that day has not been marked sent. Null keeps outside_window.
+     *
+     * @param \DateTimeImmutable $now
+     * @param int                $startUnix
+     * @param int                $expiresUnix
+     * @return string|null
+     */
+    private function unsentFinalReportDate(\DateTimeImmutable $now, $startUnix, $expiresUnix) {
+        $lastDay = self::zurichYmdFromTimestamp(self::effectiveExpiryUnix((int) $expiresUnix));
+        if (!self::zurichDayOverlapsWindow($lastDay, (int) $startUnix, (int) $expiresUnix)) {
+            return null;
+        }
+        $today = $now->setTimezone(new \DateTimeZone(self::TIMEZONE))->format('Y-m-d');
+        $finalMorning = self::zurichMorningAfter($lastDay)->format('Y-m-d');
+        if (strcmp($today, $finalMorning) <= 0) {
+            return null;
+        }
+        if ($this->wasSent($lastDay)) {
+            return null;
+        }
+        return $lastDay;
     }
 
     /**
@@ -1143,6 +1180,18 @@ class DailyBfSalesEmail {
     }
 
     /**
+     * Zurich midnight at the start of the day after a reported date.
+     * buildDigest() then reports that date.
+     *
+     * @param string $ymd
+     * @return \DateTimeImmutable
+     */
+    private static function zurichMorningAfter($ymd) {
+        $tz = new \DateTimeZone(self::TIMEZONE);
+        return (new \DateTimeImmutable($ymd . ' 00:00:00', $tz))->modify('+1 day');
+    }
+
+    /**
      * @param \DateTimeImmutable $now
      * @param string             $sendTime HH:MM
      * @return bool
@@ -1669,10 +1718,10 @@ class DailyBfSalesEmail {
         $this->bfCouponResolved = true;
         $this->bfCouponObject = null;
         $code = trim((string) $this->settings()['coupon_code']);
-        if ($code === '' || !class_exists('WC_Coupon') || !function_exists('wc_get_coupon_id_by_code')) {
+        if ($code === '' || !class_exists('WC_Coupon')) {
             return null;
         }
-        $id = (int) wc_get_coupon_id_by_code($code);
+        $id = $this->couponIdForCode($code);
         if ($id <= 0) {
             return null;
         }
@@ -4644,10 +4693,10 @@ class DailyBfSalesEmail {
      * @return array{expires:mixed}|null
      */
     private function loadCouponFromWoo($code) {
-        if (!function_exists('wc_get_coupon_id_by_code') || !function_exists('get_post_meta')) {
+        if (!function_exists('get_post_meta')) {
             return null;
         }
-        $id = (int) wc_get_coupon_id_by_code($code);
+        $id = $this->couponIdForCode($code);
         if ($id <= 0) {
             return null;
         }
@@ -4673,6 +4722,50 @@ class DailyBfSalesEmail {
         return [
             'expires' => self::normalizeStoredExpiry($expires),
         ];
+    }
+
+    /**
+     * Published coupons use WooCommerce's cached lookup. Any other status
+     * except trash uses the same case-insensitive title match. A missing or
+     * trashed coupon stays not found. get_posts() is not used: it defaults
+     * to publish.
+     *
+     * @param string $code
+     * @return int
+     */
+    private function couponIdForCode($code) {
+        $code = trim((string) $code);
+        if ($code === '' || !function_exists('wc_get_coupon_id_by_code')) {
+            return 0;
+        }
+        $id = (int) wc_get_coupon_id_by_code($code);
+        if ($id > 0) {
+            return $id;
+        }
+        return $this->couponIdExceptTrash($code);
+    }
+
+    /**
+     * @param string $code
+     * @return int
+     */
+    private function couponIdExceptTrash($code) {
+        $wpdb = $this->db();
+        if (!is_object($wpdb) || !isset($wpdb->posts) || !method_exists($wpdb, 'prepare') || !method_exists($wpdb, 'get_var')) {
+            return 0;
+        }
+        $statuses = ['publish', 'private', 'draft', 'pending', 'future'];
+        $placeholders = implode(', ', array_fill(0, count($statuses), '%s'));
+        $sql = "SELECT ID FROM {$wpdb->posts}"
+            . " WHERE post_type = 'shop_coupon'"
+            . " AND post_status IN ($placeholders)"
+            . " AND LOWER(post_title) = LOWER(%s)"
+            . ' ORDER BY post_date DESC LIMIT 1';
+        $prepared = $wpdb->prepare($sql, ...array_merge($statuses, [(string) $code]));
+        if (!is_string($prepared) || $prepared === '') {
+            return 0;
+        }
+        return (int) $wpdb->get_var($prepared);
     }
 
     /**
