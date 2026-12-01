@@ -203,6 +203,12 @@ add_action('admin_head', function () {
             gap: var(--intersoccer-space-xl, 20px);
             align-items: flex-end;
         }
+
+        /* The note sits on its own line so it does not raise this dropdown. */
+        .filter-form > p.description {
+            order: 1;
+            flex-basis: 100%;
+        }
         
         .filter-group {
             display: flex;
@@ -1427,15 +1433,15 @@ function intersoccer_rosters_admin_print_program_year_filter($selected, array $y
     ?>
     <div class="filter-group">
         <label>Program Year</label>
-        <select name="program_year" onchange="this.form.submit()">
+        <select name="program_year" onchange="this.form.submit()" aria-describedby="intersoccer-program-year-filter-note">
             <option value="">All Years</option>
             <?php foreach ($clean as $year) : ?>
                 <option value="<?php echo esc_attr((string) $year); ?>" <?php selected($selected, (string) $year); ?>><?php echo esc_html((string) $year); ?></option>
             <?php endforeach; ?>
             <option value="<?php echo esc_attr($unknown); ?>" <?php selected($selected, $unknown); ?>>No Year</option>
         </select>
-        <p class="description"><?php esc_html_e('The Other Events export and the All Rosters export ignore the Program Year filter.', 'intersoccer-reports-rosters'); ?></p>
     </div>
+    <p id="intersoccer-program-year-filter-note" class="description"><?php esc_html_e('The Other Events export and the All Rosters export ignore the Program Year filter.', 'intersoccer-reports-rosters'); ?></p>
     <?php
 }
 
