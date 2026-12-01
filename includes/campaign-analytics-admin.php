@@ -265,7 +265,7 @@ function intersoccer_campaign_analytics_render_payload(array $payload, $definiti
 
 	<h2><?php esc_html_e('Coupon usage', 'intersoccer-reports-rosters'); ?></h2>
 	<table class="widefat striped">
-		<thead><tr><th>Code</th><th>Orders</th><th>Lines</th><th>Revenue</th><th>Discount</th><th>Attach %</th><th>Last redemption</th><th>usage_count</th></tr></thead>
+		<thead><tr><th>Code</th><th>Orders</th><th>Line items</th><th>Revenue</th><th>Discount</th><th>Attach %</th><th>Last redemption</th><th>usage_count</th></tr></thead>
 		<tbody>
 		<?php foreach ((array) ($payload['coupons'] ?? []) as $c) : ?>
 			<tr>
@@ -289,7 +289,7 @@ function intersoccer_campaign_analytics_render_payload(array $payload, $definiti
 
 	<h2><?php esc_html_e('Timing profile', 'intersoccer-reports-rosters'); ?></h2>
 	<table class="widefat striped">
-		<thead><tr><th>Day</th><th>Orders</th><th>Line items</th><th>Line revenue</th><th>Order revenue</th><th>Coupon orders</th><th>Coupon lines</th></tr></thead>
+		<thead><tr><th>Day</th><th>Orders</th><th>Line items</th><th>Line revenue</th><th>Order revenue</th><th>Coupon orders</th><th>Coupon line items</th></tr></thead>
 		<tbody>
 		<?php foreach ((array) ($payload['timing']['by_day'] ?? []) as $day => $row) : ?>
 			<tr>
@@ -314,7 +314,7 @@ function intersoccer_campaign_analytics_render_payload(array $payload, $definiti
 		<details style="margin:1em 0;">
 			<summary><?php esc_html_e('Hour grid', 'intersoccer-reports-rosters'); ?></summary>
 			<table class="widefat striped">
-				<thead><tr><th>Day</th><th>Hour</th><th>Orders</th><th>Lines</th><th>Order revenue</th><th>Coupon orders</th></tr></thead>
+				<thead><tr><th>Day</th><th>Hour</th><th>Orders</th><th>Line items</th><th>Order revenue</th><th>Coupon orders</th></tr></thead>
 				<tbody>
 				<?php foreach ((array) $payload['timing']['by_hour'] as $row) : ?>
 					<tr>
