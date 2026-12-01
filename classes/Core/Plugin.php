@@ -35,7 +35,7 @@ final class Plugin {
     /**
      * Plugin version
      */
-    const VERSION = '2.11.25';
+    const VERSION = '2.11.30';
     
     /**
      * Plugin text domain
