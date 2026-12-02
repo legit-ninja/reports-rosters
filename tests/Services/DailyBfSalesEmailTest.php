@@ -342,6 +342,12 @@ class DailyBfSalesEmailFixtureWpdb extends \InterSoccerTestWpdb {
     public function get_var($query = null, $x = 0, $y = 0) {
         $query = (string) $query;
         $plain = str_replace('\\', '', $query);
+        if (strpos($plain, "post_type = 'shop_coupon'") !== false) {
+            if (function_exists('intersoccer_rr_bf_note_db_call')) {
+                \intersoccer_rr_bf_note_db_call();
+            }
+            return $this->couponPostId($plain);
+        }
         if (stripos($plain, 'icl_translations') === false) {
             return parent::get_var($query, $x, $y);
         }
@@ -380,6 +386,50 @@ class DailyBfSalesEmailFixtureWpdb extends \InterSoccerTestWpdb {
             return null;
         }
         return null;
+    }
+
+    /**
+     * Non-publish coupon rows visible only to the status fallback.
+     * wc_get_coupon_id_by_code keeps using intersoccer_rr_bf_coupon_ids.
+     *
+     * @param string $query
+     * @return string|null
+     */
+    private function couponPostId($query) {
+        if (!preg_match("/post_status IN \\(([^)]*)\\)/", $query, $statusMatch)) {
+            return null;
+        }
+        preg_match_all("/'([^']*)'/", $statusMatch[1], $statusNames);
+        $allowed = [];
+        foreach ($statusNames[1] as $status) {
+            $allowed[(string) $status] = true;
+        }
+        if (!preg_match("/LOWER\\(post_title\\) = LOWER\\('([^']*)'\\)/", $query, $codeMatch)) {
+            return null;
+        }
+        $code = strtolower(stripslashes((string) $codeMatch[1]));
+        if ($code === '') {
+            return null;
+        }
+        $rows = (isset($GLOBALS['intersoccer_rr_bf_coupon_posts']) && is_array($GLOBALS['intersoccer_rr_bf_coupon_posts']))
+            ? $GLOBALS['intersoccer_rr_bf_coupon_posts']
+            : [];
+        $found = 0;
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $rowCode = strtolower(trim((string) ($row['code'] ?? '')));
+            $status = (string) ($row['status'] ?? '');
+            $id = (int) ($row['id'] ?? 0);
+            if ($rowCode !== $code || $id <= 0 || !isset($allowed[$status])) {
+                continue;
+            }
+            if ($id > $found) {
+                $found = $id;
+            }
+        }
+        return $found > 0 ? (string) $found : null;
     }
 
     public function get_results($query = null, $output = OBJECT) {
@@ -790,6 +840,7 @@ class DailyBfSalesEmailTest extends TestCase {
             $GLOBALS['intersoccer_test_post_parents'],
             $GLOBALS['intersoccer_test_apply_filters_callback'],
             $GLOBALS['intersoccer_rr_bf_coupon_ids'],
+            $GLOBALS['intersoccer_rr_bf_coupon_posts'],
             $GLOBALS['intersoccer_rr_bf_coupon_expiries'],
             $GLOBALS['intersoccer_rr_bf_coupon_limits'],
             $GLOBALS['intersoccer_rr_bf_coupon_product_checks'],
@@ -1027,9 +1078,10 @@ class DailyBfSalesEmailTest extends TestCase {
         $this->assertWindow('2026-11-29 08:00:00', 'sent', true);
         $this->assertWindow('2026-11-30 08:00:00', 'sent', true);
         $this->assertWindow('2026-12-01 08:00:00', 'sent', true);
-        $this->assertWindow('2026-12-02 08:00:00', 'outside_window', false);
+        $this->assertWindow('2026-12-02 08:00:00', 'sent', true);
 
         $GLOBALS['intersoccer_rr_bf_wp_mail_log'] = [];
+        $GLOBALS['intersoccer_test_option_store'][DailyBfSalesEmail::OPTION_STATE] = [];
         $service = $this->enabledService($this->novemberCoupon(), 'ops@example.com');
         $service->runScheduled($this->zurich('2026-12-01 08:00:00'));
         $this->assertNotEmpty($GLOBALS['intersoccer_rr_bf_wp_mail_log']);
@@ -1055,9 +1107,9 @@ class DailyBfSalesEmailTest extends TestCase {
         $endOfDayCoupon = ['start' => $start, 'expires' => $endOfDay];
         $midnightCoupon = ['start' => $start, 'expires' => $midnight];
         $this->assertExpiryMorning($endOfDayCoupon, '2026-12-01 08:00:00', 'sent', true, '2026-11-30');
-        $this->assertExpiryMorning($endOfDayCoupon, '2026-12-02 08:00:00', 'outside_window', false, '');
+        $this->assertExpiryMorning($endOfDayCoupon, '2026-12-02 08:00:00', 'sent', true, '2026-11-30');
         $this->assertExpiryMorning($midnightCoupon, '2026-12-01 08:00:00', 'sent', true, '2026-11-30');
-        $this->assertExpiryMorning($midnightCoupon, '2026-12-02 08:00:00', 'outside_window', false, '');
+        $this->assertExpiryMorning($midnightCoupon, '2026-12-02 08:00:00', 'sent', true, '2026-11-30');
     }
 
     public function test_woo_coupon_midnight_expiry_is_stored_as_the_previous_day(): void {
@@ -1094,13 +1146,16 @@ class DailyBfSalesEmailTest extends TestCase {
         $this->assertStringContainsString('2026-11-30', $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0]['subject']);
         $this->assertStringNotContainsString('2026-12-01', $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0]['subject']);
 
+        $keptState = $service->state();
         $GLOBALS['intersoccer_rr_bf_wp_mail_log'] = [];
-        $GLOBALS['intersoccer_test_option_store'] = [];
-        $nextMorning = $settings;
-        $GLOBALS['intersoccer_test_option_store'][DailyBfSalesEmail::OPTION_SETTINGS] = $nextMorning;
+        $GLOBALS['intersoccer_test_option_store'] = [
+            DailyBfSalesEmail::OPTION_SETTINGS => $settings,
+            DailyBfSalesEmail::OPTION_STATE => $keptState,
+        ];
         $again = $this->wooService();
         $this->assertSame('outside_window', $again->runScheduled($this->zurich('2026-12-02 08:00:00')));
         $this->assertSame([], $GLOBALS['intersoccer_rr_bf_wp_mail_log']);
+        $this->assertArrayHasKey('2026-11-30', $again->state()['sent_dates']);
 
         $GLOBALS['intersoccer_rr_bf_wp_mail_log'] = [];
         $GLOBALS['intersoccer_test_option_store'] = [
@@ -1118,7 +1173,12 @@ class DailyBfSalesEmailTest extends TestCase {
         $this->assertStringContainsString('2026-11-30', $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0]['subject']);
         $GLOBALS['intersoccer_rr_bf_wp_mail_log'] = [];
         $GLOBALS['intersoccer_test_option_store'][DailyBfSalesEmail::OPTION_STATE] = [];
-        $this->assertSame('outside_window', $fromMeta->runScheduled($this->zurich('2026-12-02 08:00:00')));
+        $this->assertSame('sent', $fromMeta->runScheduled($this->zurich('2026-12-02 08:00:00')));
+        $this->assertStringStartsWith('Final ', $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0]['subject']);
+        $this->assertStringContainsString('2026-11-30', $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0]['subject']);
+        $this->assertArrayHasKey('2026-11-30', $fromMeta->state()['sent_dates']);
+        $GLOBALS['intersoccer_rr_bf_wp_mail_log'] = [];
+        $this->assertSame('outside_window', $fromMeta->runScheduled($this->zurich('2026-12-03 08:00:00')));
         $this->assertSame([], $GLOBALS['intersoccer_rr_bf_wp_mail_log']);
     }
 
@@ -1147,7 +1207,12 @@ class DailyBfSalesEmailTest extends TestCase {
         $this->assertSame('sent', $service->runScheduled($this->zurich('2026-11-19 08:00:00')));
         $this->assertStringContainsString('2026-11-18', $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0]['subject']);
         $this->assertStringNotContainsString('Final', $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0]['subject']);
-        $this->assertSame('outside_window', $service->runScheduled($this->zurich('2026-12-31 08:00:00')));
+        $GLOBALS['intersoccer_rr_bf_wp_mail_log'] = [];
+        $this->assertSame('sent', $service->runScheduled($this->zurich('2026-12-31 08:00:00')));
+        $this->assertSame('Final Daily sales report 2026-11-30', $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0]['subject']);
+        $GLOBALS['intersoccer_rr_bf_wp_mail_log'] = [];
+        $this->assertSame('outside_window', $service->runScheduled($this->zurich('2026-12-31 09:00:00')));
+        $this->assertSame([], $GLOBALS['intersoccer_rr_bf_wp_mail_log']);
         $this->assertNoAddressesLogged();
 
         ob_start();
@@ -2018,9 +2083,257 @@ class DailyBfSalesEmailTest extends TestCase {
         $this->seedCatalogue();
         $this->seedExpiryDayOrder();
 
+        $this->assertSame('sent', $service->runScheduled($this->zurich('2026-12-01 08:00:00')));
+        $this->assertArrayHasKey('2026-11-30', $service->state()['sent_dates']);
+        $GLOBALS['intersoccer_rr_bf_wp_mail_log'] = [];
+
         $this->assertSame('outside_window', $service->runScheduled($this->zurich('2026-12-02 08:00:00')));
         $this->assertSame([], $GLOBALS['intersoccer_rr_bf_wp_mail_log']);
+        $this->assertArrayNotHasKey('2026-12-01', $service->state()['sent_dates']);
+    }
+
+    public function test_private_coupon_still_filters_and_fills_the_campaign_report(): void {
+        $this->installCouponPost('bftest', 6101, 'private', '2026-11-30 23:59:59', [
+            'product_ids' => [8101],
+            'excluded_product_ids' => [],
+            'product_categories' => [],
+            'excluded_product_categories' => [],
+        ]);
+        $this->installWooWindowSettings('BFTEST', '2026-11-28');
+        $service = $this->wooService();
+        $this->stubCouponProducts([
+            8101 => new DailyBfCouponProductStub(8101, 0),
+            8109 => new DailyBfCouponProductStub(8109, 0),
+        ]);
+        $paid = (string) $this->unix('2026-11-28 10:00:00');
+        $this->wpdb->orders = [[
+            'id' => 77101,
+            'post_date' => '2026-11-28 10:00:00',
+            'date_paid' => $paid,
+            'coupons' => ['bftest'],
+            'items' => [
+                $this->item(771011, 'Eligible Course', 8101, 0, 2, '20.00', '20.00', '0.00'),
+                $this->item(771012, 'Ineligible Camp', 8109, 0, 5, '50.00', '50.00', '0.00'),
+            ],
+        ]];
+        $this->wpdb->itemMeta = [
+            771011 => ['_intersoccer_canonical_activity_type' => 'course'],
+            771012 => ['_intersoccer_canonical_activity_type' => 'camp'],
+        ];
+
+        $digest = $service->buildDigest($this->zurich('2026-11-29 08:00:00'));
+        $this->assertGreaterThan(0, (int) $GLOBALS['intersoccer_rr_bf_coupon_lookup_calls']);
+        $this->assertGreaterThan(0, (int) $GLOBALS['intersoccer_rr_bf_wc_coupon_calls']);
+        $this->assertTrue($digest['campaign_available']);
+        $this->assertTrue($digest['campaign_started']);
+        $this->assertSame(2, $this->summaryQuantity($digest['daily']));
+        $this->assertSame(2, $this->summaryQuantity($digest['campaign']));
+        $this->assertGreaterThan(0, (int) $GLOBALS['intersoccer_rr_bf_coupon_product_checks']);
+        $this->assertNotEmpty($digest['workbook']['lines']);
+        $this->assertNotEmpty($digest['workbook']['orders']);
+        $products = (string) $digest['workbook']['orders'][0]['products'];
+        $this->assertStringContainsString('Eligible Course', $products);
+        $this->assertStringNotContainsString('Ineligible Camp', $products);
+
+        $html = $service->renderHtml($digest);
+        $this->assertStringNotContainsString('The coupon window is not available', $html);
+        $this->assertStringContainsString('Campaign total: 20.00 CHF incl. VAT.', $html);
+
+        $before = $service->state();
+        $GLOBALS['intersoccer_rr_bf_wp_mail_log'] = [];
+        $test = $service->sendTest('desk@example.test', $this->zurich('2026-11-29 08:00:00'));
+        $this->assertTrue($test['ok']);
+        $mail = $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0];
+        $this->assertSame('desk@example.test', $mail['to']);
+        $this->assertStringContainsString('Campaign total: 20.00 CHF incl. VAT.', $mail['message']);
+        $this->assertStringNotContainsString('The coupon window is not available', $mail['message']);
+        $this->assertNotEmpty($mail['attachment_copies']);
+        $this->assertSame($before, $service->state());
+
+        $GLOBALS['intersoccer_rr_bf_wp_mail_log'] = [];
+        $this->assertSame('sent', $service->runScheduled($this->zurich('2026-11-29 08:00:00')));
+        $scheduled = $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0];
+        $this->assertSame(['ops@example.com'], (array) $scheduled['to']);
+        $this->assertStringContainsString('Eligible Course', $scheduled['message']);
+        $this->assertStringNotContainsString('Ineligible Camp', $scheduled['message']);
+    }
+
+    /**
+     * @dataProvider nonPublishLiveCouponStatuses
+     */
+    public function test_draft_pending_and_future_coupons_can_send(string $status): void {
+        $this->installCouponPost('BFTEST', 6201, $status, '2026-11-30 23:59:59');
+        $this->installWooWindowSettings('BFTEST', '2026-11-28');
+        $service = $this->wooService();
+        $this->seedSimplePaidOrder();
+
+        $digest = $service->buildDigest($this->zurich('2026-11-29 08:00:00'));
+        $this->assertTrue($digest['campaign_available']);
+        $this->assertGreaterThan(0.0, (float) $digest['campaign']['net_inc_vat']);
+        $this->assertNotEmpty($digest['workbook']['lines']);
+        $this->assertSame('sent', $service->runScheduled($this->zurich('2026-11-29 08:00:00')));
+        $this->assertSame(['ops@example.com'], (array) $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0]['to']);
+    }
+
+    /**
+     * @return array<string,array{0:string}>
+     */
+    public function nonPublishLiveCouponStatuses(): array {
+        return [
+            'draft' => ['draft'],
+            'pending' => ['pending'],
+            'future' => ['future'],
+        ];
+    }
+
+    public function test_trashed_coupon_is_not_found_and_does_not_send(): void {
+        $this->installCouponPost('BFTEST', 6401, 'trash', '2026-11-30 23:59:59');
+        $this->installWooWindowSettings('BFTEST', '2026-11-28');
+        $service = $this->wooService();
+        $this->seedSimplePaidOrder();
+
+        $this->assertSame('coupon_not_found', $service->runScheduled($this->zurich('2026-11-29 08:00:00')));
+        $this->assertSame([], $GLOBALS['intersoccer_rr_bf_wp_mail_log']);
         $this->assertSame([], $service->state()['sent_dates']);
+        $digest = $service->buildDigest($this->zurich('2026-11-29 08:00:00'));
+        $this->assertFalse($digest['campaign_available']);
+        $this->assertSame([], $digest['workbook']['lines']);
+        $html = $service->renderHtml($digest);
+        $this->assertStringContainsString('The coupon window is not available', $html);
+    }
+
+    public function test_expired_published_coupon_still_reports_on_the_final_morning(): void {
+        $GLOBALS['intersoccer_rr_bf_coupon_ids'] = ['BFTEST' => 6301];
+        $GLOBALS['intersoccer_rr_bf_coupon_expiries'] = [
+            6301 => new \DateTimeImmutable('2026-11-30 23:59:59', new \DateTimeZone('Europe/Zurich')),
+        ];
+        $this->installWooWindowSettings('BFTEST', '2026-11-28');
+        $service = $this->wooService();
+        $this->seedCatalogue();
+        $this->seedExpiryDayOrder();
+
+        $digest = $service->buildDigest($this->zurich('2026-12-01 08:00:00'));
+        $this->assertTrue($digest['final_campaign']);
+        $this->assertSame('2026-11-30', $digest['report_date']);
+        $this->assertGreaterThan(0, (int) $digest['daily']['order_count']);
+        $this->assertGreaterThan(0, (int) $digest['campaign']['order_count']);
+        $this->assertNotEmpty($digest['workbook']['lines']);
+
+        $GLOBALS['intersoccer_rr_bf_wp_mail_log'] = [];
+        $this->assertSame('sent', $service->runScheduled($this->zurich('2026-12-01 08:00:00')));
+        $this->assertSame('Final Daily sales report 2026-11-30', $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0]['subject']);
+        $this->assertSame(['ops@example.com'], (array) $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0]['to']);
+    }
+
+    public function test_private_expired_coupon_still_reports_and_sends_the_catch_up_final(): void {
+        $this->installCouponPost('BFTEST', 6501, 'private', '2026-12-01 00:00:00');
+        $this->installWooWindowSettings('BFTEST', '2026-11-28');
+        $service = $this->wooService();
+        $this->seedCatalogue();
+        $this->seedExpiryDayOrder();
+
+        $digest = $service->buildDigest($this->zurich('2026-12-01 08:00:00'));
+        $this->assertTrue($digest['campaign_available']);
+        $this->assertTrue($digest['final_campaign']);
+        $this->assertSame('2026-11-30', $digest['report_date']);
+        $this->assertGreaterThan(0, (int) $digest['campaign']['order_count']);
+        $this->assertNotEmpty($digest['workbook']['lines']);
+        $this->assertSame([], $service->state()['sent_dates']);
+
+        $GLOBALS['intersoccer_rr_bf_wp_mail_log'] = [];
+        $this->assertSame('sent', $service->runScheduled($this->zurich('2026-12-02 08:00:00')));
+        $this->assertSame('Final Daily sales report 2026-11-30', $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0]['subject']);
+        $this->assertSame(['ops@example.com'], (array) $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0]['to']);
+        $this->assertArrayHasKey('2026-11-30', $service->state()['sent_dates']);
+
+        $GLOBALS['intersoccer_rr_bf_wp_mail_log'] = [];
+        $this->assertSame('outside_window', $service->runScheduled($this->zurich('2026-12-03 08:00:00')));
+        $this->assertSame([], $GLOBALS['intersoccer_rr_bf_wp_mail_log']);
+    }
+
+    public function test_later_day_sends_one_final_for_the_unsent_last_window_day(): void {
+        $service = $this->enabledService($this->novemberCoupon(), 'ops@example.com, desk@example.test');
+        $this->seedCatalogue();
+        $this->seedExpiryDayOrder();
+
+        $GLOBALS['intersoccer_rr_bf_wp_mail_fail'] = true;
+        $this->assertSame('mail_failed', $service->runScheduled($this->zurich('2026-12-02 08:00:00')));
+        $this->assertSame([], $service->state()['sent_dates']);
+        $GLOBALS['intersoccer_rr_bf_wp_mail_fail'] = false;
+        $GLOBALS['intersoccer_rr_bf_wp_mail_log'] = [];
+
+        $this->assertSame('sent', $service->runScheduled($this->zurich('2026-12-02 08:00:00')));
+        $this->assertCount(1, $GLOBALS['intersoccer_rr_bf_wp_mail_log']);
+        $mail = $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0];
+        $this->assertSame('Final Daily sales report 2026-11-30', $mail['subject']);
+        $this->assertSame(['ops@example.com', 'desk@example.test'], array_values((array) $mail['to']));
+        $this->assertStringContainsString('Closing Camp', $mail['message']);
+        $this->assertArrayHasKey('2026-11-30', $service->state()['sent_dates']);
+        $this->assertArrayNotHasKey('2026-12-01', $service->state()['sent_dates']);
+
+        $GLOBALS['intersoccer_rr_bf_wp_mail_log'] = [];
+        $this->assertSame('outside_window', $service->runScheduled($this->zurich('2026-12-03 08:00:00')));
+        $this->assertSame([], $GLOBALS['intersoccer_rr_bf_wp_mail_log']);
+        $this->assertArrayNotHasKey('2026-12-02', $service->state()['sent_dates']);
+    }
+
+    public function test_catch_up_final_waits_until_send_time(): void {
+        $service = $this->enabledService($this->novemberCoupon(), 'ops@example.com');
+        $this->assertSame('before_send_time', $service->runScheduled($this->zurich('2026-12-02 07:59:00')));
+        $this->assertSame([], $GLOBALS['intersoccer_rr_bf_wp_mail_log']);
+        $this->assertSame([], $service->state()['sent_dates']);
+
+        $this->assertSame('sent', $service->runScheduled($this->zurich('2026-12-02 08:00:00')));
+        $this->assertSame('Final Daily sales report 2026-11-30', $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0]['subject']);
+        $this->assertSame(['ops@example.com'], (array) $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0]['to']);
+    }
+
+    public function test_midnight_expiry_catch_up_sends_the_previous_day(): void {
+        $service = $this->enabledService([
+            'start' => $this->unix('2026-11-18 00:00:00'),
+            'expires' => $this->unix('2026-12-01 00:00:00'),
+        ], 'ops@example.com');
+        $this->assertSame('sent', $service->runScheduled($this->zurich('2026-12-02 08:00:00')));
+        $this->assertSame('Final Daily sales report 2026-11-30', $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0]['subject']);
+        $this->assertStringNotContainsString('2026-12-01', $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0]['subject']);
+        $this->assertArrayHasKey('2026-11-30', $service->state()['sent_dates']);
+    }
+
+    public function test_extending_expiry_does_not_resend_a_marked_final_day(): void {
+        $coupon = [
+            'start' => $this->unix('2026-11-18 00:00:00'),
+            'expires' => $this->unix('2026-12-01 00:00:00'),
+        ];
+        $service = $this->enabledService($coupon, 'ops@example.com');
+        $this->assertSame('sent', $service->runScheduled($this->zurich('2026-12-01 08:00:00')));
+        $this->assertArrayHasKey('2026-11-30', $service->state()['sent_dates']);
+        $GLOBALS['intersoccer_rr_bf_wp_mail_log'] = [];
+
+        $extended = $coupon;
+        $extended['expires'] = $this->unix('2026-12-15 23:59:59');
+        $next = $this->enabledService($extended, 'ops@example.com');
+        $this->assertSame('sent', $next->runScheduled($this->zurich('2026-12-02 08:00:00')));
+        $this->assertCount(1, $GLOBALS['intersoccer_rr_bf_wp_mail_log']);
+        $this->assertSame('Daily sales report 2026-12-01', $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0]['subject']);
+        $this->assertArrayHasKey('2026-11-30', $next->state()['sent_dates']);
+        $this->assertArrayHasKey('2026-12-01', $next->state()['sent_dates']);
+    }
+
+    public function test_enable_off_blocks_the_catch_up_until_it_is_turned_on(): void {
+        $service = $this->enabledService($this->novemberCoupon(), 'ops@example.com');
+        $settings = $service->settings();
+        $settings['enabled'] = false;
+        update_option(DailyBfSalesEmail::OPTION_SETTINGS, $settings, false);
+
+        $this->assertSame('disabled', $service->runScheduled($this->zurich('2026-12-02 08:00:00')));
+        $this->assertSame([], $GLOBALS['intersoccer_rr_bf_wp_mail_log']);
+        $this->assertSame([], $service->state()['sent_dates']);
+
+        $settings['enabled'] = true;
+        update_option(DailyBfSalesEmail::OPTION_SETTINGS, $settings, false);
+        $this->assertSame('sent', $service->runScheduled($this->zurich('2026-12-02 08:00:00')));
+        $this->assertSame('Final Daily sales report 2026-11-30', $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0]['subject']);
+        $this->assertSame(['ops@example.com'], (array) $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0]['to']);
     }
 
     public function test_test_send_on_the_final_morning_includes_final_after_the_test_prefix(): void {
@@ -4171,8 +4484,35 @@ class DailyBfSalesEmailTest extends TestCase {
         $this->assertSame('new', (string) $orders->getCell('F3')->getValue());
         $this->assertSame('', (string) $orders->getCell('K3')->getValue());
         $this->assertSame('N. Revenue (formatted)', (string) $orders->getCell('C1')->getValue());
+        $this->assertSame('Currency', (string) $orders->getCell('M1')->getValue());
+        $this->assertSame('Town/Venue', (string) $orders->getCell('N1')->getValue());
+        $this->assertSame('', (string) $orders->getCell('O1')->getValue());
+        $this->assertSame('s', $orders->getCell('N2')->getDataType());
+        $this->assertSame('Sampletown - Example Park', (string) $orders->getCell('N2')->getValue());
+        $this->assertSame('Sampletown - Example Park', (string) $orders->getCell('N3')->getValue());
         $this->assertTrue($orders->getStyle('A1')->getFont()->getBold());
+        $this->assertTrue($orders->getStyle('N1')->getFont()->getBold());
         $this->assertFalse($orders->getStyle('A2')->getFont()->getBold());
+        $this->assertFalse($orders->getStyle('O1')->getFont()->getBold());
+        $this->assertEqualsWithDelta(28, $orders->getColumnDimension('N')->getWidth(), 0.001);
+        $orderWidths = [
+            'A' => 20,
+            'B' => 14,
+            'C' => 14,
+            'D' => 14,
+            'E' => 20,
+            'F' => 16,
+            'G' => 36,
+            'H' => 14,
+            'I' => 18,
+            'J' => 14,
+            'K' => 22,
+            'L' => 12,
+            'M' => 12,
+        ];
+        foreach ($orderWidths as $column => $width) {
+            $this->assertEqualsWithDelta($width, $orders->getColumnDimension($column)->getWidth(), 0.001);
+        }
 
         $blob = $this->sheetTextBlob($summary) . $this->sheetTextBlob($orders);
         $this->assertStringNotContainsString('@', $blob);
@@ -4372,6 +4712,31 @@ class DailyBfSalesEmailTest extends TestCase {
         $this->assertSame('CHF13.77', (string) $orders->getCell('C2')->getValue());
         $this->assertNumericCell($orders, 'J2', 11.62, '#,##0.00');
         $this->assertSame('n', $orders->getCell('A2')->getDataType());
+        $liveHeaders = [
+            'A' => 'Date',
+            'B' => 'Order #',
+            'C' => 'N. Revenue (formatted)',
+            'D' => 'Status',
+            'E' => 'Customer',
+            'F' => 'Customer type',
+            'G' => 'Product(s)',
+            'H' => 'Items sold',
+            'I' => 'Coupon(s)',
+            'J' => 'Net Sales',
+            'K' => 'Attribution',
+            'L' => 'Language',
+            'M' => 'Currency',
+            'N' => 'Town/Venue',
+        ];
+        foreach ($liveHeaders as $column => $header) {
+            $this->assertSame($header, (string) $orders->getCell($column . '1')->getValue());
+        }
+        $this->assertSame('', (string) $orders->getCell('O1')->getValue());
+        $this->assertSame('Unknown', (string) $orders->getCell('N2')->getValue());
+        $this->assertSame('Unknown', (string) $orders->getCell('N3')->getValue());
+        $this->assertSame('s', $orders->getCell('N2')->getDataType());
+        $this->assertTrue($orders->getStyle('N1')->getFont()->getBold());
+        $this->assertEqualsWithDelta(28, $orders->getColumnDimension('N')->getWidth(), 0.001);
         $column = $this->columnA($summary);
         $winter = $this->rowIndex($column, 'Winter Camps');
         $this->assertNumericCell($summary, 'B' . $winter, 5, '0');
@@ -4472,6 +4837,660 @@ class DailyBfSalesEmailTest extends TestCase {
         $this->assertCalculated($tournamentSummary, 'F' . $returning, 100 / 140, '0.00%');
         $tournament->disconnectWorksheets();
         unlink($tournamentPath);
+    }
+
+    public function test_town_venue_change_does_not_move_the_final_campaign_morning(): void {
+        $coupon = $this->novemberCoupon();
+        $this->assertTrue(DailyBfSalesEmail::isFinalCampaignDay('2026-11-30', $coupon['start'], $coupon['expires']));
+        $this->assertFalse(DailyBfSalesEmail::isFinalCampaignDay('2026-12-01', $coupon['start'], $coupon['expires']));
+        $this->assertFalse(DailyBfSalesEmail::isFinalCampaignDay('2026-11-29', $coupon['start'], $coupon['expires']));
+        $service = $this->enabledService($coupon, 'ops@example.com');
+        // The Town/Venue column does not move the final email: it goes out on the morning
+        // after the last campaign day, reports that day, and nothing follows it.
+        $this->assertSame('sent', $service->runScheduled($this->zurich('2026-12-01 08:00:00')));
+        $this->assertCount(1, $GLOBALS['intersoccer_rr_bf_wp_mail_log']);
+        $mail = $GLOBALS['intersoccer_rr_bf_wp_mail_log'][0];
+        $this->assertSame('Final Daily sales report 2026-11-30', $mail['subject']);
+        $this->assertStringContainsString('2026-11-28 through 2026-11-30', $mail['message']);
+        $this->assertStringContainsString(DailyBfSalesEmail::FINAL_CAMPAIGN_LINE, $mail['message']);
+        $this->assertArrayHasKey('2026-11-30', $service->state()['sent_dates']);
+        $this->assertSame('outside_window', $service->runScheduled($this->zurich('2026-12-02 08:00:00')));
+        $this->assertCount(1, $GLOBALS['intersoccer_rr_bf_wp_mail_log']);
+    }
+
+    public function test_line_city_uses_the_venue_town_and_not_the_parent_city(): void {
+        $service = $this->wooService();
+        $lineCity = new \ReflectionMethod(DailyBfSalesEmail::class, 'lineCity');
+        $lineCity->setAccessible(true);
+        $contribution = new \ReflectionMethod(DailyBfSalesEmail::class, 'townVenueContribution');
+        $contribution->setAccessible(true);
+        $full = 'Lausanne/Pully - Example Hall';
+        $enDash = 'Lausanne/Pully ' . "\u{2013}" . ' Example Hall';
+        $emDash = 'Lausanne/Pully ' . "\u{2014}" . ' Example Hall';
+        $cases = [
+            [
+                'label' => 'line city wins over a site-only venue',
+                'row' => $this->townReportRow(1, 'Example Park', ['City' => 'Sampletown']),
+                'city' => 'Sampletown',
+                'town' => 'Sampletown - Example Park',
+            ],
+            [
+                'label' => 'ville wins and pa_city is ignored',
+                'row' => $this->townReportRow(1, 'Example Park', ['Ville' => 'Sampletown', 'pa_city' => 'Nyon', 'attribute_pa_city' => 'Nyon']),
+                'city' => 'Sampletown',
+                'town' => 'Sampletown - Example Park',
+            ],
+            [
+                'label' => 'stadt wins',
+                'row' => $this->townReportRow(1, 'Example Park', ['Stadt' => 'Sampletown', 'pa_city' => 'Nyon']),
+                'city' => 'Sampletown',
+                'town' => 'Sampletown - Example Park',
+            ],
+            [
+                'label' => 'n/a city falls through to ville',
+                'row' => $this->townReportRow(1, 'Example Park', ['City' => 'N/A', 'Ville' => 'Sampletown']),
+                'city' => 'Sampletown',
+                'town' => 'Sampletown - Example Park',
+            ],
+            [
+                'label' => 'separator-less venue is the town',
+                'row' => $this->townReportRow(1, 'Chavannes des Bois', ['pa_city' => 'Nyon', 'attribute_pa_city' => 'Nyon']),
+                'city' => 'Chavannes des Bois',
+                'town' => 'Chavannes des Bois',
+            ],
+            [
+                'label' => 'venue prefix is the city and the full venue is the column',
+                'row' => $this->townReportRow(1, '  ' . $full . '  ', ['pa_city' => 'Nyon']),
+                'city' => 'Lausanne/Pully',
+                'town' => $full,
+            ],
+            [
+                'label' => 'explicit city still wins when the venue has a separator',
+                'row' => $this->townReportRow(1, $full, ['City' => 'Sampletown', 'pa_city' => 'Nyon']),
+                'city' => 'Sampletown',
+                'town' => $full,
+            ],
+            [
+                'label' => 'same town and site are written once',
+                'row' => $this->townReportRow(1, 'Sampletown', ['City' => 'sampletown']),
+                'city' => 'sampletown',
+                'town' => 'Sampletown',
+            ],
+            [
+                'label' => 'city only',
+                'row' => $this->townReportRow(1, 'N/A', ['City' => 'Sampletown', 'pa_city' => 'Nyon']),
+                'city' => 'Sampletown',
+                'town' => 'Sampletown',
+            ],
+            [
+                'label' => 'empty venue and empty city',
+                'row' => $this->townReportRow(1, '   ', ['City' => 'N/A', 'pa_city' => 'Nyon', 'attribute_pa_city' => 'Nyon']),
+                'city' => '',
+                'town' => '',
+            ],
+            [
+                'label' => 'empty prefix is not a town',
+                'row' => $this->townReportRow(1, ' - Example Hall', []),
+                'city' => '',
+                'town' => '- Example Hall',
+            ],
+            [
+                'label' => 'en dash is not a separator',
+                'row' => $this->townReportRow(1, $enDash, []),
+                'city' => $enDash,
+                'town' => $enDash,
+            ],
+            [
+                'label' => 'em dash is not a separator',
+                'row' => $this->townReportRow(1, $emDash, []),
+                'city' => $emDash,
+                'town' => $emDash,
+            ],
+            [
+                'label' => 'hyphen without spaces on both sides is not a separator',
+                'row' => $this->townReportRow(1, 'Lausanne/Pully- Example Hall', []),
+                'city' => 'Lausanne/Pully- Example Hall',
+                'town' => 'Lausanne/Pully- Example Hall',
+            ],
+        ];
+        foreach ($cases as $case) {
+            $this->assertSame($case['city'], $lineCity->invoke($service, $case['row']), $case['label']);
+            $this->assertSame($case['town'], $contribution->invoke($service, $case['row']), $case['label']);
+            $this->assertStringNotContainsString('Nyon', (string) $case['city'], $case['label']);
+            $this->assertStringNotContainsString('Nyon', (string) $case['town'], $case['label']);
+        }
+
+        \InterSoccerRRTestMeta::$data[880074] = [
+            'City' => 'Nyon',
+            'pa_city' => 'Nyon',
+            'attribute_pa_city' => 'Nyon',
+        ];
+        $build = new \ReflectionMethod(DailyBfSalesEmail::class, 'workbookFromReport');
+        $build->setAccessible(true);
+        $book = $build->invoke($service, [
+            'data' => [
+                $this->townReportRow(42, $full, ['pa_city' => 'Nyon'], '1000'),
+                $this->townReportRow(42, 'Chavannes des Bois', ['attribute_pa_city' => 'Nyon'], '1000'),
+                $this->townReportRow(42, 'Chavannes des Bois', [], '1000'),
+                $this->townReportRow(43, '', ['pa_city' => 'Nyon'], '2000'),
+            ],
+        ], '2026-11-10', '2026-11-01', 'sample-code');
+        $byNumber = [];
+        foreach ($book['orders'] as $order) {
+            $byNumber[(string) $order['order_number']] = $order;
+        }
+        $this->assertSame($full . '; Chavannes des Bois', $byNumber['42']['town_venue']);
+        $this->assertSame('Unknown', $byNumber['43']['town_venue']);
+        $this->assertStringNotContainsString('Nyon', $byNumber['42']['town_venue']);
+        foreach ($book['lines'] as $line) {
+            $this->assertSame('Vaud', $line['region']);
+        }
+    }
+
+    public function test_multi_town_vaud_lines_keep_the_town_and_the_canton(): void {
+        $parentId = 880074;
+        $service = $this->enabledService($this->novemberCoupon(), 'ops@example.com');
+        \InterSoccerRRTestMeta::$data[$parentId] = [
+            'City' => 'Nyon',
+            'pa_city' => 'Nyon',
+            'attribute_pa_city' => 'Nyon',
+        ];
+        $GLOBALS['intersoccer_test_wc_get_product_callback'] = static function ($id) use ($parentId) {
+            return new class((int) $id, $parentId) {
+                /** @var int */
+                private $id;
+                /** @var int */
+                private $parentId;
+
+                public function __construct($id, $parentId) {
+                    $this->id = (int) $id;
+                    $this->parentId = (int) $parentId;
+                }
+
+                public function get_id() {
+                    return $this->id;
+                }
+
+                public function get_parent_id() {
+                    return $this->id === $this->parentId ? 0 : $this->parentId;
+                }
+
+                public function is_type($type) {
+                    if ($this->id === $this->parentId) {
+                        return $type === 'variable';
+                    }
+                    return $type === 'variation';
+                }
+
+                public function get_attribute($name) {
+                    if ($name === 'pa_city') {
+                        return 'Nyon';
+                    }
+                    return '';
+                }
+
+                public function get_name() {
+                    return 'Sample Course';
+                }
+            };
+        };
+        $full = 'Lausanne/Pully - Example Hall';
+        $orders = [];
+        $meta = [];
+        $add = function ($orderId, $hour, array $items) use (&$orders, &$meta, $parentId) {
+            $lines = [];
+            foreach ($items as $item) {
+                $lines[] = $this->item(
+                    $item['id'],
+                    $item['name'],
+                    $parentId,
+                    $item['variation'],
+                    1,
+                    '10.00',
+                    '10.00',
+                    '0.00'
+                );
+                $meta[$item['id']] = $item['meta'];
+            }
+            $orders[] = [
+                'id' => $orderId,
+                'post_date' => '2026-11-28 09:00:00',
+                'date_paid' => (string) $this->unix(sprintf('2026-11-28 %02d:00:00', $hour)),
+                'items' => $lines,
+            ];
+        };
+        $poison = [
+            'pa_city' => 'Nyon',
+            'attribute_pa_city' => 'Nyon',
+        ];
+        $add(88101, 9, [[
+            'id' => 881011,
+            'name' => 'Sample Course One',
+            'variation' => 880081,
+            'meta' => $this->townLineMeta($poison + ['Sites InterSoccer' => 'Chavannes des Bois']),
+        ]]);
+        $add(88102, 10, [[
+            'id' => 881021,
+            'name' => 'Sample Course Two',
+            'variation' => 880082,
+            'meta' => $this->townLineMeta($poison + ['pa_intersoccer-venues' => $full]),
+        ]]);
+        $add(88103, 11, [
+            [
+                'id' => 881031,
+                'name' => 'Sample Course Three',
+                'variation' => 880081,
+                'meta' => $this->townLineMeta($poison + ['attribute_pa_intersoccer-venues' => $full]),
+            ],
+            [
+                'id' => 881032,
+                'name' => 'Sample Course Four',
+                'variation' => 880082,
+                'meta' => $this->townLineMeta($poison + ['InterSoccer Venues' => 'Chavannes des Bois']),
+            ],
+        ]);
+        $add(88104, 12, [[
+            'id' => 881041,
+            'name' => 'Sample Course Five',
+            'variation' => 880081,
+            'meta' => $this->townLineMeta($poison + [
+                'Sites InterSoccer' => 'Example Park',
+                'City' => 'Sampletown',
+            ]),
+        ]]);
+        $add(88105, 13, [[
+            'id' => 881051,
+            'name' => 'Sample Course Six',
+            'variation' => 880082,
+            'meta' => $this->townLineMeta($poison),
+        ]]);
+        $add(88106, 14, [[
+            'id' => 881061,
+            'name' => 'Sample Course Seven',
+            'variation' => 880081,
+            'meta' => $this->townLineMeta($poison + [
+                'Sites InterSoccer' => 'Example Park',
+                'Ville' => 'Sampletown',
+            ]),
+        ]]);
+        $add(88107, 15, [[
+            'id' => 881071,
+            'name' => 'Sample Course Eight',
+            'variation' => 880082,
+            'meta' => $this->townLineMeta($poison + [
+                'Sites InterSoccer' => 'Example Hall',
+                'Stadt' => 'Sampletown',
+            ]),
+        ]]);
+        $this->wpdb->orders = $orders;
+        $this->wpdb->itemMeta = $meta;
+
+        $path = sys_get_temp_dir() . '/rr-bf-town-' . uniqid('', true) . '.xlsx';
+        try {
+            $digest = $service->buildDigest($this->zurich('2026-11-29 08:00:00'));
+            $byProduct = [];
+            foreach ($digest['booking_lines'] as $line) {
+                $byProduct[$line['product']] = $line;
+            }
+            $this->assertSame('Chavannes des Bois', $byProduct['Sample Course One']['city']);
+            $this->assertSame('Chavannes des Bois', $byProduct['Sample Course One']['venue']);
+            $this->assertSame('Lausanne/Pully', $byProduct['Sample Course Two']['city']);
+            $this->assertSame($full, $byProduct['Sample Course Two']['venue']);
+            $this->assertSame($full, $byProduct['Sample Course Three']['venue']);
+            $this->assertSame('Lausanne/Pully', $byProduct['Sample Course Three']['city']);
+            $this->assertSame('Chavannes des Bois', $byProduct['Sample Course Four']['city']);
+            $this->assertSame('Chavannes des Bois', $byProduct['Sample Course Four']['venue']);
+            $this->assertSame('Sampletown', $byProduct['Sample Course Five']['city']);
+            $this->assertSame('Example Park', $byProduct['Sample Course Five']['venue']);
+            $this->assertNotSame('Example Park', $byProduct['Sample Course Five']['city']);
+            $this->assertSame('Unknown', $byProduct['Sample Course Six']['city']);
+            $this->assertSame('Unknown', $byProduct['Sample Course Six']['venue']);
+            $this->assertSame('Sampletown', $byProduct['Sample Course Seven']['city']);
+            $this->assertSame('Example Park', $byProduct['Sample Course Seven']['venue']);
+            $this->assertSame('Sampletown', $byProduct['Sample Course Eight']['city']);
+            $this->assertSame('Example Hall', $byProduct['Sample Course Eight']['venue']);
+
+            $bookings = $this->htmlSection($service->renderHtml($digest), '<h3>Bookings</h3>', '<h3>Regions</h3>');
+            $this->assertStringContainsString('>Chavannes des Bois<', $bookings);
+            $this->assertStringContainsString('>Lausanne/Pully<', $bookings);
+            $this->assertStringContainsString($full, $bookings);
+            $this->assertStringContainsString('>Sampletown<', $bookings);
+            $this->assertStringContainsString('>Example Park<', $bookings);
+            $this->assertStringContainsString('>Unknown<', $bookings);
+            $this->assertStringNotContainsString('Nyon', $bookings);
+            $regions = $this->htmlSection($service->renderHtml($digest), '<h3>Regions</h3>', '<h3>Season and type</h3>');
+            $this->assertStringContainsString('>Vaud<', $regions);
+            $this->assertStringNotContainsString('Chavannes des Bois', $regions);
+            $this->assertStringNotContainsString('Lausanne/Pully', $regions);
+            $this->assertStringNotContainsString('Nyon', $regions);
+            $this->assertSame(8, $this->regionByLabel($digest['daily'], 'Vaud')['quantity']);
+            foreach ($digest['daily']['regions'] as $region) {
+                $label = (string) ($region['label'] ?? '');
+                $this->assertNotContains($label, ['Chavannes des Bois', 'Lausanne/Pully', 'Nyon', 'Example Park']);
+            }
+
+            $paid = [];
+            foreach ($digest['daily_orders'] as $order) {
+                $paid[(string) $order['order_number']] = $order;
+            }
+            $this->assertSame($full . '; Chavannes des Bois', $paid['88103']['venues']);
+
+            $write = new \ReflectionMethod(DailyBfSalesEmail::class, 'writeWorkbook');
+            $write->setAccessible(true);
+            $write->invoke($service, $digest, $path);
+            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+            $this->assertSame(['Booking Summary', '2026'], $spreadsheet->getSheetNames());
+            $summary = $spreadsheet->getSheetByName('Booking Summary');
+            $sheet = $spreadsheet->getSheetByName('2026');
+            $this->assertSame('Courses/Camps', (string) $summary->getCell('A3')->getValue());
+            $this->assertSame('Number of bookings', (string) $summary->getCell('B3')->getValue());
+            $this->assertSame('Sales Numbers', (string) $summary->getCell('C3')->getValue());
+            $this->assertSame('% of Bookings', (string) $summary->getCell('E3')->getValue());
+            $this->assertSame('% of Sales', (string) $summary->getCell('F3')->getValue());
+            $this->assertSame('', (string) $summary->getCell('G3')->getValue());
+            $column = $this->columnA($summary);
+            $this->assertContains('Basel', $column);
+            $vaud = $this->rowIndex($column, 'Vaud');
+            $vaudTotal = $this->rowIndex($column, 'Total', $vaud + 1);
+            $autumn = $this->rowIndex($column, 'Autumn Courses', $vaud + 1);
+            $this->assertLessThan($vaudTotal, $autumn);
+            $this->assertNumericCell($summary, 'B' . $autumn, 8, '0');
+            $this->assertNotContains('Chavannes des Bois', $column);
+            $this->assertNotContains('Lausanne/Pully', $column);
+            $this->assertNotContains('Nyon', $column);
+            $headers = [
+                'A' => 'Date',
+                'B' => 'Order #',
+                'C' => 'N. Revenue (formatted)',
+                'D' => 'Status',
+                'E' => 'Customer',
+                'F' => 'Customer type',
+                'G' => 'Product(s)',
+                'H' => 'Items sold',
+                'I' => 'Coupon(s)',
+                'J' => 'Net Sales',
+                'K' => 'Attribution',
+                'L' => 'Language',
+                'M' => 'Currency',
+                'N' => 'Town/Venue',
+            ];
+            foreach ($headers as $letter => $header) {
+                $this->assertSame($header, (string) $sheet->getCell($letter . '1')->getValue());
+            }
+            $this->assertSame('', (string) $sheet->getCell('O1')->getValue());
+            $this->assertTrue($sheet->getStyle('N1')->getFont()->getBold());
+            $this->assertEqualsWithDelta(28, $sheet->getColumnDimension('N')->getWidth(), 0.001);
+            $one = $this->ordersSheetRow($sheet, 88101);
+            $this->assertSame('CHF10.00', (string) $sheet->getCell('C' . $one)->getValue());
+            $this->assertSame('s', $sheet->getCell('C' . $one)->getDataType());
+            $this->assertSame('1× Sample Course One', (string) $sheet->getCell('G' . $one)->getValue());
+            $this->assertNumericCell($sheet, 'J' . $one, 10, '#,##0.00');
+            $this->assertSame('', (string) $sheet->getCell('M' . $one)->getValue());
+            $this->assertSame('Chavannes des Bois', (string) $sheet->getCell('N' . $one)->getValue());
+            $this->assertSame('s', $sheet->getCell('N' . $one)->getDataType());
+            $this->assertSame($full, (string) $sheet->getCell('N' . $this->ordersSheetRow($sheet, 88102))->getValue());
+            $joined = $this->ordersSheetRow($sheet, 88103);
+            $this->assertSame('1× Sample Course Three, 1× Sample Course Four', (string) $sheet->getCell('G' . $joined)->getValue());
+            $this->assertSame($full . '; Chavannes des Bois', (string) $sheet->getCell('N' . $joined)->getValue());
+            $this->assertSame('Sampletown - Example Park', (string) $sheet->getCell('N' . $this->ordersSheetRow($sheet, 88104))->getValue());
+            $this->assertSame('Unknown', (string) $sheet->getCell('N' . $this->ordersSheetRow($sheet, 88105))->getValue());
+            $this->assertSame('Sampletown - Example Park', (string) $sheet->getCell('N' . $this->ordersSheetRow($sheet, 88106))->getValue());
+            $this->assertSame('Sampletown - Example Hall', (string) $sheet->getCell('N' . $this->ordersSheetRow($sheet, 88107))->getValue());
+            $blob = $this->sheetTextBlob($sheet);
+            $this->assertStringNotContainsString('Nyon', $blob);
+            $spreadsheet->disconnectWorksheets();
+        } finally {
+            unset($GLOBALS['intersoccer_test_wc_get_product_callback']);
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+    }
+
+    public function test_empty_line_venue_uses_the_variation_venue_and_not_the_parent_city(): void {
+        $parentId = 770210;
+        $variationId = 770211;
+        $parentCity = 'Parent City';
+        $venue = '  Alpha Town - Room One  ';
+        $service = $this->enabledService($this->novemberCoupon(), 'ops@example.com');
+        $this->useTownVariationProducts($parentId, [$variationId => $venue], $parentCity);
+        $this->wpdb->orders = [[
+            'id' => 770301,
+            'post_date' => '2026-11-28 09:00:00',
+            'date_paid' => (string) $this->unix('2026-11-28 09:00:00'),
+            'items' => [
+                $this->item(770311, 'Sample Course Alpha', $parentId, $variationId, 1, '10.00', '10.00', '0.00'),
+            ],
+        ]];
+        $this->wpdb->itemMeta = [
+            770311 => $this->emptyVenueLineMeta('   '),
+        ];
+        $path = sys_get_temp_dir() . '/rr-bf-variation-venue-' . uniqid('', true) . '.xlsx';
+        try {
+            $digest = $service->buildDigest($this->zurich('2026-11-29 08:00:00'));
+            $byProduct = [];
+            foreach ($digest['booking_lines'] as $line) {
+                $byProduct[$line['product']] = $line;
+            }
+            $this->assertSame('Alpha Town', $byProduct['Sample Course Alpha']['city']);
+            $this->assertSame('Unknown', $byProduct['Sample Course Alpha']['venue']);
+            $this->assertNotSame($parentCity, $byProduct['Sample Course Alpha']['city']);
+
+            $bookings = $this->htmlSection($service->renderHtml($digest), '<h3>Bookings</h3>', '<h3>Regions</h3>');
+            $this->assertStringContainsString('>Alpha Town<', $bookings);
+            $this->assertStringNotContainsString($parentCity, $bookings);
+            $this->assertStringNotContainsString('Unused Parent Site', $bookings);
+
+            $write = new \ReflectionMethod(DailyBfSalesEmail::class, 'writeWorkbook');
+            $write->setAccessible(true);
+            $write->invoke($service, $digest, $path);
+            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+            $sheet = $spreadsheet->getSheetByName('2026');
+            $row = $this->ordersSheetRow($sheet, 770301);
+            $this->assertSame('Alpha Town - Room One', (string) $sheet->getCell('N' . $row)->getValue());
+            $blob = $this->sheetTextBlob($sheet);
+            $this->assertStringNotContainsString($parentCity, $blob);
+            $this->assertStringNotContainsString('Unused Parent Site', $blob);
+            $spreadsheet->disconnectWorksheets();
+        } finally {
+            unset($GLOBALS['intersoccer_test_wc_get_product_callback']);
+            unset(\InterSoccerRRTestMeta::$data[$parentId]);
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+    }
+
+    public function test_empty_line_venue_without_a_variation_venue_stays_unknown(): void {
+        $parentId = 770210;
+        $parentCity = 'Parent City';
+        $service = $this->enabledService($this->novemberCoupon(), 'ops@example.com');
+        $this->useTownVariationProducts($parentId, [770212 => 'N/A'], $parentCity);
+        $this->wpdb->orders = [
+            [
+                'id' => 770302,
+                'post_date' => '2026-11-28 10:00:00',
+                'date_paid' => (string) $this->unix('2026-11-28 10:00:00'),
+                'items' => [
+                    $this->item(770321, 'Sample Course Beta', $parentId, 0, 1, '10.00', '10.00', '0.00'),
+                ],
+            ],
+            [
+                'id' => 770303,
+                'post_date' => '2026-11-28 11:00:00',
+                'date_paid' => (string) $this->unix('2026-11-28 11:00:00'),
+                'items' => [
+                    $this->item(770331, 'Sample Course Gamma', $parentId, 770212, 1, '10.00', '10.00', '0.00'),
+                ],
+            ],
+        ];
+        $this->wpdb->itemMeta = [
+            770321 => $this->emptyVenueLineMeta('N/A'),
+            770331 => $this->emptyVenueLineMeta(''),
+        ];
+        $path = sys_get_temp_dir() . '/rr-bf-no-variation-venue-' . uniqid('', true) . '.xlsx';
+        try {
+            $digest = $service->buildDigest($this->zurich('2026-11-29 08:00:00'));
+            $byProduct = [];
+            foreach ($digest['booking_lines'] as $line) {
+                $byProduct[$line['product']] = $line;
+            }
+            $this->assertSame('Unknown', $byProduct['Sample Course Beta']['city']);
+            $this->assertSame('Unknown', $byProduct['Sample Course Gamma']['city']);
+            $bookings = $this->htmlSection($service->renderHtml($digest), '<h3>Bookings</h3>', '<h3>Regions</h3>');
+            $this->assertStringContainsString('>Unknown<', $bookings);
+            $this->assertStringNotContainsString($parentCity, $bookings);
+            $this->assertStringNotContainsString('Unused Parent Site', $bookings);
+
+            $write = new \ReflectionMethod(DailyBfSalesEmail::class, 'writeWorkbook');
+            $write->setAccessible(true);
+            $write->invoke($service, $digest, $path);
+            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+            $sheet = $spreadsheet->getSheetByName('2026');
+            $this->assertSame('Unknown', (string) $sheet->getCell('N' . $this->ordersSheetRow($sheet, 770302))->getValue());
+            $this->assertSame('Unknown', (string) $sheet->getCell('N' . $this->ordersSheetRow($sheet, 770303))->getValue());
+            $blob = $this->sheetTextBlob($sheet);
+            $this->assertStringNotContainsString($parentCity, $blob);
+            $this->assertStringNotContainsString('Unused Parent Site', $blob);
+            $spreadsheet->disconnectWorksheets();
+        } finally {
+            unset($GLOBALS['intersoccer_test_wc_get_product_callback']);
+            unset(\InterSoccerRRTestMeta::$data[$parentId]);
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+    }
+
+    /**
+     * @param string $lineVenue
+     * @return array<string,string>
+     */
+    private function emptyVenueLineMeta(string $lineVenue): array {
+        return [
+            '_intersoccer_canonical_activity_type' => 'course',
+            'Season' => 'Autumn',
+            'Sites InterSoccer' => $lineVenue,
+            'pa_city' => 'Parent City',
+            'attribute_pa_city' => 'Parent City',
+        ];
+    }
+
+    /**
+     * @param array<int,string> $venues
+     */
+    private function useTownVariationProducts(int $parentId, array $venues, string $parentCity): void {
+        \InterSoccerRRTestMeta::$data[$parentId] = [
+            'City' => $parentCity,
+            'pa_city' => $parentCity,
+            'attribute_pa_city' => $parentCity,
+        ];
+        $GLOBALS['intersoccer_test_wc_get_product_callback'] = static function ($id) use ($parentId, $venues, $parentCity) {
+            return new class((int) $id, $parentId, $venues, $parentCity) {
+                /** @var int */
+                private $id;
+                /** @var int */
+                private $parentId;
+                /** @var array<int,string> */
+                private $venues;
+                /** @var string */
+                private $parentCity;
+
+                /**
+                 * @param array<int,string> $venues
+                 */
+                public function __construct($id, $parentId, array $venues, $parentCity) {
+                    $this->id = (int) $id;
+                    $this->parentId = (int) $parentId;
+                    $this->venues = $venues;
+                    $this->parentCity = (string) $parentCity;
+                }
+
+                public function get_id() {
+                    return $this->id;
+                }
+
+                public function get_parent_id() {
+                    return isset($this->venues[$this->id]) ? $this->parentId : 0;
+                }
+
+                public function is_type($type) {
+                    if ($this->id === $this->parentId) {
+                        return $type === 'variable';
+                    }
+                    if (isset($this->venues[$this->id])) {
+                        return $type === 'variation';
+                    }
+                    return false;
+                }
+
+                public function get_attribute($name) {
+                    if ($name === 'pa_intersoccer-venues') {
+                        if (isset($this->venues[$this->id])) {
+                            return $this->venues[$this->id];
+                        }
+                        if ($this->id === $this->parentId) {
+                            return 'Unused Parent Site';
+                        }
+                    }
+                    if ($name === 'pa_city' || $name === 'attribute_pa_city') {
+                        return $this->parentCity;
+                    }
+                    return '';
+                }
+
+                public function get_name() {
+                    return 'Sample Course';
+                }
+            };
+        };
+    }
+
+    /**
+     * @param array<string,string> $extra
+     * @return array<string,string>
+     */
+    private function townLineMeta(array $extra): array {
+        return array_merge([
+            '_intersoccer_canonical_activity_type' => 'course',
+            '_intersoccer_canonical_canton' => 'vaud',
+            'Season' => 'Autumn',
+        ], $extra);
+    }
+
+    /**
+     * @param array<string,string> $meta
+     * @return array<string,mixed>
+     */
+    private function townReportRow(int $orderId, string $venue, array $meta, string $paid = '1000'): array {
+        $meta['_intersoccer_canonical_canton'] = 'vaud';
+        return [
+            'order_id' => $orderId,
+            'line_quantity' => 1,
+            'product_type' => 'Course',
+            'order_item_name' => 'Sample Course',
+            'net_ex_vat' => 10,
+            'final_price_raw' => 10,
+            'line_tax_amount' => 0,
+            'reimbursement_raw' => 0,
+            'discount_codes' => '',
+            'date_paid_gmt' => $paid,
+            'order_date_local' => '2026-11-10 11:00:00',
+            'venue' => $venue,
+            'line_meta' => $meta,
+            'product_id' => 880074,
+            'variation_id' => 880081,
+        ];
+    }
+
+    private function ordersSheetRow(\PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet, int $orderId): int {
+        for ($row = 2; $row <= 40; $row++) {
+            if ((int) $sheet->getCell('B' . $row)->getValue() === $orderId) {
+                return $row;
+            }
+        }
+        $this->fail('Missing order row');
+        return 0;
     }
 
     /**
@@ -5850,6 +6869,65 @@ class DailyBfSalesEmailTest extends TestCase {
         $property = new \ReflectionProperty($plugin, $name);
         $property->setAccessible(true);
         $property->setValue($plugin, $value);
+    }
+
+    /**
+     * A coupon row the publish-only lookup cannot see.
+     *
+     * @param string              $code
+     * @param int                 $id
+     * @param string              $status
+     * @param string              $expiresLocal
+     * @param array<string,array<int,int>>|null $limits
+     */
+    private function installCouponPost($code, $id, $status, $expiresLocal, $limits = null): void {
+        if (!isset($GLOBALS['intersoccer_rr_bf_coupon_posts']) || !is_array($GLOBALS['intersoccer_rr_bf_coupon_posts'])) {
+            $GLOBALS['intersoccer_rr_bf_coupon_posts'] = [];
+        }
+        $GLOBALS['intersoccer_rr_bf_coupon_posts'][] = [
+            'code' => (string) $code,
+            'id' => (int) $id,
+            'status' => (string) $status,
+        ];
+        if (!isset($GLOBALS['intersoccer_rr_bf_coupon_expiries']) || !is_array($GLOBALS['intersoccer_rr_bf_coupon_expiries'])) {
+            $GLOBALS['intersoccer_rr_bf_coupon_expiries'] = [];
+        }
+        $GLOBALS['intersoccer_rr_bf_coupon_expiries'][(int) $id] = new \DateTimeImmutable(
+            $expiresLocal,
+            new \DateTimeZone('Europe/Zurich')
+        );
+        if ($limits === null) {
+            return;
+        }
+        if (!isset($GLOBALS['intersoccer_rr_bf_coupon_limits']) || !is_array($GLOBALS['intersoccer_rr_bf_coupon_limits'])) {
+            $GLOBALS['intersoccer_rr_bf_coupon_limits'] = [];
+        }
+        $GLOBALS['intersoccer_rr_bf_coupon_limits'][(int) $id] = $limits;
+    }
+
+    private function installWooWindowSettings(string $code, string $campaignStart): void {
+        $GLOBALS['intersoccer_test_option_store'][DailyBfSalesEmail::OPTION_SETTINGS] = [
+            'enabled' => true,
+            'recipients' => 'ops@example.com',
+            'send_time' => '08:00',
+            'coupon_code' => $code,
+            'campaign_start' => $campaignStart,
+        ];
+    }
+
+    private function seedSimplePaidOrder(): void {
+        $this->wpdb->orders = [[
+            'id' => 88001,
+            'post_date' => '2026-11-28 10:00:00',
+            'date_paid' => (string) $this->unix('2026-11-28 10:00:00'),
+            'coupons' => ['BFTEST'],
+            'items' => [
+                $this->item(880011, 'Eligible Course', 8101, 0, 2, '20.00', '20.00', '0.00'),
+            ],
+        ]];
+        $this->wpdb->itemMeta = [
+            880011 => ['_intersoccer_canonical_activity_type' => 'course'],
+        ];
     }
 
     private function enabledService(array $coupon, string $recipients): DailyBfSalesEmail {

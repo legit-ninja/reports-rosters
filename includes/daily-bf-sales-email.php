@@ -357,10 +357,14 @@ class DailyBfSalesEmail {
     }
 
     /**
-     * Send the scheduled digest when this Zurich morning is inside the coupon window.
+     * Send the scheduled digest when yesterday falls inside the coupon window.
      *
      * One successful send is recorded per reported date. A later run the same morning
      * does not send again. Failures are not marked sent.
+     *
+     * When yesterday is outside the window, this Zurich day is after the final
+     * morning, and the last window day has not been sent, that one final is sent
+     * for the last window day. A later expiry does not send that day again.
      *
      * @param \DateTimeImmutable|null $now
      * @return string Reason code.
@@ -385,10 +389,18 @@ class DailyBfSalesEmail {
             $this->writeResult($couponStatus['reason']);
             return $couponStatus['reason'];
         }
-        if (!self::zurichDayOverlapsWindow($reportDate, $couponStatus['coupon']['start_unix'], $couponStatus['coupon']['expires_unix'])) {
-            $this->logReason('outside_window');
-            $this->writeResult('outside_window');
-            return 'outside_window';
+        $digestNow = $now;
+        $startUnix = (int) $couponStatus['coupon']['start_unix'];
+        $expiresUnix = (int) $couponStatus['coupon']['expires_unix'];
+        if (!self::zurichDayOverlapsWindow($reportDate, $startUnix, $expiresUnix)) {
+            $finalDate = $this->unsentFinalReportDate($now, $startUnix, $expiresUnix);
+            if ($finalDate === null) {
+                $this->logReason('outside_window');
+                $this->writeResult('outside_window');
+                return 'outside_window';
+            }
+            $reportDate = $finalDate;
+            $digestNow = self::zurichMorningAfter($finalDate);
         }
 
         $parsed = $this->parseRecipientList($settings['recipients']);
@@ -399,7 +411,7 @@ class DailyBfSalesEmail {
         }
 
         try {
-            $digest = $this->buildDigest($now);
+            $digest = $this->buildDigest($digestNow);
         } catch (\Throwable $e) {
             $this->logReason('report_failed');
             $this->writeResult('report_failed');
@@ -416,6 +428,31 @@ class DailyBfSalesEmail {
         $this->markSent($reportDate, $now);
         $this->logReason('sent');
         return 'sent';
+    }
+
+    /**
+     * Last window day when this run is a later Zurich day than the final
+     * morning and that day has not been marked sent. Null keeps outside_window.
+     *
+     * @param \DateTimeImmutable $now
+     * @param int                $startUnix
+     * @param int                $expiresUnix
+     * @return string|null
+     */
+    private function unsentFinalReportDate(\DateTimeImmutable $now, $startUnix, $expiresUnix) {
+        $lastDay = self::zurichYmdFromTimestamp(self::effectiveExpiryUnix((int) $expiresUnix));
+        if (!self::zurichDayOverlapsWindow($lastDay, (int) $startUnix, (int) $expiresUnix)) {
+            return null;
+        }
+        $today = $now->setTimezone(new \DateTimeZone(self::TIMEZONE))->format('Y-m-d');
+        $finalMorning = self::zurichMorningAfter($lastDay)->format('Y-m-d');
+        if (strcmp($today, $finalMorning) <= 0) {
+            return null;
+        }
+        if ($this->wasSent($lastDay)) {
+            return null;
+        }
+        return $lastDay;
     }
 
     /**
@@ -1143,6 +1180,18 @@ class DailyBfSalesEmail {
     }
 
     /**
+     * Zurich midnight at the start of the day after a reported date.
+     * buildDigest() then reports that date.
+     *
+     * @param string $ymd
+     * @return \DateTimeImmutable
+     */
+    private static function zurichMorningAfter($ymd) {
+        $tz = new \DateTimeZone(self::TIMEZONE);
+        return (new \DateTimeImmutable($ymd . ' 00:00:00', $tz))->modify('+1 day');
+    }
+
+    /**
      * @param \DateTimeImmutable $now
      * @param string             $sendTime HH:MM
      * @return bool
@@ -1669,10 +1718,10 @@ class DailyBfSalesEmail {
         $this->bfCouponResolved = true;
         $this->bfCouponObject = null;
         $code = trim((string) $this->settings()['coupon_code']);
-        if ($code === '' || !class_exists('WC_Coupon') || !function_exists('wc_get_coupon_id_by_code')) {
+        if ($code === '' || !class_exists('WC_Coupon')) {
             return null;
         }
-        $id = (int) wc_get_coupon_id_by_code($code);
+        $id = $this->couponIdForCode($code);
         if ($id <= 0) {
             return null;
         }
@@ -3507,17 +3556,153 @@ class DailyBfSalesEmail {
     }
 
     /**
+     * HTML City. An explicit line-level City, Ville, or Stadt wins. Otherwise
+     * the town is taken from the line venue. When that venue is missing,
+     * whitespace, or N/A, the variation product venue is used instead.
+     * Parent product city is not read, and pa_city / attribute_pa_city are
+     * not line-level City.
+     *
      * @param array<string,mixed> $row
      * @return string
      */
     private function lineCity(array $row) {
+        $city = $this->lineLevelCity($row);
+        if ($city !== '') {
+            return $city;
+        }
+        return $this->townFromVenue($this->lineOrVariationVenue($row));
+    }
+
+    /**
+     * Human City / Ville / Stadt on the order item. Empty and N/A are skipped.
+     *
+     * @param array<string,mixed> $row
+     * @return string
+     */
+    private function lineLevelCity(array $row) {
         $meta = (isset($row['line_meta']) && is_array($row['line_meta'])) ? $row['line_meta'] : [];
-        $keys = ['City', 'pa_city', 'attribute_pa_city', 'Ville', 'Stadt'];
-        $value = trim((string) $this->facetNormalizer()->meta_value($meta, $keys));
-        if ($value === '' || strcasecmp($value, 'N/A') === 0) {
+        foreach (['City', 'Ville', 'Stadt'] as $key) {
+            $value = trim((string) $this->facetNormalizer()->meta_value($meta, [$key]));
+            if ($value === '' || strcasecmp($value, 'N/A') === 0) {
+                continue;
+            }
+            return $value;
+        }
+        return '';
+    }
+
+    /**
+     * Report-row venue, or '' when it is missing, whitespace, or N/A.
+     *
+     * @param array<string,mixed> $row
+     * @return string
+     */
+    private function reportVenue(array $row) {
+        $venue = trim((string) ($row['venue'] ?? ''));
+        if ($venue === '' || strcasecmp($venue, 'N/A') === 0) {
             return '';
         }
-        return $value;
+        return $venue;
+    }
+
+    /**
+     * Line venue, or the variation product venue when the line venue is
+     * missing, whitespace, or N/A. Parent product city is not read.
+     *
+     * @param array<string,mixed> $row
+     * @return string
+     */
+    private function lineOrVariationVenue(array $row) {
+        $venue = $this->reportVenue($row);
+        if ($venue !== '') {
+            return $venue;
+        }
+        return $this->variationProductVenue($row);
+    }
+
+    /**
+     * Venue on the variation product for this line. Empty when the variation
+     * is missing or its venue is missing, whitespace, or N/A.
+     *
+     * @param array<string,mixed> $row
+     * @return string
+     */
+    private function variationProductVenue(array $row) {
+        $variationId = (int) ($row['variation_id'] ?? 0);
+        if ($variationId <= 0 || !function_exists('wc_get_product')) {
+            return '';
+        }
+        $product = wc_get_product($variationId);
+        if (!is_object($product) || !method_exists($product, 'get_attribute')) {
+            return '';
+        }
+        $attr = $product->get_attribute('pa_intersoccer-venues');
+        if (is_array($attr)) {
+            $attr = implode(', ', array_map('strval', $attr));
+        }
+        if (!is_string($attr)) {
+            return '';
+        }
+        $venue = trim($attr);
+        if ($venue === '' || strcasecmp($venue, 'N/A') === 0) {
+            return '';
+        }
+        return $venue;
+    }
+
+    /**
+     * Town from a venue. The separator is the literal " - ". An empty prefix
+     * yields no town. Any other dash is part of the venue text.
+     *
+     * @param string $venue
+     * @return string
+     */
+    private function townFromVenue($venue) {
+        $venue = trim((string) $venue);
+        if ($venue === '' || strcasecmp($venue, 'N/A') === 0) {
+            return '';
+        }
+        // " - Hall" trims to "- Hall". That leading separator is an empty prefix.
+        if (strncmp($venue, '- ', 2) === 0) {
+            return '';
+        }
+        $separator = ' - ';
+        $pos = strpos($venue, $separator);
+        if ($pos === false) {
+            return $venue;
+        }
+        $prefix = trim(substr($venue, 0, $pos));
+        if ($prefix === '') {
+            return '';
+        }
+        return $prefix;
+    }
+
+    /**
+     * One line's Town/Venue text. Uses the line venue, or the variation
+     * product venue when the line venue is empty. Blank when neither a
+     * venue nor a line-level city resolves. Callers join the results and
+     * use Unknown.
+     *
+     * @param array<string,mixed> $row
+     * @return string
+     */
+    private function townVenueContribution(array $row) {
+        $venue = $this->lineOrVariationVenue($row);
+        $city = $this->lineLevelCity($row);
+        if ($venue !== '') {
+            if (strpos($venue, ' - ') !== false) {
+                return $venue;
+            }
+            if ($city !== '' && strcasecmp($city, $venue) !== 0) {
+                return $city . ' - ' . $venue;
+            }
+            return $venue;
+        }
+        if ($city !== '') {
+            return $city;
+        }
+        return '';
     }
 
     /**
@@ -4508,10 +4693,10 @@ class DailyBfSalesEmail {
      * @return array{expires:mixed}|null
      */
     private function loadCouponFromWoo($code) {
-        if (!function_exists('wc_get_coupon_id_by_code') || !function_exists('get_post_meta')) {
+        if (!function_exists('get_post_meta')) {
             return null;
         }
-        $id = (int) wc_get_coupon_id_by_code($code);
+        $id = $this->couponIdForCode($code);
         if ($id <= 0) {
             return null;
         }
@@ -4537,6 +4722,50 @@ class DailyBfSalesEmail {
         return [
             'expires' => self::normalizeStoredExpiry($expires),
         ];
+    }
+
+    /**
+     * Published coupons use WooCommerce's cached lookup. Any other status
+     * except trash uses the same case-insensitive title match. A missing or
+     * trashed coupon stays not found. get_posts() is not used: it defaults
+     * to publish.
+     *
+     * @param string $code
+     * @return int
+     */
+    private function couponIdForCode($code) {
+        $code = trim((string) $code);
+        if ($code === '' || !function_exists('wc_get_coupon_id_by_code')) {
+            return 0;
+        }
+        $id = (int) wc_get_coupon_id_by_code($code);
+        if ($id > 0) {
+            return $id;
+        }
+        return $this->couponIdExceptTrash($code);
+    }
+
+    /**
+     * @param string $code
+     * @return int
+     */
+    private function couponIdExceptTrash($code) {
+        $wpdb = $this->db();
+        if (!is_object($wpdb) || !isset($wpdb->posts) || !method_exists($wpdb, 'prepare') || !method_exists($wpdb, 'get_var')) {
+            return 0;
+        }
+        $statuses = ['publish', 'private', 'draft', 'pending', 'future'];
+        $placeholders = implode(', ', array_fill(0, count($statuses), '%s'));
+        $sql = "SELECT ID FROM {$wpdb->posts}"
+            . " WHERE post_type = 'shop_coupon'"
+            . " AND post_status IN ($placeholders)"
+            . " AND LOWER(post_title) = LOWER(%s)"
+            . ' ORDER BY post_date DESC LIMIT 1';
+        $prepared = $wpdb->prepare($sql, ...array_merge($statuses, [(string) $code]));
+        if (!is_string($prepared) || $prepared === '') {
+            return 0;
+        }
+        return (int) $wpdb->get_var($prepared);
     }
 
     /**
@@ -4897,12 +5126,14 @@ class DailyBfSalesEmail {
                     'items' => [],
                     'items_sold' => 0,
                     'coupon_tokens' => [],
+                    'town_venues' => [],
                 ];
             }
             $grouped[$orderId]['revenue'] = round((float) $grouped[$orderId]['revenue'] + $revenue, 2);
             $grouped[$orderId]['net_sales'] = round((float) $grouped[$orderId]['net_sales'] + $sales, 2);
             $grouped[$orderId]['items'][] = $this->productQuantityLabel($qty, $name);
             $grouped[$orderId]['items_sold'] += $qty;
+            $grouped[$orderId]['town_venues'][] = $this->townVenueContribution($row);
             $this->addCouponTokens($grouped[$orderId]['coupon_tokens'], isset($row['discount_codes']) ? (string) $row['discount_codes'] : '');
             $season = $this->seasonBucket($row, $type);
             $lines[] = [
@@ -4945,6 +5176,7 @@ class DailyBfSalesEmail {
                 'attribution' => $attribution,
                 'language' => (string) $facts['language'],
                 'currency' => (string) $facts['currency'],
+                'town_venue' => $this->joinLabels($order['town_venues'], 'Unknown'),
             ];
         }
         usort($orders, function ($a, $b) {
@@ -5015,6 +5247,14 @@ class DailyBfSalesEmail {
                 'attribution' => ($index === 0) ? 'Organic: Google' : '',
                 'language' => $languages[$index % 3],
                 'currency' => 'CHF',
+                'town_venue' => $this->joinLabels([
+                    $this->townVenueContribution([
+                        'venue' => array_key_exists('venue', $line) ? (string) $line['venue'] : 'Example Park',
+                        'line_meta' => [
+                            'City' => array_key_exists('city', $line) ? (string) $line['city'] : 'Sampletown',
+                        ],
+                    ]),
+                ], 'Unknown'),
             ];
             $index++;
         }
@@ -5864,11 +6104,12 @@ class DailyBfSalesEmail {
             'K' => 'Attribution',
             'L' => 'Language',
             'M' => 'Currency',
+            'N' => 'Town/Venue',
         ];
         foreach ($headers as $column => $header) {
             $this->sheetText($sheet, $column . '1', $header);
         }
-        $sheet->getStyle('A1:M1')->getFont()->setBold(true);
+        $sheet->getStyle('A1:N1')->getFont()->setBold(true);
         $row = 2;
         foreach ($book['orders'] as $order) {
             if (!is_array($order)) {
@@ -5887,6 +6128,11 @@ class DailyBfSalesEmail {
             $this->sheetText($sheet, 'K' . $row, isset($order['attribution']) ? (string) $order['attribution'] : '');
             $this->sheetText($sheet, 'L' . $row, isset($order['language']) ? (string) $order['language'] : '');
             $this->sheetText($sheet, 'M' . $row, isset($order['currency']) ? (string) $order['currency'] : '');
+            $townVenue = isset($order['town_venue']) ? trim((string) $order['town_venue']) : '';
+            if ($townVenue === '') {
+                $townVenue = 'Unknown';
+            }
+            $this->sheetText($sheet, 'N' . $row, $townVenue);
             $row++;
         }
         $this->sheetWidths($sheet, [
@@ -5903,6 +6149,7 @@ class DailyBfSalesEmail {
             'K' => 22,
             'L' => 12,
             'M' => 12,
+            'N' => 28,
         ]);
     }
 
