@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.12.5 — 2026-12-05
+
+### Fixed
+- Tournament roster CSV exports were empty because merged event signatures were stored as a map and were never converted to a list when the group was finalised. Tournament exports now include the matching rows, the same way camps and courses already did (#253).
+- Campaign report season rows now share one label for week buckets and booking rows, so season totals are not doubled. A trailing year is stripped, not-recorded spellings collapse together, and course-day keys are not shown as seasons (#251).
+- While a campaign end is still in the future, Word and Excel notes say the figures are as of now and the window is still open. Order counts and line-item counts are labelled separately (#251).
+
+### Notes
+- No schema change.
+
 ## 2.12.1 — 2026-12-01
 
 ### Added
