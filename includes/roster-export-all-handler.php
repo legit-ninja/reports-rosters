@@ -204,10 +204,13 @@ function intersoccer_roster_export_collect_signatures_from_groups(array $groups)
     $sigs = [];
     foreach ($groups as $g) {
         if (!empty($g['merged_event_signatures']) && is_array($g['merged_event_signatures'])) {
-            foreach ($g['merged_event_signatures'] as $sig) {
-                $sig = is_string($sig) ? trim($sig) : '';
-                if ($sig !== '') {
-                    $sigs[$sig] = true;
+            foreach ($g['merged_event_signatures'] as $key => $sig) {
+                $candidate = is_string($sig) ? trim($sig) : '';
+                if ($candidate === '' && $sig === true && is_string($key)) {
+                    $candidate = trim($key);
+                }
+                if ($candidate !== '') {
+                    $sigs[$candidate] = true;
                 }
             }
         } elseif (!empty($g['event_signature']) && is_string($g['event_signature'])) {
