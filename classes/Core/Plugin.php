@@ -177,7 +177,7 @@ final class Plugin {
             // Show admin notice
             add_action('admin_notices', function() use ($e) {
                 $message = sprintf(
-                    __('InterSoccer Reports & Rosters plugin failed to initialize: %1$s: %2$s', self::TEXT_DOMAIN),
+                    __('InterSoccer Reports & Rosters plugin failed to initialize: %1$s: %2$s', 'intersoccer-reports-rosters'),
                     get_class($e),
                     $e->getMessage()
                 );
@@ -257,10 +257,10 @@ final class Plugin {
             // Show error message
             wp_die(
                 sprintf(
-                    __('InterSoccer Reports & Rosters activation failed: %s', self::TEXT_DOMAIN),
+                    __('InterSoccer Reports & Rosters activation failed: %s', 'intersoccer-reports-rosters'),
                     $detail
                 ),
-                __('Plugin Activation Error', self::TEXT_DOMAIN),
+                __('Plugin Activation Error', 'intersoccer-reports-rosters'),
                 ['back_link' => true]
             );
         }
@@ -443,7 +443,7 @@ final class Plugin {
         // Check WordPress version
         if (version_compare($wp_version, self::MIN_WP_VERSION, '<')) {
             throw new \Exception(sprintf(
-                __('WordPress %s or higher is required (current: %s)', self::TEXT_DOMAIN),
+                __('WordPress %s or higher is required (current: %s)', 'intersoccer-reports-rosters'),
                 self::MIN_WP_VERSION,
                 $wp_version
             ));
@@ -452,7 +452,7 @@ final class Plugin {
         // Check PHP version
         if (version_compare(PHP_VERSION, self::MIN_PHP_VERSION, '<')) {
             throw new \Exception(sprintf(
-                __('PHP %s or higher is required (current: %s)', self::TEXT_DOMAIN),
+                __('PHP %s or higher is required (current: %s)', 'intersoccer-reports-rosters'),
                 self::MIN_PHP_VERSION,
                 PHP_VERSION
             ));
@@ -494,7 +494,7 @@ final class Plugin {
         }
         
         $message = sprintf(
-            __('InterSoccer Reports & Rosters requires the following plugins to be active: %s', self::TEXT_DOMAIN),
+            __('InterSoccer Reports & Rosters requires the following plugins to be active: %s', 'intersoccer-reports-rosters'),
             '<strong>' . implode(', ', $missing) . '</strong>'
         );
         
