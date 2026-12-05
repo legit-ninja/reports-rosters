@@ -156,6 +156,7 @@
             <file>tests/Unit/MedicalRosterAjaxTest.php</file>
             <file>tests/Unit/RosterExportMedicalGatingTest.php</file>
             <file>tests/Unit/RosterExportAllMedicalGatingTest.php</file>
+            <file>tests/Unit/TournamentExportSignaturesTest.php</file>
             <file>tests/Unit/RosterSingleExportSplitPermissionsTest.php</file>
             <file>tests/Unit/MedicalRosterEditorDobGateTest.php</file>
             <file>tests/Unit/PlayerCampStatusDobGatingTest.php</file>
