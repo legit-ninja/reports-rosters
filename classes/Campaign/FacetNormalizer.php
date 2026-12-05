@@ -43,6 +43,38 @@ class FacetNormalizer {
 	}
 
 	/**
+	 * UTF-8 lowercase. ASCII strtolower is only the fallback when mbstring is absent.
+	 *
+	 * @param string $value
+	 * @return string
+	 */
+	public static function lower_label($value) {
+		$value = (string) $value;
+		if (function_exists('mb_strtolower')) {
+			return mb_strtolower($value, 'UTF-8');
+		}
+		return strtolower($value);
+	}
+
+	/**
+	 * Exact value, or the needle as a whole token. A letter or number on either side blocks it.
+	 *
+	 * @param string $haystack
+	 * @param string $needle
+	 * @return bool
+	 */
+	public static function label_has_token($haystack, $needle) {
+		if ($haystack === $needle) {
+			return true;
+		}
+		if ($needle === '') {
+			return false;
+		}
+		$pattern = '/(?:^|[^\p{L}\p{N}])' . preg_quote($needle, '/') . '(?:$|[^\p{L}\p{N}])/u';
+		return preg_match($pattern, $haystack) === 1;
+	}
+
+	/**
 	 * @param array<string,mixed> $raw Meta key => value (pivoted once)
 	 * @return array<string,mixed> Normalized facets
 	 */
@@ -60,6 +92,8 @@ class FacetNormalizer {
 			'product_name' => '',
 			'season' => '',
 		];
+
+		$season_raw = $this->first_meta($raw, self::season_meta_keys());
 
 		$from_canonical = [];
 		foreach (self::canonical_meta_map() as $meta_key => $field) {
@@ -81,7 +115,7 @@ class FacetNormalizer {
 			} elseif ($field === 'age_group') {
 				$out['age_group'] = $this->normalize_age_group($val);
 			} elseif ($field === 'camp_week_key') {
-				$out['camp_week'] = $this->normalize_camp_week($val);
+				$out['camp_week'] = $this->normalize_camp_week($val, $season_raw);
 			}
 		}
 
@@ -108,7 +142,16 @@ class FacetNormalizer {
 			$out['venue'] = $this->normalize_venue($venue);
 		}
 
-		$region = $this->first_meta($raw, ['Canton / Region', 'pa_canton-region', 'attribute_pa_canton-region']);
+		$region = $this->first_meta($raw, [
+			'Canton / Region',
+			'Canton / Région',
+			'Canton / région',
+			'Canton Region',
+			'Kanton / Region',
+			'Kanton Region',
+			'pa_canton-region',
+			'attribute_pa_canton-region',
+		]);
 		if (empty($from_canonical['region']) && $out['region'] === 'not_recorded' && $region !== '') {
 			$out['region'] = $this->normalize_region($region);
 		}
@@ -129,10 +172,10 @@ class FacetNormalizer {
 			$out['camp_week_index'] = (int) $week_index;
 		}
 
-		$camp_terms = $this->first_meta($raw, ['Camp Terms', 'pa_camp-terms', 'attribute_pa_camp-terms']);
+		$camp_terms = $this->first_meta($raw, self::camp_term_meta_keys());
 		if (empty($from_canonical['camp_week_key']) && $out['camp_week'] === 'not_recorded') {
 			if ($camp_terms !== '') {
-				$out['camp_week'] = $this->normalize_camp_week($camp_terms);
+				$out['camp_week'] = $this->normalize_camp_week($camp_terms, $season_raw);
 			} elseif ($out['camp_week_index']) {
 				$out['camp_week'] = 'week_' . $out['camp_week_index'];
 			}
@@ -149,7 +192,7 @@ class FacetNormalizer {
 		$out['day_length'] = $this->normalize_day_length($age_label, $times);
 
 		$out['product_name'] = $this->first_meta($raw, ['_product_name', 'product_name']);
-		$out['season'] = $this->first_meta($raw, ['Season', 'pa_program-season', 'attribute_pa_program-season']);
+		$out['season'] = $season_raw;
 
 		return $out;
 	}
@@ -310,9 +353,12 @@ class FacetNormalizer {
 	 * @return string
 	 */
 	public function normalize_region($raw) {
-		$t = strtolower(self::decode_label($raw));
+		$t = self::lower_label(self::decode_label($raw));
 		if ($t === '') {
 			return 'not_recorded';
+		}
+		if (self::label_has_token($t, 'bl') || self::label_has_token($t, 'bs')) {
+			return 'Basel-Stadt';
 		}
 		$map = [
 			'geneva' => 'Geneva',
@@ -349,10 +395,15 @@ class FacetNormalizer {
 	/**
 	 * Merge EN/FR camp week labels into a stable key (e.g. summer_week_5).
 	 *
+	 * The programme season field wins when it names a season. Camp-term text is
+	 * the legacy fallback. A seasonless "Week 1: March 22-25 (4 days)" label
+	 * does not default to summer.
+	 *
 	 * @param string $raw
+	 * @param string $season Programme season (pa_program-season / Season meta).
 	 * @return string
 	 */
-	public function normalize_camp_week($raw) {
+	public function normalize_camp_week($raw, $season = '') {
 		$t = self::decode_label($raw);
 		if ($t === '') {
 			return 'not_recorded';
@@ -367,16 +418,22 @@ class FacetNormalizer {
 			|| preg_match('/semaine[-_]?d[\'’`]?e?te[-_]?(\d+)/i', $t, $m)
 			|| preg_match('/\bwoche\s*(\d+)/i', $t, $m)) {
 			$n = (int) $m[1];
-			$season = 'summer';
+			$from_field = $this->camp_week_season_from_field($season);
+			if ($from_field !== '') {
+				return $from_field . '_week_' . $n;
+			}
+			$from_term = 'summer';
 			$lower = strtolower($t);
 			if (preg_match('/autumn|automne|fall/i', $lower)) {
-				$season = 'autumn';
+				$from_term = 'autumn';
 			} elseif (preg_match('/winter|hiver/i', $lower)) {
-				$season = 'winter';
+				$from_term = 'winter';
 			} elseif (preg_match('/easter|pâques|paques/i', $lower)) {
-				$season = 'easter';
+				$from_term = 'easter';
+			} elseif ($this->camp_term_text_is_seasonless_week($t)) {
+				return 'week_' . $n;
 			}
-			return $season . '_week_' . $n;
+			return $from_term . '_week_' . $n;
 		}
 
 		if (preg_match('/autumn|automne/i', $t) && preg_match('/course/i', $t)) {
@@ -404,6 +461,56 @@ class FacetNormalizer {
 	}
 
 	/**
+	 * Season slug from the programme season field. Empty when the field has no season word.
+	 *
+	 * @param string $season
+	 * @return string
+	 */
+	private function camp_week_season_from_field($season) {
+		$value = self::decode_label($season);
+		if ($value === '') {
+			return '';
+		}
+		$value = str_ireplace(
+			['Pâques', 'Paques', 'Ostern', 'Oster', 'Frühling', 'Fruhling', 'Hiver', 'Printemps', 'Automne', 'Sommer', 'Herbst', 'Été', 'Ete'],
+			['Easter', 'Easter', 'Easter', 'Easter', 'Spring', 'Spring', 'Winter', 'Spring', 'Autumn', 'Summer', 'Autumn', 'Summer', 'Summer'],
+			$value
+		);
+		$lower = strtolower($value);
+		$buckets = [
+			'easter' => 'easter',
+			'winter' => 'winter',
+			'spring' => 'spring',
+			'summer' => 'summer',
+			'autumn' => 'autumn',
+			'fall' => 'autumn',
+		];
+		foreach ($buckets as $needle => $slug) {
+			if (strpos($lower, $needle) !== false) {
+				return $slug;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * English seasonless week label or slug. Legacy season-week strings are not this form.
+	 *
+	 * @param string $raw
+	 * @return bool
+	 */
+	private function camp_term_text_is_seasonless_week($raw) {
+		$raw = trim((string) $raw);
+		if (preg_match('/^\s*week\s+\d+\b/i', $raw)) {
+			return true;
+		}
+		if (preg_match('/^\s*week-\d+\b/i', $raw)) {
+			return true;
+		}
+		return false;
+	}
+
+	/**
 	 * Human label for a normalized camp week key.
 	 *
 	 * @param string $key
@@ -420,6 +527,49 @@ class FacetNormalizer {
 			return 'Week ' . $m[1];
 		}
 		return $key === 'not_recorded' ? 'not recorded' : $key;
+	}
+
+	/**
+	 * Order-meta keys for programme season, including FR/DE labels.
+	 *
+	 * @return array<int,string>
+	 */
+	public static function season_meta_keys() {
+		return [
+			'Season',
+			'Saison',
+			'Saison (Programm)',
+			'Jahreszeit',
+			'pa_program-season',
+			'attribute_pa_program-season',
+		];
+	}
+
+	/**
+	 * Order-meta keys for camp terms, including FR/DE labels.
+	 *
+	 * @return array<int,string>
+	 */
+	public static function camp_term_meta_keys() {
+		return [
+			'Camp Terms',
+			'pa_camp-terms',
+			'attribute_pa_camp-terms',
+			'Conditions du camp',
+			'Conditions de camp',
+			'Camp Begriffe',
+			'Semaine de camp',
+			'Camp-Woche',
+		];
+	}
+
+	/**
+	 * @param array<string,mixed> $raw
+	 * @param array<int,string>   $keys
+	 * @return string
+	 */
+	public function meta_value(array $raw, array $keys) {
+		return $this->first_meta($raw, $keys);
 	}
 
 	/**

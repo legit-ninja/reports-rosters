@@ -64,6 +64,7 @@ function intersoccer_create_rosters_table() {
         times varchar(191) DEFAULT '',
         days_selected varchar(200) DEFAULT '',
         season varchar(50) DEFAULT '',
+        program_year smallint unsigned DEFAULT NULL,
         canton_region varchar(100) DEFAULT '',
         city varchar(100) DEFAULT '',
         avs_number varchar(50) DEFAULT 'N/A',
@@ -87,7 +88,8 @@ function intersoccer_create_rosters_table() {
         KEY idx_order_id (order_id),
         KEY idx_event_signature (event_signature(100)),
         KEY idx_is_placeholder (is_placeholder),
-        KEY idx_event_completed (event_completed)
+        KEY idx_event_completed (event_completed),
+        KEY idx_program_year (program_year)
     ) $charset_collate;";
 
     require_once ABSPATH . 'wp-admin/includes/upgrade.php';
@@ -211,9 +213,52 @@ function intersoccer_migrate_rosters_table() {
         if (function_exists('intersoccer_migrate_rosters_schema_2_4_0')
             && intersoccer_migrate_rosters_schema_2_4_0($wpdb, $rosters_table) === true) {
             update_option('intersoccer_db_version', '2.4.0');
+            $db_version = '2.4.0';
             error_log('InterSoccer: Widened event_type, times and camp_times (schema 2.4.0)');
         }
     }
+
+    if (version_compare($db_version, '2.5.0', '<') && version_compare($db_version, '2.4.0', '>=')) {
+        if (intersoccer_migrate_rosters_schema_2_5_0($wpdb, $rosters_table) === true) {
+            update_option('intersoccer_db_version', '2.5.0');
+            error_log('InterSoccer: Added nullable program_year column (schema 2.5.0, no backfill)');
+        }
+    }
+}
+
+/**
+ * Schema 2.5.0: nullable indexed program_year. Does not write row values.
+ *
+ * @param wpdb   $wpdb
+ * @param string $rosters_table
+ * @return bool
+ */
+function intersoccer_migrate_rosters_schema_2_5_0($wpdb, $rosters_table) {
+    $columns = $wpdb->get_col("DESCRIBE {$rosters_table}", 0);
+    if (!is_array($columns)) {
+        $columns = [];
+    }
+    if (!in_array('program_year', $columns, true)) {
+        $added = $wpdb->query("ALTER TABLE {$rosters_table} ADD COLUMN program_year smallint unsigned DEFAULT NULL");
+        if ($added === false) {
+            error_log('InterSoccer: Failed to add program_year (schema 2.5.0): ' . intersoccer_db_redact_wpdb_error_for_log($wpdb->last_error));
+            return false;
+        }
+    }
+
+    $index_exists = $wpdb->get_var($wpdb->prepare(
+        "SELECT COUNT(1) FROM INFORMATION_SCHEMA.STATISTICS WHERE table_schema = DATABASE() AND table_name = %s AND index_name = 'idx_program_year'",
+        $rosters_table
+    ));
+    if (empty($index_exists)) {
+        $indexed = $wpdb->query("ALTER TABLE {$rosters_table} ADD KEY idx_program_year (program_year)");
+        if ($indexed === false) {
+            error_log('InterSoccer: Failed to add idx_program_year (schema 2.5.0): ' . intersoccer_db_redact_wpdb_error_for_log($wpdb->last_error));
+            return false;
+        }
+    }
+
+    return true;
 }
 
 /**
@@ -607,11 +652,24 @@ function intersoccer_rebuild_event_signatures() {
                         // If the date doesn't have a year, try to extract it from the season
                         $year = null;
                         if (!preg_match('/\d{4}/', $tournament_date)) {
-                            // No year in date string, try to extract from season
+                            // No year in date string. Program Year, then Season text.
                             $season = $record['season'] ?? '';
-                            // Handle French season names: "Automne 2025", "Printemps 2025", etc.
-                            if (preg_match('/(\d{4})/', $season, $matches)) {
+                            $year = null;
+                            if (function_exists('intersoccer_resolve_program_year')) {
+                                $resolved_year = intersoccer_resolve_program_year(
+                                    isset($item_meta_flat) && is_array($item_meta_flat) ? $item_meta_flat : [],
+                                    (int) ($variation_id ?? 0),
+                                    (int) ($product_id_to_use ?? 0),
+                                    (string) $season
+                                );
+                                if ($resolved_year !== null) {
+                                    $year = (string) $resolved_year;
+                                }
+                            }
+                            if ($year === null && preg_match('/(\d{4})/', $season, $matches)) {
                                 $year = $matches[1];
+                            }
+                            if ($year !== null) {
                                 // Try different formats: with day name, without day name
                                 if (preg_match('/^[A-Z][a-z]+\s+\d+\s+[A-Za-zàâäéèêëïîôùûüÿç]+$/', $tournament_date)) {
                                     // Format: "Dimanche 14 décembre" - add year at the end
@@ -671,14 +729,38 @@ function intersoccer_rebuild_event_signatures() {
             'city' => $record['city'] ?? '',
             'canton_region' => $record['canton_region'] ?? '',
             'product_id' => $product_id_to_use, // Use normalized product_id
+            'variation_id' => $record['variation_id'] ?? 0,
             'start_date' => $start_date,
         ];
+        if (!empty($record['order_item_id']) && function_exists('wc_get_order_item_meta') && function_exists('intersoccer_program_year_order_meta_keys')) {
+            foreach (intersoccer_program_year_order_meta_keys() as $year_key) {
+                if ($year_key === 'program_year') {
+                    continue;
+                }
+                $year_value = wc_get_order_item_meta((int) $record['order_item_id'], $year_key, true);
+                if ($year_value !== '' && $year_value !== null && $year_value !== false) {
+                    $original_data[$year_key] = is_array($year_value) ? ($year_value[0] ?? '') : $year_value;
+                }
+            }
+        }
         
         $normalized_data = function_exists('intersoccer_normalize_roster_facets_for_storage')
             ? intersoccer_normalize_roster_facets_for_storage($original_data)
             : intersoccer_normalize_event_data_for_signature($original_data);
 
         $normalized_data['start_date'] = $start_date;
+        // Facet normalization keeps a fixed key list. Put the order-item Program
+        // Year keys back so the signature uses them before the product attribute.
+        if (function_exists('intersoccer_program_year_order_meta_keys')) {
+            foreach (intersoccer_program_year_order_meta_keys() as $year_key) {
+                if (array_key_exists($year_key, $original_data)) {
+                    $normalized_data[$year_key] = $original_data[$year_key];
+                }
+            }
+        }
+        if (array_key_exists('variation_id', $original_data)) {
+            $normalized_data['variation_id'] = $original_data['variation_id'];
+        }
 
         intersoccer_db_event_signature_rebuild_debug_log('InterSoccer: Signature components computed during event signature rebuild');
 
@@ -786,6 +868,15 @@ function intersoccer_rebuild_rosters_and_reports() {
                 ];
             }
 
+            if (!empty($result['rebuild_failed'])) {
+                return [
+                    'status' => 'error',
+                    'inserted' => 0,
+                    'message' => __('Rebuild failed; no roster rows were changed.', 'intersoccer-reports-rosters'),
+                    'stats' => $result,
+                ];
+            }
+
             $errors = array_filter($result['errors'] ?? []);
             $inserted = intval(($result['rosters_created'] ?? 0) + ($result['rosters_updated'] ?? 0));
             $orders = intval($result['orders_processed'] ?? 0);
@@ -857,6 +948,409 @@ function intersoccer_rebuild_rosters_and_reports() {
     ];
 }
 
+/**
+ * Normalize a list of positive integer ids from arrays or comma/space-separated strings.
+ *
+ * @param mixed $ids
+ * @return int[]
+ */
+function intersoccer_reconcile_normalize_id_list($ids) {
+    if (!is_array($ids)) {
+        if (is_string($ids) && $ids !== '') {
+            $ids = preg_split('/[\s,]+/', $ids) ?: [];
+        } elseif (is_numeric($ids)) {
+            $ids = [(int) $ids];
+        } else {
+            return [];
+        }
+    }
+    $out = [];
+    foreach ($ids as $id) {
+        $id = (int) $id;
+        if ($id > 0) {
+            $out[$id] = $id;
+        }
+    }
+    return array_values($out);
+}
+
+/**
+ * Recompute roster season display + event_signature for rename-merge candidates only.
+ *
+ * Only evergreen products qualify: default-language product currently has a
+ * pa_program-season term whose EN name has no year. Year-qualified-term and
+ * no-term rows are left untouched even when recomputing would change the hash
+ * (pre-existing facet drift must not be "fixed" here).
+ *
+ * Updates season and event_signature; when course_day is a recognisable FR/DE
+ * weekday it is rewritten to English on the same rows. Never truncates, never
+ * deletes rows, never overwrites player / move-history / manually edited columns.
+ *
+ * @param array $options {
+ *     @type int[]  $order_ids
+ *     @type int[]  $product_ids
+ *     @type bool   $include_product_siblings Expand order scope to all rows of products those orders touch.
+ *     @type bool   $dry_run                 List changes without writing.
+ *     @type bool   $scope_all               Examine all roster rows (still evergreen-gated unless weekday_repair).
+ *     @type string $season                  Limit to this exact roster season label.
+ *     @type bool   $weekday_repair          Year-qualified seasons allowed. Only rows whose
+ *                                           course_day normalizes to a different English weekday
+ *                                           are updated (course_day + event_signature). Season
+ *                                           labels are never rewritten. Implied when $season is set.
+ * }
+ * @return array{
+ *     needing_rename_merge:int,
+ *     updated:int,
+ *     skipped_not_evergreen:int,
+ *     unchanged:int,
+ *     examined:int,
+ *     dry_run:bool,
+ *     changes:list<array<string,mixed>>,
+ *     group_counts_before:array<int,array<string,int>>,
+ *     group_counts_after:array<int,array<string,int>>
+ * }
+ */
+function intersoccer_reconcile_roster_season_signatures(array $options = []) {
+    global $wpdb;
+
+    $dry_run = !empty($options['dry_run']);
+    $scope_all = !empty($options['scope_all']);
+    $order_ids = intersoccer_reconcile_normalize_id_list($options['order_ids'] ?? []);
+    $product_ids = intersoccer_reconcile_normalize_id_list($options['product_ids'] ?? []);
+    $include_siblings = !empty($options['include_product_siblings']);
+    $season_filter = isset($options['season']) ? trim((string) $options['season']) : '';
+    $weekday_repair = !empty($options['weekday_repair']) || $season_filter !== '';
+
+    $empty = [
+        'needing_rename_merge' => 0,
+        'updated' => 0,
+        'skipped_not_evergreen' => 0,
+        'unchanged' => 0,
+        'examined' => 0,
+        'dry_run' => $dry_run,
+        'changes' => [],
+        'group_counts_before' => [],
+        'group_counts_after' => [],
+        'remaining_splits' => [],
+        'weekday_repair' => $weekday_repair,
+        'season' => $season_filter,
+    ];
+
+    $table = $wpdb->prefix . 'intersoccer_rosters';
+    $where = [];
+    $params = [];
+
+    if ($order_ids !== [] && $include_siblings) {
+        $placeholders = implode(',', array_fill(0, count($order_ids), '%d'));
+        $sibling_products = $wpdb->get_col($wpdb->prepare(
+            "SELECT DISTINCT product_id FROM {$table} WHERE order_id IN ({$placeholders}) AND product_id > 0",
+            ...$order_ids
+        ));
+        $product_ids = array_values(array_unique(array_merge(
+            $product_ids,
+            intersoccer_reconcile_normalize_id_list(is_array($sibling_products) ? $sibling_products : [])
+        )));
+        $order_ids = [];
+    }
+
+    if ($season_filter !== '') {
+        $where[] = 'season = %s';
+        $params[] = $season_filter;
+    }
+
+    if ($scope_all) {
+        if ($where === []) {
+            $where[] = '1=1';
+        }
+    } elseif ($product_ids !== []) {
+        $placeholders = implode(',', array_fill(0, count($product_ids), '%d'));
+        $where[] = "product_id IN ({$placeholders})";
+        $params = array_merge($params, $product_ids);
+    } elseif ($order_ids !== []) {
+        $placeholders = implode(',', array_fill(0, count($order_ids), '%d'));
+        $where[] = "order_id IN ({$placeholders})";
+        $params = array_merge($params, $order_ids);
+    } elseif ($season_filter !== '') {
+        // Season clause already added; do not examine other seasons.
+    } else {
+        return $empty;
+    }
+
+    $sql = "SELECT id, order_id, order_item_id, product_id, variation_id, activity_type, venue, age_group,
+            camp_terms, course_day, times, season, girls_only, city, canton_region, start_date, event_signature
+            FROM {$table} WHERE " . implode(' AND ', $where);
+    if ($params !== []) {
+        $sql = $wpdb->prepare($sql, ...$params);
+    }
+    $rows = $wpdb->get_results($sql, ARRAY_A);
+    if (!is_array($rows)) {
+        $rows = [];
+    }
+
+    $group_before = [];
+    foreach ($rows as $row) {
+        $pid = (int) ($row['product_id'] ?? 0);
+        $sig = (string) ($row['event_signature'] ?? '');
+        if (!isset($group_before[$pid])) {
+            $group_before[$pid] = [];
+        }
+        if (!isset($group_before[$pid][$sig])) {
+            $group_before[$pid][$sig] = 0;
+        }
+        $group_before[$pid][$sig]++;
+    }
+
+    $needing_rename_merge = 0;
+    $updated = 0;
+    $skipped_not_evergreen = 0;
+    $unchanged = 0;
+    $changes = [];
+    $evergreen_cache = [];
+    $quiet = function_exists('intersoccer_set_bulk_normalize_quiet');
+    if ($quiet) {
+        intersoccer_set_bulk_normalize_quiet(true);
+    }
+
+    try {
+        foreach ($rows as $row) {
+            $product_id = (int) ($row['product_id'] ?? 0);
+            if (!$weekday_repair) {
+                if (!array_key_exists($product_id, $evergreen_cache)) {
+                    $evergreen_cache[$product_id] = function_exists('intersoccer_product_program_season_is_evergreen')
+                        ? intersoccer_product_program_season_is_evergreen($product_id)
+                        : false;
+                }
+                if (!$evergreen_cache[$product_id]) {
+                    $skipped_not_evergreen++;
+                    continue;
+                }
+            }
+
+            $event_data = [
+                'activity_type' => $row['activity_type'] ?? '',
+                'venue' => $row['venue'] ?? '',
+                'age_group' => $row['age_group'] ?? '',
+                'camp_terms' => $row['camp_terms'] ?? '',
+                'course_day' => $row['course_day'] ?? '',
+                'times' => $row['times'] ?? '',
+                'season' => $row['season'] ?? '',
+                'girls_only' => $row['girls_only'] ?? 0,
+                'city' => $row['city'] ?? '',
+                'canton_region' => $row['canton_region'] ?? '',
+                'product_id' => $product_id,
+                'variation_id' => (int) ($row['variation_id'] ?? 0),
+                'start_date' => $row['start_date'] ?? '',
+                'order_item_id' => (int) ($row['order_item_id'] ?? 0),
+            ];
+            $order_item_id = (int) ($row['order_item_id'] ?? 0);
+            if ($order_item_id > 0 && function_exists('wc_get_order_item_meta') && function_exists('intersoccer_program_year_order_meta_keys')) {
+                foreach (intersoccer_program_year_order_meta_keys() as $year_key) {
+                    if ($year_key === 'program_year') {
+                        continue;
+                    }
+                    $year_value = wc_get_order_item_meta($order_item_id, $year_key, true);
+                    if ($year_value !== '' && $year_value !== null && $year_value !== false) {
+                        $event_data[$year_key] = is_array($year_value) ? ($year_value[0] ?? '') : $year_value;
+                    }
+                }
+            }
+
+            // English course_day first (stored and hashed), same as the order sync.
+            $old_course_day = (string) ($row['course_day'] ?? '');
+            $new_course_day = function_exists('intersoccer_roster_course_day_for_storage')
+                ? intersoccer_roster_course_day_for_storage($old_course_day)
+                : $old_course_day;
+            if ($new_course_day === '' || strcasecmp($new_course_day, 'N/A') === 0
+                || strcasecmp($new_course_day, $old_course_day) === 0) {
+                // Case-only differences (monday/Monday) are not rewritten.
+                $new_course_day = $old_course_day;
+            }
+            $event_data['course_day'] = $new_course_day;
+
+            $old_season = (string) ($row['season'] ?? '');
+            $old_signature = (string) ($row['event_signature'] ?? '');
+            if ($weekday_repair) {
+                // Keep the stored season label. Only rewrite a FR/DE weekday
+                // and re-sign that row; pre-existing time/facet drift stays.
+                $new_season = $old_season;
+                $event_data['season'] = $old_season;
+                if ($new_course_day === $old_course_day) {
+                    $unchanged++;
+                    continue;
+                }
+            } else {
+                $new_season = function_exists('intersoccer_roster_season_name_for_storage')
+                    ? intersoccer_roster_season_name_for_storage($event_data, $old_season)
+                    : $old_season;
+            }
+            $new_signature = function_exists('intersoccer_event_signature_from_event_data')
+                ? intersoccer_event_signature_from_event_data($event_data)
+                : '';
+
+            if ($new_season === $old_season && $new_signature === $old_signature
+                && $new_course_day === $old_course_day) {
+                $unchanged++;
+                continue;
+            }
+
+            $needing_rename_merge++;
+            $changes[] = [
+                'id' => (int) ($row['id'] ?? 0),
+                'order_id' => (int) ($row['order_id'] ?? 0),
+                'order_item_id' => $order_item_id,
+                'product_id' => $product_id,
+                'old_season' => $old_season,
+                'new_season' => $new_season,
+                'old_signature' => $old_signature,
+                'new_signature' => $new_signature,
+                'old_course_day' => $old_course_day,
+                'new_course_day' => $new_course_day,
+            ];
+
+            if ($dry_run) {
+                continue;
+            }
+
+            $update_fields = [
+                'season' => substr($new_season, 0, 50),
+                'event_signature' => $new_signature,
+            ];
+            $update_formats = ['%s', '%s'];
+            if ($new_course_day !== $old_course_day) {
+                $update_fields['course_day'] = substr($new_course_day, 0, 20);
+                $update_formats[] = '%s';
+            }
+
+            $ok = $wpdb->update(
+                $table,
+                $update_fields,
+                ['id' => (int) $row['id']],
+                $update_formats,
+                ['%d']
+            );
+            if ($ok !== false) {
+                $updated++;
+            }
+        }
+    } finally {
+        if ($quiet) {
+            intersoccer_set_bulk_normalize_quiet(false);
+        }
+    }
+
+    $group_after = [];
+    if ($dry_run) {
+        $projected = [];
+        foreach ($rows as $row) {
+            $id = (int) ($row['id'] ?? 0);
+            $projected[$id] = $row;
+        }
+        foreach ($changes as $change) {
+            $id = (int) $change['id'];
+            if (!isset($projected[$id])) {
+                continue;
+            }
+            $projected[$id]['season'] = $change['new_season'];
+            $projected[$id]['event_signature'] = $change['new_signature'];
+        }
+        foreach ($projected as $row) {
+            $pid = (int) ($row['product_id'] ?? 0);
+            $sig = (string) ($row['event_signature'] ?? '');
+            if (!isset($group_after[$pid])) {
+                $group_after[$pid] = [];
+            }
+            if (!isset($group_after[$pid][$sig])) {
+                $group_after[$pid][$sig] = 0;
+            }
+            $group_after[$pid][$sig]++;
+        }
+    } else {
+        $sql_after = "SELECT product_id, event_signature FROM {$table} WHERE " . implode(' AND ', $where);
+        if ($params !== []) {
+            $sql_after = $wpdb->prepare($sql_after, ...$params);
+        }
+        $after_rows = $wpdb->get_results($sql_after, ARRAY_A);
+        if (is_array($after_rows)) {
+            foreach ($after_rows as $row) {
+                $pid = (int) ($row['product_id'] ?? 0);
+                $sig = (string) ($row['event_signature'] ?? '');
+                if (!isset($group_after[$pid])) {
+                    $group_after[$pid] = [];
+                }
+                if (!isset($group_after[$pid][$sig])) {
+                    $group_after[$pid][$sig] = 0;
+                }
+                $group_after[$pid][$sig]++;
+            }
+        }
+    }
+
+    $projected_splits = [];
+    foreach ($rows as $row) {
+        $id = (int) ($row['id'] ?? 0);
+        $projected_splits[$id] = $row;
+    }
+    foreach ($changes as $change) {
+        $id = (int) ($change['id'] ?? 0);
+        if (!isset($projected_splits[$id])) {
+            continue;
+        }
+        $projected_splits[$id]['season'] = $change['new_season'];
+        $projected_splits[$id]['event_signature'] = $change['new_signature'];
+        if (isset($change['new_course_day'])) {
+            $projected_splits[$id]['course_day'] = $change['new_course_day'];
+        }
+    }
+    $by_variation = [];
+    foreach ($projected_splits as $row) {
+        $vid = (int) ($row['variation_id'] ?? 0);
+        if ($vid <= 0) {
+            continue;
+        }
+        $by_variation[$vid][] = $row;
+    }
+    $remaining_splits = [];
+    foreach ($by_variation as $vid => $vrows) {
+        $sigs = [];
+        $times = [];
+        foreach ($vrows as $row) {
+            $sig = (string) ($row['event_signature'] ?? '');
+            if (!isset($sigs[$sig])) {
+                $sigs[$sig] = 0;
+            }
+            $sigs[$sig]++;
+            $time = (string) ($row['times'] ?? '');
+            if ($time !== '' && !in_array($time, $times, true)) {
+                $times[] = $time;
+            }
+        }
+        if (count($sigs) > 1) {
+            $remaining_splits[] = [
+                'product_id' => (int) ($vrows[0]['product_id'] ?? 0),
+                'variation_id' => (int) $vid,
+                'groups' => count($sigs),
+                'rows' => count($vrows),
+                'times' => $times,
+            ];
+        }
+    }
+
+    return [
+        'needing_rename_merge' => $needing_rename_merge,
+        'updated' => $updated,
+        'skipped_not_evergreen' => $skipped_not_evergreen,
+        'unchanged' => $unchanged,
+        'examined' => count($rows),
+        'dry_run' => $dry_run,
+        'changes' => $changes,
+        'group_counts_before' => $group_before,
+        'group_counts_after' => $group_after,
+        'remaining_splits' => $remaining_splits,
+        'weekday_repair' => $weekday_repair,
+        'season' => $season_filter,
+    ];
+}
+
 function intersoccer_reconcile_rosters($options = []) {
     if (function_exists('wp_raise_memory_limit')) {
         wp_raise_memory_limit('admin');
@@ -865,32 +1359,50 @@ function intersoccer_reconcile_rosters($options = []) {
         @set_time_limit(0);
     }
 
+    $options = is_array($options) ? $options : [];
+    if (!empty($_POST['date_from'])) {
+        $options['date_from'] = sanitize_text_field($_POST['date_from']);
+    }
+    if (!empty($_POST['date_to'])) {
+        $options['date_to'] = sanitize_text_field($_POST['date_to']);
+    }
+
     if (defined('INTERSOCCER_OOP_ACTIVE') && INTERSOCCER_OOP_ACTIVE && function_exists('intersoccer_use_oop_for') && intersoccer_use_oop_for('database')) {
         error_log('InterSoccer: Routing roster reconciliation through OOP RosterBuilder');
 
-        $oop_options = array_merge(['delete_obsolete' => true], is_array($options) ? $options : []);
-        if (!empty($_POST['date_from'])) {
-            $oop_options['date_from'] = sanitize_text_field($_POST['date_from']);
-        }
-        if (!empty($_POST['date_to'])) {
-            $oop_options['date_to'] = sanitize_text_field($_POST['date_to']);
-        }
-        if (!empty($oop_options['date_from']) || !empty($oop_options['date_to'])) {
+        $oop_options = array_merge(['delete_obsolete' => true], $options);
+        if (!empty($oop_options['date_from']) || !empty($oop_options['date_to'])
+            || !empty($oop_options['order_ids']) || !empty($oop_options['product_ids'])
+        ) {
             $oop_options['delete_obsolete'] = false;
         }
 
         try {
             $result = intersoccer_oop_reconcile_rosters($oop_options);
 
-            $girls_only_backfilled = function_exists('intersoccer_reconcile_backfill_girls_only_flags')
-                ? intersoccer_reconcile_backfill_girls_only_flags()
-                : 0;
+            $girls_only_backfilled = 0;
+            if (empty($oop_options['dry_run']) && empty($oop_options['order_ids']) && empty($oop_options['product_ids'])
+                && function_exists('intersoccer_reconcile_backfill_girls_only_flags')
+            ) {
+                $girls_only_backfilled = intersoccer_reconcile_backfill_girls_only_flags();
+            }
 
+            $season = is_array($result['season_signature'] ?? null) ? $result['season_signature'] : [];
             $message = sprintf(
                 __('Reconciled rosters via OOP engine: Synced %1$d entries, deleted %2$d obsolete ones.', 'intersoccer-reports-rosters'),
                 intval($result['synced'] ?? 0),
                 intval($result['deleted'] ?? 0)
             );
+            if (!empty($season['needing_rename_merge']) || !empty($season['skipped_not_evergreen']) || !empty($season['updated'])) {
+                $message .= ' ' . sprintf(
+                    /* translators: 1: rows needing rename merge, 2: rows changed, 3: rows skipped (not evergreen), 4: unchanged */
+                    __('Season/signature: rows needing rename merge %1$d / rows changed %2$d / rows skipped (not evergreen) %3$d / unchanged %4$d.', 'intersoccer-reports-rosters'),
+                    (int) ($season['needing_rename_merge'] ?? 0),
+                    (int) ($season['updated'] ?? 0),
+                    (int) ($season['skipped_not_evergreen'] ?? 0),
+                    (int) ($season['unchanged'] ?? 0)
+                );
+            }
             if ($girls_only_backfilled > 0) {
                 $message .= ' ' . sprintf(
                     __('Corrected girls-only flag on %d roster row(s).', 'intersoccer-reports-rosters'),
@@ -909,6 +1421,7 @@ function intersoccer_reconcile_rosters($options = []) {
                 'errors' => intval($result['errors'] ?? 0),
                 'warnings' => $result['error_messages'] ?? [],
                 'girls_only_backfilled' => $girls_only_backfilled,
+                'season_signature' => $season,
                 'message' => $message,
             ];
 
@@ -930,20 +1443,49 @@ function intersoccer_reconcile_rosters($options = []) {
 
     error_log('InterSoccer: Starting roster reconciliation');
 
-    $orders = wc_get_orders([
+    $scoped_order_ids = intersoccer_reconcile_normalize_id_list($options['order_ids'] ?? []);
+    $scoped_product_ids = intersoccer_reconcile_normalize_id_list($options['product_ids'] ?? []);
+    $delete_requested = !array_key_exists('delete_obsolete', $options) || !empty($options['delete_obsolete']);
+    $delete_obsolete = $delete_requested
+        && empty($options['date_from']) && empty($options['date_to'])
+        && $scoped_order_ids === [] && $scoped_product_ids === []
+        && empty($options['dry_run']);
+    $dry_run = !empty($options['dry_run']);
+
+    if ($scoped_product_ids !== [] && $scoped_order_ids === []) {
+        $placeholders = implode(',', array_fill(0, count($scoped_product_ids), '%d'));
+        $from_products = $wpdb->get_col($wpdb->prepare(
+            "SELECT DISTINCT order_id FROM {$rosters_table} WHERE product_id IN ({$placeholders}) AND order_id > 0",
+            ...$scoped_product_ids
+        ));
+        $scoped_order_ids = intersoccer_reconcile_normalize_id_list(is_array($from_products) ? $from_products : []);
+    }
+
+    $order_query = [
         'limit' => -1,
         'status' => ['wc-completed', 'wc-processing', 'wc-pending', 'wc-on-hold'],
-    ]);
+    ];
+    if ($scoped_order_ids !== []) {
+        $order_query['include'] = $scoped_order_ids;
+    }
+    $orders = $dry_run ? [] : wc_get_orders($order_query);
+    if (!is_array($orders)) {
+        $orders = [];
+    }
     error_log('InterSoccer: Found ' . count($orders) . ' orders for reconciliation');
 
     $synced = 0;
     $deleted = 0;
+    $synced_order_ids = [];
 
     try {
-        $existing_items = $wpdb->get_col("SELECT order_item_id FROM $rosters_table");
+        $existing_items = $delete_obsolete
+            ? $wpdb->get_col("SELECT order_item_id FROM $rosters_table")
+            : [];
 
         foreach ($orders as $order) {
             $order_id = $order->get_id();
+            $synced_order_ids[] = (int) $order_id;
             if (defined('WP_DEBUG') && WP_DEBUG) {
                 error_log('InterSoccer: Reconciling order during roster reconciliation');
             }
@@ -960,19 +1502,48 @@ function intersoccer_reconcile_rosters($options = []) {
             }
         }
 
-        foreach ($existing_items as $obsolete_item_id) {
-            $wpdb->delete($rosters_table, ['order_item_id' => $obsolete_item_id]);
-            $deleted++;
-            if (defined('WP_DEBUG') && WP_DEBUG) {
-                error_log('InterSoccer: Deleted obsolete roster entry during reconciliation');
+        if ($delete_obsolete) {
+            foreach ($existing_items as $obsolete_item_id) {
+                $wpdb->delete($rosters_table, ['order_item_id' => $obsolete_item_id]);
+                $deleted++;
+                if (defined('WP_DEBUG') && WP_DEBUG) {
+                    error_log('InterSoccer: Deleted obsolete roster entry during reconciliation');
+                }
             }
         }
 
+        $season_opts = [
+            'order_ids' => $scoped_order_ids !== [] ? $scoped_order_ids : $synced_order_ids,
+            'product_ids' => $scoped_product_ids,
+            'include_product_siblings' => !empty($options['include_product_siblings']),
+            'dry_run' => $dry_run,
+            'scope_all' => false,
+        ];
+        if ($scoped_order_ids === [] && $scoped_product_ids === []) {
+            $season_opts['scope_all'] = true;
+            $season_opts['order_ids'] = [];
+            $season_opts['product_ids'] = [];
+        }
+        $season = intersoccer_reconcile_roster_season_signatures($season_opts);
+
         error_log('InterSoccer: Reconciliation completed. Synced: ' . $synced . ', Deleted: ' . $deleted);
-        $girls_only_backfilled = function_exists('intersoccer_reconcile_backfill_girls_only_flags')
-            ? intersoccer_reconcile_backfill_girls_only_flags()
-            : 0;
+        $girls_only_backfilled = 0;
+        if (!$dry_run && $scoped_order_ids === [] && $scoped_product_ids === []
+            && function_exists('intersoccer_reconcile_backfill_girls_only_flags')
+        ) {
+            $girls_only_backfilled = intersoccer_reconcile_backfill_girls_only_flags();
+        }
         $message = __('Reconciled rosters: Synced ' . $synced . ' entries, deleted ' . $deleted . ' obsolete ones.', 'intersoccer-reports-rosters');
+        if (!empty($season['needing_rename_merge']) || !empty($season['skipped_not_evergreen']) || !empty($season['updated'])) {
+            $message .= ' ' . sprintf(
+                /* translators: 1: rows needing rename merge, 2: rows changed, 3: rows skipped (not evergreen), 4: unchanged */
+                __('Season/signature: rows needing rename merge %1$d / rows changed %2$d / rows skipped (not evergreen) %3$d / unchanged %4$d.', 'intersoccer-reports-rosters'),
+                (int) ($season['needing_rename_merge'] ?? 0),
+                (int) ($season['updated'] ?? 0),
+                (int) ($season['skipped_not_evergreen'] ?? 0),
+                (int) ($season['unchanged'] ?? 0)
+            );
+        }
         if ($girls_only_backfilled > 0) {
             $message .= ' ' . sprintf(
                 __('Corrected girls-only flag on %d roster row(s).', 'intersoccer-reports-rosters'),
@@ -984,6 +1555,7 @@ function intersoccer_reconcile_rosters($options = []) {
             'synced' => $synced,
             'deleted' => $deleted,
             'girls_only_backfilled' => $girls_only_backfilled,
+            'season_signature' => $season,
             'message' => $message,
         ];
     } catch (Exception $e) {
@@ -1002,94 +1574,15 @@ if (defined('INTERSOCCER_OOP_ACTIVE') && INTERSOCCER_OOP_ACTIVE && function_exis
 } else {
     if (!function_exists('intersoccer_rebuild_rosters_and_reports_ajax')) {
         function intersoccer_rebuild_rosters_and_reports_ajax() {
-            ob_start();
-
-            $nonce_valid = false;
-            if (isset($_POST['nonce'])) {
-                $nonce_valid = wp_verify_nonce(sanitize_text_field($_POST['nonce']), 'intersoccer_rebuild_nonce');
-            } elseif (isset($_POST['intersoccer_rebuild_nonce_field'])) {
-                $nonce_valid = wp_verify_nonce(sanitize_text_field($_POST['intersoccer_rebuild_nonce_field']), 'intersoccer_rebuild_nonce');
-            }
-
-            if (!$nonce_valid) {
-                ob_clean();
-                wp_send_json_error(['message' => __('Security check failed. Please refresh the page and try again.', 'intersoccer-reports-rosters')]);
-            }
-
-            if (!current_user_can('manage_options')) {
-                ob_clean();
-                wp_send_json_error(['message' => __('You do not have permission to rebuild rosters.', 'intersoccer-reports-rosters')]);
-            }
-            if (defined('WP_DEBUG') && WP_DEBUG) {
-                error_log(
-                    'InterSoccer: AJAX rebuild request received with POST keys: '
-                    . implode(',', array_keys($_POST))
-                );
-            }
-
-            try {
-                $result = intersoccer_rebuild_rosters_and_reports();
-                ob_clean();
-                if ($result['status'] === 'success') {
-                    wp_send_json_success([
-                        'inserted' => $result['inserted'],
-                        'message' => __('Rebuild completed. Inserted ' . $result['inserted'] . ' rosters.', 'intersoccer-reports-rosters')
-                    ]);
-                } else {
-                    wp_send_json_error(['message' => __('Rebuild failed: ' . $result['message'], 'intersoccer-reports-rosters')]);
-                }
-            } catch (Exception $e) {
-                error_log('InterSoccer: Rebuild exception: ' . $e->getMessage());
-                ob_clean();
-                wp_send_json_error(['message' => __('Rebuild failed with exception: ' . $e->getMessage(), 'intersoccer-reports-rosters')]);
-            }
+            intersoccer_rr_repair_block_legacy_ajax('rebuild_rosters');
+            return;
         }
     }
 
     if (!function_exists('intersoccer_reconcile_rosters_ajax')) {
         function intersoccer_reconcile_rosters_ajax() {
-            ob_start();
-
-            $nonce_valid = false;
-            if (isset($_POST['nonce'])) {
-                $nonce_valid = wp_verify_nonce(sanitize_text_field($_POST['nonce']), 'intersoccer_reports_rosters_nonce');
-            } elseif (isset($_POST['intersoccer_rebuild_nonce_field'])) {
-                $nonce_valid = wp_verify_nonce(sanitize_text_field($_POST['intersoccer_rebuild_nonce_field']), 'intersoccer_rebuild_nonce');
-            }
-
-            if (!$nonce_valid) {
-                ob_clean();
-                wp_send_json_error(['message' => __('Security check failed. Please refresh the page and try again.', 'intersoccer-reports-rosters')]);
-            }
-
-            if (!current_user_can('manage_options')) {
-                ob_clean();
-                wp_send_json_error(['message' => __('You do not have permission to reconcile rosters.', 'intersoccer-reports-rosters')]);
-            }
-            if (defined('WP_DEBUG') && WP_DEBUG) {
-                error_log(
-                    'InterSoccer: AJAX reconcile request received with POST keys: '
-                    . implode(',', array_keys($_POST))
-                );
-            }
-
-            try {
-                $result = intersoccer_reconcile_rosters();
-                ob_clean();
-                if ($result['status'] === 'success') {
-                    wp_send_json_success([
-                        'message' => $result['message'],
-                        'synced' => $result['synced'],
-                        'deleted' => $result['deleted']
-                    ]);
-                } else {
-                    wp_send_json_error(['message' => $result['message']]);
-                }
-            } catch (Exception $e) {
-                error_log('InterSoccer: Reconcile exception: ' . $e->getMessage());
-                ob_clean();
-                wp_send_json_error(['message' => __('Reconcile failed: ' . $e->getMessage(), 'intersoccer-reports-rosters')]);
-            }
+            intersoccer_rr_repair_block_legacy_ajax('reconcile_rosters');
+            return;
         }
     }
 }
@@ -1319,46 +1812,133 @@ function intersoccer_prepare_roster_entry($order, $item, $order_item_id, $order_
         $start_date = null;
         $end_date = null;
         $event_dates = 'N/A';
-        $season = $raw_order_item_meta['Season'][0] ?? 'N/A';
-        $season_year = null;
-        if ($season !== 'N/A') {
-            $season_year = function_exists('intersoccer_extract_year_from_season')
-                ? intersoccer_extract_year_from_season($season)
-                : (preg_match('/(\d{4})/', $season, $sy_matches) ? intval($sy_matches[1]) : null);
+        $season = 'N/A';
+        foreach (['Season', 'pa_program-season', 'attribute_pa_program-season'] as $season_key) {
+            if (!isset($order_item_meta[$season_key])) {
+                continue;
+            }
+            $season_candidate = $order_item_meta[$season_key];
+            if (is_array($season_candidate)) {
+                $season_candidate = $season_candidate[0] ?? '';
+            }
+            $season_candidate = trim((string) $season_candidate);
+            if ($season_candidate !== '' && $season_candidate !== 'N/A') {
+                $season = $season_candidate;
+                break;
+            }
+        }
+        $camp_parse_year = null;
+        $camp_parse_prefer_program_year = false;
+        if (function_exists('intersoccer_camp_terms_parse_year')) {
+            $program_only = intersoccer_resolve_program_year($order_item_meta, (int) $variation_id, (int) $product_id, '');
+            $camp_parse_prefer_program_year = $program_only !== null;
+            $camp_parse_year = intersoccer_camp_terms_parse_year(
+                $order_item_meta,
+                (int) $variation_id,
+                (int) $product_id,
+                $season !== 'N/A' ? (string) $season : '',
+                (string) $order_date
+            );
+        } else {
+            $season_year = null;
+            if ($season !== 'N/A') {
+                $season_year = function_exists('intersoccer_extract_year_from_season')
+                    ? intersoccer_extract_year_from_season($season)
+                    : (preg_match('/(\d{4})/', $season, $sy_matches) ? intval($sy_matches[1]) : null);
+            }
+            $camp_parse_year = $season_year ?: (int) (date('Y', strtotime((string) $order_date)) ?: date('Y'));
         }
 
-        if ($activity_type === 'Camp' && $camp_terms !== 'N/A') {
-            if (preg_match('/(\w+)-week-\d+-(\w+)-(\d{1,2})-(\w+)-(\d{1,2})-\d+-days/', $camp_terms, $matches)) {
-                $start_month = $matches[2];
-                $start_day = $matches[3];
-                $end_month = $matches[4];
-                $end_day = $matches[5];
-                $year = $season_year ?: (date('Y', strtotime($order_date)) ?: date('Y'));
-                $start_date_obj = DateTime::createFromFormat('F j Y', "$start_month $start_day $year");
-                $end_date_obj = DateTime::createFromFormat('F j Y', "$end_month $end_day $year");
-                if ($start_date_obj && $end_date_obj) {
-                    $start_date = $start_date_obj->format('Y-m-d');
-                    $end_date = $end_date_obj->format('Y-m-d');
-                    $event_dates = "$start_date to $end_date";
-                } else {
-                    error_log("InterSoccer: Date parsing failed for camp_terms $camp_terms (start_month: $start_month, start_day: $start_day, end_month: $end_month, end_day: $end_day, year: $year)");
+        if ($activity_type === 'Camp') {
+            $filled_from_meta = false;
+            $season_for_parse = ($season !== 'N/A') ? (string) $season : '';
+            $terms_for_parse = ($camp_terms !== 'N/A') ? (string) $camp_terms : '';
+            if (function_exists('intersoccer_reports_resolve_camp_schedule')) {
+                list($resolved_start, $resolved_end, $resolved_label, $schedule_source) = intersoccer_reports_resolve_camp_schedule(
+                    (int) $variation_id,
+                    (int) $order_item_id,
+                    $terms_for_parse,
+                    $season_for_parse
+                );
+                if (($schedule_source === 'variation_meta' || $schedule_source === 'order_item_meta')
+                    && !empty($resolved_start)
+                    && $resolved_start !== '1970-01-01'
+                ) {
+                    $start_date = $resolved_start;
+                    $end_date = !empty($resolved_end) ? $resolved_end : $resolved_start;
+                    $event_dates = !empty($resolved_label) ? $resolved_label : $start_date;
+                    $filled_from_meta = true;
                 }
-            } elseif (preg_match('/(\w+)-week-\d+-(\w+)-(\d{1,2})-(\d{1,2})-\d+-days/', $camp_terms, $matches)) {
-                $month = $matches[2];
-                $start_day = $matches[3];
-                $end_day = $matches[4];
-                $year = $season_year ?: (date('Y', strtotime($order_date)) ?: date('Y'));
-                $start_date_obj = DateTime::createFromFormat('F j Y', "$month $start_day $year");
-                $end_date_obj = DateTime::createFromFormat('F j Y', "$month $end_day $year");
-                if ($start_date_obj && $end_date_obj) {
-                    $start_date = $start_date_obj->format('Y-m-d');
-                    $end_date = $end_date_obj->format('Y-m-d');
-                    $event_dates = "$start_date to $end_date";
-                } else {
-                    error_log("InterSoccer: Date parsing failed for camp_terms $camp_terms (month: $month, start_day: $start_day, end_day: $end_day, year: $year)");
+            }
+            if (!$filled_from_meta && $camp_terms !== 'N/A') {
+                $parsed_start = null;
+                $parsed_end = null;
+                $parsed_label = 'N/A';
+                $used_shared_parser = function_exists('intersoccer_parse_camp_dates_fixed');
+                $regex_matched = false;
+                if ($used_shared_parser) {
+                    $year = $camp_parse_year;
+                    list($parsed_start, $parsed_end, $parsed_label) = intersoccer_parse_camp_dates_fixed(
+                        $camp_terms,
+                        $season_for_parse,
+                        $year,
+                        $camp_parse_prefer_program_year
+                    );
+                } elseif (preg_match('/(\w+)-week-\d+-(\w+)-(\d{1,2})-(\w+)-(\d{1,2})-\d+-days/i', $camp_terms, $matches)) {
+                    $regex_matched = true;
+                    $start_month = $matches[2];
+                    $start_day = $matches[3];
+                    $end_month = $matches[4];
+                    $end_day = $matches[5];
+                    $year = $camp_parse_year;
+                    $start_date_obj = DateTime::createFromFormat('F j Y', "$start_month $start_day $year");
+                    $end_date_obj = DateTime::createFromFormat('F j Y', "$end_month $end_day $year");
+                    if ($start_date_obj && $end_date_obj) {
+                        $parsed_start = $start_date_obj->format('Y-m-d');
+                        $parsed_end = $end_date_obj->format('Y-m-d');
+                        $parsed_label = "$parsed_start to $parsed_end";
+                    } else {
+                        error_log("InterSoccer: Date parsing failed for camp_terms $camp_terms (start_month: $start_month, start_day: $start_day, end_month: $end_month, end_day: $end_day, year: $year)");
+                    }
+                } elseif (preg_match('/(\w+)-week-\d+-(\w+)-(\d{1,2})-(\d{1,2})-\d+-days/i', $camp_terms, $matches)) {
+                    $regex_matched = true;
+                    $month = $matches[2];
+                    $start_day = $matches[3];
+                    $end_day = $matches[4];
+                    $year = $camp_parse_year;
+                    $start_date_obj = DateTime::createFromFormat('F j Y', "$month $start_day $year");
+                    $end_date_obj = DateTime::createFromFormat('F j Y', "$month $end_day $year");
+                    if ($start_date_obj && $end_date_obj) {
+                        $parsed_start = $start_date_obj->format('Y-m-d');
+                        $parsed_end = $end_date_obj->format('Y-m-d');
+                        $parsed_label = "$parsed_start to $parsed_end";
+                    } else {
+                        error_log("InterSoccer: Date parsing failed for camp_terms $camp_terms (month: $month, start_day: $start_day, end_day: $end_day, year: $year)");
+                    }
+                } elseif (preg_match('/(?:^|[^a-z0-9])week-(\d+)-([a-z]+)-(\d{1,2})-(?:([a-z]+)-)?(\d{1,2})-(\d+)-days?(?:-[a-z]+)?/i', $camp_terms, $matches)) {
+                    $regex_matched = true;
+                    $month = $matches[2];
+                    $start_day = $matches[3];
+                    $end_month = (isset($matches[4]) && $matches[4] !== '') ? $matches[4] : $month;
+                    $end_day = $matches[5];
+                    $year = $camp_parse_year;
+                    $start_date_obj = DateTime::createFromFormat('F j Y', "$month $start_day $year");
+                    $end_date_obj = DateTime::createFromFormat('F j Y', "$end_month $end_day $year");
+                    if ($start_date_obj && $end_date_obj) {
+                        $parsed_start = $start_date_obj->format('Y-m-d');
+                        $parsed_end = $end_date_obj->format('Y-m-d');
+                        $parsed_label = "$parsed_start to $parsed_end";
+                    } else {
+                        error_log("InterSoccer: Date parsing failed for camp_terms $camp_terms (month: $month, start_day: $start_day, end_month: $end_month, end_day: $end_day, year: $year)");
+                    }
                 }
-            } else {
-                error_log("InterSoccer: Regex failed to match camp_terms $camp_terms");
+                if (!empty($parsed_start) && $parsed_start !== '1970-01-01') {
+                    $start_date = $parsed_start;
+                    $end_date = !empty($parsed_end) ? $parsed_end : $parsed_start;
+                    $event_dates = !empty($parsed_label) ? $parsed_label : ($start_date . ' to ' . $end_date);
+                } elseif ($used_shared_parser || !$regex_matched) {
+                    error_log("InterSoccer: Regex failed to match camp_terms $camp_terms");
+                }
             }
         } elseif ($activity_type === 'Tournament') {
             // For tournaments, get date from product attribute pa_date or Date
@@ -1496,10 +2076,23 @@ function intersoccer_prepare_roster_entry($order, $item, $order_item_id, $order_
                 
                 // If the date doesn't have a year, try to extract it from the season
                 if (!preg_match('/\d{4}/', $tournament_date)) {
-                    // No year in date string, try to extract from season
-                    // Handle French season names: "Automne 2025", "Printemps 2025", etc.
-                    if (preg_match('/(\d{4})/', $season, $matches)) {
+                    // No year in the date string. Program Year, then Season text.
+                    $year = null;
+                    if (function_exists('intersoccer_resolve_program_year')) {
+                        $resolved_year = intersoccer_resolve_program_year(
+                            $order_item_meta,
+                            (int) $variation_id,
+                            (int) $product_id,
+                            (string) $season
+                        );
+                        if ($resolved_year !== null) {
+                            $year = (string) $resolved_year;
+                        }
+                    }
+                    if ($year === null && preg_match('/(\d{4})/', $season, $matches)) {
                         $year = $matches[1];
+                    }
+                    if ($year !== null) {
                         // Try different formats: with day name, without day name
                         if (preg_match('/^[A-Z][a-z]+\s+\d+\s+[A-Za-zàâäéèêëïîôùûüÿç]+$/', $tournament_date)) {
                             // Format: "Dimanche 14 décembre" - add year at the end
@@ -1690,7 +2283,13 @@ function intersoccer_prepare_roster_entry($order, $item, $order_item_id, $order_
             'city' => $city,
             'canton_region' => $canton_region,
             'product_id' => $product_id,
+            'variation_id' => $variation_id,
             'start_date' => $start_date, // Include date for tournament signature generation
+            'Year' => $order_item_meta['Year'] ?? '',
+            'program_year' => $order_item_meta['program_year'] ?? ($order_item_meta['Year'] ?? ''),
+            'pa_program-year' => $order_item_meta['pa_program-year'] ?? '',
+            'attribute_pa_program-year' => $order_item_meta['attribute_pa_program-year'] ?? '',
+            'Program Year' => $order_item_meta['Program Year'] ?? '',
         ];
         
         $normalized_event_data = intersoccer_normalize_event_data_for_signature($event_data_to_normalize);
@@ -1956,178 +2555,18 @@ function intersoccer_upgrade_database() {
 
 // AJAX handlers unchanged
 function intersoccer_upgrade_database_ajax() {
-    check_ajax_referer('intersoccer_rebuild_nonce', 'nonce');
-    if (!current_user_can('manage_options')) {
-        wp_send_json_error(__('You do not have permission to upgrade the database.', 'intersoccer-reports-rosters'));
-    }
-    $success = intersoccer_upgrade_database();
-    $version = get_option('intersoccer_db_version', '1.0.0');
-    $engine_label = (defined('INTERSOCCER_OOP_ACTIVE') && INTERSOCCER_OOP_ACTIVE && function_exists('intersoccer_use_oop_for') && intersoccer_use_oop_for('database'))
-        ? __('OOP Migrator', 'intersoccer-reports-rosters')
-        : __('Legacy Migrator', 'intersoccer-reports-rosters');
-
-    if ($success === false) {
-        wp_send_json_error(__('Database upgrade failed. Check logs for details.', 'intersoccer-reports-rosters'));
-    }
-
-    wp_send_json_success([
-        'message' => sprintf(
-            /* translators: 1: current schema version, 2: migration engine */
-            __('Database upgrade completed. Schema version is now %1$s (Engine: %2$s).', 'intersoccer-reports-rosters'),
-            $version,
-            $engine_label
-        ),
-        'version' => $version,
-        'engine' => $engine_label,
-    ]);
+            intersoccer_rr_repair_block_legacy_ajax('upgrade_database');
+        return;
 }
 
 function intersoccer_rebuild_event_signatures_ajax() {
-    error_log('InterSoccer: AJAX rebuild event signatures handler called');
-    
-    ob_start();
-    
-    try {
-        // Check nonce - try both field names (nonce and intersoccer_rebuild_nonce_field)
-        $nonce_check = false;
-        if (isset($_POST['nonce'])) {
-            $nonce_check = check_ajax_referer('intersoccer_rebuild_nonce', 'nonce', false);
-            error_log('InterSoccer: AJAX rebuild - Checking nonce field "nonce": ' . ($nonce_check ? 'valid' : 'invalid'));
-        }
-        if (!$nonce_check && isset($_POST['intersoccer_rebuild_nonce_field'])) {
-            $nonce_check = check_ajax_referer('intersoccer_rebuild_nonce', 'intersoccer_rebuild_nonce_field', false);
-            error_log('InterSoccer: AJAX rebuild - Checking nonce field "intersoccer_rebuild_nonce_field": ' . ($nonce_check ? 'valid' : 'invalid'));
-        }
-        
-        if (!$nonce_check) {
-            error_log('InterSoccer: AJAX rebuild - Nonce check failed. POST data keys: ' . implode(', ', array_keys($_POST)));
-            ob_clean();
-            wp_send_json_error(['message' => __('Security check failed. Please refresh the page and try again.', 'intersoccer-reports-rosters')]);
-            return;
-        }
-        
-        if (!current_user_can('manage_options')) {
-            error_log('InterSoccer: AJAX rebuild - Permission check failed');
-            ob_clean();
-            wp_send_json_error(['message' => __('You do not have permission to rebuild event signatures.', 'intersoccer-reports-rosters')]);
-            return;
-        }
-        
-        error_log('InterSoccer: AJAX rebuild event signatures request received - calling rebuild function');
-
-        $result = intersoccer_rebuild_event_signatures();
-        
-        error_log('InterSoccer: AJAX rebuild - Function returned: ' . json_encode($result));
-        
-        ob_clean();
-        if ($result['status'] === 'success') {
-            wp_send_json_success(['updated' => $result['updated'], 'message' => __('Event signatures rebuilt for ' . $result['updated'] . ' records.', 'intersoccer-reports-rosters')]);
-        } else {
-            wp_send_json_error(['message' => __('Event signature rebuild failed: ' . $result['message'], 'intersoccer-reports-rosters')]);
-        }
-    } catch (Exception $e) {
-        error_log('InterSoccer: Event signature rebuild exception: ' . $e->getMessage());
-        error_log('InterSoccer: Event signature rebuild exception trace: ' . $e->getTraceAsString());
-        ob_clean();
-        wp_send_json_error(['message' => __('Event signature rebuild failed with exception: ' . $e->getMessage(), 'intersoccer-reports-rosters')]);
-    } catch (Error $e) {
-        error_log('InterSoccer: Event signature rebuild fatal error: ' . $e->getMessage());
-        error_log('InterSoccer: Event signature rebuild fatal error trace: ' . $e->getTraceAsString());
-        ob_clean();
-        wp_send_json_error(['message' => __('Event signature rebuild failed with error: ' . $e->getMessage(), 'intersoccer-reports-rosters')]);
-    }
+            intersoccer_rr_repair_block_legacy_ajax('rebuild_event_signatures');
+        return;
 }
 
 function intersoccer_repair_day_presence_ajax() {
-    // Use the same nonce used across roster details AJAX actions.
-    $nonce_ok = false;
-    if (isset($_POST['nonce'])) {
-        $nonce_ok = check_ajax_referer('intersoccer_reports_rosters_nonce', 'nonce', false);
-    }
-
-    if (!$nonce_ok) {
-        wp_send_json_error(['message' => __('Security check failed. Please refresh the page and try again.', 'intersoccer-reports-rosters')]);
-    }
-
-    if (!current_user_can('manage_options')) {
-        wp_send_json_error(['message' => __('You do not have permission to repair day presence.', 'intersoccer-reports-rosters')]);
-    }
-
-    global $wpdb;
-    $rosters_table = $wpdb->prefix . 'intersoccer_rosters';
-
-    $event_signature = isset($_POST['event_signature']) ? sanitize_text_field($_POST['event_signature']) : '';
-    if ($event_signature === '') {
-        wp_send_json_error(['message' => __('Missing event signature.', 'intersoccer-reports-rosters')]);
-    }
-
-
-    // Pull only the columns we need; do not touch event_completed.
-    $rows = $wpdb->get_results(
-        $wpdb->prepare(
-            "SELECT id, booking_type, selected_days, day_presence FROM {$rosters_table} WHERE event_signature = %s",
-            $event_signature
-        ),
-        ARRAY_A
-    );
-
-    if (!is_array($rows) || empty($rows)) {
-        wp_send_json_success([
-            'updated' => 0,
-            'skipped' => 0,
-            'total' => 0,
-            'message' => __('No roster entries found for this event.', 'intersoccer-reports-rosters'),
-        ]);
-    }
-
-    $updated = 0;
-    $skipped = 0;
-
-    foreach ($rows as $row) {
-        $id = (int) ($row['id'] ?? 0);
-        if ($id <= 0) {
-            $skipped++;
-            continue;
-        }
-
-        $new_presence = function_exists('intersoccer_compute_day_presence')
-            ? intersoccer_compute_day_presence($row['booking_type'] ?? '', $row['selected_days'] ?? '')
-            : ['Monday' => 'No', 'Tuesday' => 'No', 'Wednesday' => 'No', 'Thursday' => 'No', 'Friday' => 'No'];
-
-        $new_json = wp_json_encode($new_presence);
-        $old_json = is_string($row['day_presence'] ?? null) ? (string) $row['day_presence'] : '';
-
-        if ($new_json === $old_json) {
-            $skipped++;
-            continue;
-        }
-
-        $result = $wpdb->update(
-            $rosters_table,
-            ['day_presence' => $new_json],
-            ['id' => $id],
-            ['%s'],
-            ['%d']
-        );
-
-        if ($result !== false) {
-            $updated++;
-        } else {
-            $skipped++;
-        }
-    }
-
-    wp_send_json_success([
-        'updated' => $updated,
-        'skipped' => $skipped,
-        'total' => count($rows),
-        'message' => sprintf(
-            /* translators: 1: updated count, 2: total count */
-            __('Repaired day presence for %1$d of %2$d roster entries.', 'intersoccer-reports-rosters'),
-            $updated,
-            count($rows)
-        ),
-    ]);
+            intersoccer_rr_repair_block_legacy_ajax('repair_day_presence');
+        return;
 }
 
 /**

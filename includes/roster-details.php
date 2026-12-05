@@ -15,6 +15,45 @@ if (!defined('ABSPATH')) {
 
 require_once plugin_dir_path(dirname(__FILE__)) . 'includes/roster-data.php';
 
+if (!function_exists('intersoccer_roster_age_outside_group_badge_html')) {
+    /**
+     * Read-time "Age outside group" badge HTML for a roster row object.
+     *
+     * @param object $row Roster row with player_dob, start_date, age_group, customer_id, player_index, gender.
+     * @return string HTML fragment (empty when not outside).
+     */
+    function intersoccer_roster_age_outside_group_badge_html($row): string {
+        $dob_for_age = trim((string) ($row->player_dob ?? ''));
+        $start_for_age = trim((string) ($row->start_date ?? ''));
+        $age_group_for_age = trim((string) ($row->age_group ?? ''));
+        if ($dob_for_age === '' && $start_for_age === '' && $age_group_for_age === '') {
+            return '';
+        }
+
+        $display_first = function_exists('intersoccer_roster_display_first_name')
+            ? intersoccer_roster_display_first_name($row)
+            : ($row->first_name ?? 'Player');
+        $display_last = function_exists('intersoccer_roster_display_last_name')
+            ? intersoccer_roster_display_last_name($row)
+            : ($row->last_name ?? 'Name');
+
+        $age_check_player = new \InterSoccer\ReportsRosters\Data\Models\Player([
+            'customer_id' => (int) ($row->customer_id ?? 1),
+            'player_index' => (int) ($row->player_index ?? 0),
+            'first_name' => (string) ($display_first !== 'N/A' ? $display_first : 'Player'),
+            'last_name' => (string) ($display_last !== 'N/A' ? $display_last : 'Name'),
+            'dob' => $dob_for_age,
+            'gender' => (string) ($row->gender ?? 'male'),
+        ]);
+
+        if ($age_check_player->ageGroupStatusAt($age_group_for_age, $start_for_age !== '' ? $start_for_age : null) !== 'outside') {
+            return '';
+        }
+
+        return ' <span class="roster-badge roster-badge--age-outside">' . esc_html__('Age outside group', 'intersoccer-reports-rosters') . '</span>';
+    }
+}
+
 if (!function_exists('intersoccer_user_can_view_roster_admin')) {
     /**
      * Rosters, other events, birthdays, and roster details.
@@ -242,19 +281,6 @@ function intersoccer_get_roster_details_url_for_order_item($order_item_id) {
         $resolved_sig = intersoccer_roster_row_resolve_event_signature_for_url($anchor);
         if ($resolved_sig !== '') {
             $anchor['event_signature'] = $resolved_sig;
-            $anchor_id = (int) ($anchor['id'] ?? 0);
-            if ($anchor_id > 0 && empty(trim((string) ($rows[0]['event_signature'] ?? '')))) {
-                global $wpdb;
-                if (isset($wpdb) && is_object($wpdb)) {
-                    $wpdb->update(
-                        $table,
-                        ['event_signature' => $resolved_sig],
-                        ['id' => $anchor_id],
-                        ['%s'],
-                        ['%d']
-                    );
-                }
-            }
         }
     }
 
@@ -463,6 +489,168 @@ function intersoccer_fetch_roster_sibling_candidates_for_consolidation(array $an
 }
 
 /**
+ * Venue stored on the variation being viewed (attribute), not a roster row.
+ *
+ * @param int $variation_id
+ * @return string Raw attribute value, or empty when it cannot be read.
+ */
+function intersoccer_roster_details_variation_venue($variation_id) {
+    $variation_id = (int) $variation_id;
+    if ($variation_id <= 0) {
+        return '';
+    }
+
+    $raw = '';
+    if (function_exists('wc_get_product')) {
+        $product = wc_get_product($variation_id);
+        if ($product && method_exists($product, 'get_attribute')) {
+            $attr = $product->get_attribute('pa_intersoccer-venues');
+            if (is_array($attr)) {
+                $attr = implode(', ', array_map('trim', $attr));
+            }
+            $raw = trim((string) $attr);
+        }
+    }
+    if ($raw === '' && function_exists('get_post_meta')) {
+        $meta = get_post_meta($variation_id, 'attribute_pa_intersoccer-venues', true);
+        if (is_array($meta)) {
+            $meta = implode(', ', array_map('trim', $meta));
+        }
+        $raw = trim((string) $meta);
+    }
+    if ($raw === '' || strcasecmp($raw, 'N/A') === 0) {
+        return '';
+    }
+
+    return $raw;
+}
+
+/**
+ * Page-title venue for the event being viewed.
+ *
+ * Prefer the variation's own venue over whichever roster row sorts first.
+ * Row objects are not modified.
+ *
+ * @param int          $variation_id
+ * @param int[]        $variation_ids
+ * @param array        $rosters
+ * @param string       $request_venue
+ * @param object|null  $fallback_roster
+ * @return string Display label, or empty when none is known.
+ */
+function intersoccer_roster_details_title_venue($variation_id, array $variation_ids, $rosters, $request_venue, $fallback_roster) {
+    $candidate_ids = [];
+    $variation_id = (int) $variation_id;
+    if ($variation_id > 0) {
+        $candidate_ids[] = $variation_id;
+    } else {
+        foreach ($variation_ids as $id) {
+            $id = (int) $id;
+            if ($id > 0) {
+                $candidate_ids[] = $id;
+            }
+        }
+        if ($candidate_ids === [] && is_array($rosters)) {
+            foreach ($rosters as $row) {
+                $id = 0;
+                if (is_object($row)) {
+                    $id = (int) ($row->variation_id ?? 0);
+                } elseif (is_array($row)) {
+                    $id = (int) ($row['variation_id'] ?? 0);
+                }
+                if ($id > 0) {
+                    $candidate_ids[] = $id;
+                }
+            }
+        }
+    }
+    $candidate_ids = array_values(array_unique($candidate_ids));
+
+    $resolved = [];
+    foreach ($candidate_ids as $id) {
+        $from_variation = intersoccer_roster_details_variation_venue($id);
+        if ($from_variation !== '') {
+            $resolved[$from_variation] = true;
+        }
+    }
+
+    $raw = '';
+    if (count($resolved) === 1) {
+        $raw = (string) array_key_first($resolved);
+    }
+    if ($raw === '') {
+        $request_venue = trim((string) $request_venue);
+        if ($request_venue !== '' && strcasecmp($request_venue, 'N/A') !== 0) {
+            $raw = $request_venue;
+        }
+    }
+    if ($raw === '' && is_object($fallback_roster)) {
+        $raw = trim((string) ($fallback_roster->venue ?? ''));
+    }
+    if ($raw === '' || strcasecmp($raw, 'N/A') === 0) {
+        return '';
+    }
+    if (function_exists('intersoccer_get_term_name')) {
+        $named = intersoccer_get_term_name($raw, 'pa_intersoccer-venues');
+        if (is_string($named) && $named !== '' && strcasecmp($named, 'N/A') !== 0) {
+            return $named;
+        }
+    }
+
+    return $raw;
+}
+
+/**
+ * Whether the request names one roster set.
+ *
+ * Order status and listing context are not enough. Without a variation,
+ * event signature, or order line, roster details loads every roster row.
+ *
+ * @param int      $variation_id
+ * @param int[]    $variation_ids
+ * @param int[]    $order_item_ids
+ * @param string   $event_signature
+ * @param string[] $event_signatures
+ * @return bool
+ */
+function intersoccer_roster_details_request_has_selector($variation_id, array $variation_ids, array $order_item_ids, $event_signature, array $event_signatures) {
+    if ((int) $variation_id > 0) {
+        return true;
+    }
+    foreach ($variation_ids as $id) {
+        if ((int) $id > 0) {
+            return true;
+        }
+    }
+    foreach ($order_item_ids as $id) {
+        if ((int) $id > 0) {
+            return true;
+        }
+    }
+    $event_signature = trim((string) $event_signature);
+    if ($event_signature !== '' && strcasecmp($event_signature, 'N/A') !== 0) {
+        return true;
+    }
+    foreach ($event_signatures as $signature) {
+        $signature = trim((string) $signature);
+        if ($signature !== '' && strcasecmp($signature, 'N/A') !== 0) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * English admin notice when roster details has no roster selector.
+ *
+ * @return string
+ */
+function intersoccer_roster_details_missing_selector_notice() {
+    return __('A variation, event signature, or order line is required to open roster details.', 'intersoccer-reports-rosters');
+}
+
+/**
  * Render the roster details page
  */
 function intersoccer_render_roster_details_page() {
@@ -519,6 +707,13 @@ function intersoccer_render_roster_details_page() {
         if (!intersoccer_roster_venues_allowed_for_coach($resolved_venues, $coach_venue_scope)) {
             wp_die(__('Permission denied.', 'intersoccer-reports-rosters'));
         }
+    }
+    if (!intersoccer_roster_details_request_has_selector($variation_id, $variation_ids, $order_item_ids, $event_signature, $event_signatures)) {
+        echo '<div class="wrap">';
+        echo '<h1>' . esc_html__('Roster Details', 'intersoccer-reports-rosters') . '</h1>';
+        echo '<div class="notice notice-warning"><p>' . esc_html(intersoccer_roster_details_missing_selector_notice()) . '</p></div>';
+        echo '</div>';
+        return;
     }
     $age_group = isset($_GET['age_group']) ? sanitize_text_field($_GET['age_group']) : '';
     $times = isset($_GET['times']) ? sanitize_text_field($_GET['times']) : '';
@@ -660,14 +855,19 @@ function intersoccer_render_roster_details_page() {
             $season = $base_roster->season;
         }
     } else {
-        $query = "SELECT r.player_name, r.first_name, r.last_name, r.gender, r.parent_phone, r.parent_email, r.age, r.medical_conditions, r.late_pickup, r.late_pickup_days, r.booking_type, r.course_day, r.shirt_size, r.shorts_size, r.avs_number, r.customer_id, r.player_index, r.order_id, r.day_presence, r.selected_days, r.days_selected, r.event_details, r.order_item_id, r.variation_id, r.age_group, r.activity_type, r.product_name, r.camp_terms, r.venue, r.times, r.product_id, r.girls_only, p.post_date as order_date";
+        $query = "SELECT r.player_name, r.first_name, r.last_name, r.player_dob, r.start_date, r.gender, r.parent_phone, r.parent_email, r.age, r.medical_conditions, r.late_pickup, r.late_pickup_days, r.booking_type, r.course_day, r.shirt_size, r.shorts_size, r.avs_number, r.customer_id, r.player_index, r.order_id, r.day_presence, r.selected_days, r.days_selected, r.event_details, r.order_item_id, r.variation_id, r.age_group, r.activity_type, r.product_name, r.camp_terms, r.venue, r.times, r.product_id, r.girls_only, p.post_date as order_date";
         $query .= " FROM $rosters_table r";
         $query .= " JOIN {$wpdb->posts} p ON r.order_id = p.ID";
 
         $where_clauses = [];
         $query_params = [];
 
-        $where_clauses[] = "p.post_status IN ('wc-completed', 'wc-processing', 'wc-pending', 'wc-on-hold')";
+        $listing_statuses = function_exists('intersoccer_roster_listing_allowed_order_statuses')
+            ? intersoccer_roster_listing_allowed_order_statuses()
+            : ['wc-completed', 'wc-processing', 'wc-pending', 'wc-on-hold'];
+        $status_placeholders = implode(',', array_fill(0, count($listing_statuses), '%s'));
+        $where_clauses[] = "p.post_status IN ({$status_placeholders})";
+        $query_params = array_merge($query_params, $listing_statuses);
 
         if ($is_from_girls_only_page || $girls_only) {
             $where_clauses[] = "r.girls_only = 1";
@@ -707,17 +907,22 @@ function intersoccer_render_roster_details_page() {
             $query_params = array_merge($query_params, $variation_ids);
         }
 
-        if (!empty($event_signatures)) {
+        // Prefer order_item_ids from listing cards so details lists exactly the counted rows.
+        // Signature-only links identify the event without season/facet equality filters.
+        // Old-style links (no ids, no signature) keep venue/day/age/times/season equality.
+        $has_event_signature_scope = !empty($event_signatures)
+            || ($event_signature && $event_signature !== 'N/A');
+        if (!empty($order_item_ids)) {
+            $placeholders = implode(',', array_fill(0, count($order_item_ids), '%d'));
+            $where_clauses[] = "r.order_item_id IN ($placeholders)";
+            $query_params = array_merge($query_params, $order_item_ids);
+        } elseif (!empty($event_signatures)) {
             $placeholders = implode(',', array_fill(0, count($event_signatures), '%s'));
             $where_clauses[] = "r.event_signature IN ($placeholders)";
             $query_params = array_merge($query_params, $event_signatures);
         } elseif ($event_signature && $event_signature !== 'N/A') {
             $where_clauses[] = "r.event_signature = %s";
             $query_params[] = $event_signature;
-        } elseif (!empty($order_item_ids)) {
-            $placeholders = implode(',', array_fill(0, count($order_item_ids), '%d'));
-            $where_clauses[] = "r.order_item_id IN ($placeholders)";
-            $query_params = array_merge($query_params, $order_item_ids);
         } else {
             if ($camp_terms && $camp_terms !== 'N/A') {
                 $where_clauses[] = "r.camp_terms = %s";
@@ -745,7 +950,8 @@ function intersoccer_render_roster_details_page() {
             }
         }
 
-        if ($season && strcasecmp($season, 'N/A') !== 0) {
+        if (!$has_event_signature_scope && empty($order_item_ids)
+            && $season && strcasecmp($season, 'N/A') !== 0) {
             $where_clauses[] = "r.season = %s";
             $query_params[] = $season;
         }
@@ -928,10 +1134,13 @@ function intersoccer_render_roster_details_page() {
     if (function_exists('intersoccer_get_term_name')) {
         $display_age_group = intersoccer_get_term_name($display_age_group, 'pa_age-group');
     }
-    $display_venue = $base_roster->venue ?? '';
-    if (function_exists('intersoccer_get_term_name')) {
-        $display_venue = intersoccer_get_term_name($display_venue, 'pa_intersoccer-venues');
-    }
+    $display_venue = intersoccer_roster_details_title_venue(
+        $variation_id,
+        is_array($variation_ids) ? $variation_ids : [],
+        is_array($rosters) ? $rosters : [],
+        (string) $venue,
+        $base_roster
+    );
     // Only add parentheses if age group is not empty
     $age_group_suffix = !empty($display_age_group) && $display_age_group !== 'N/A'
         ? ' (' . esc_html($display_age_group) . ')'
@@ -1024,7 +1233,9 @@ function intersoccer_render_roster_details_page() {
             ? intersoccer_roster_display_last_name($row)
             : ($row->last_name ?? 'N/A');
         echo '<td' . ($is_unknown ? ' style="font-style: italic; color: red;"' : '') . '>' . esc_html($display_first) . '</td>';
-        echo '<td' . ($is_unknown ? ' style="font-style: italic; color: red;"' : '') . '>' . esc_html($display_last) . '</td>';
+        echo '<td' . ($is_unknown ? ' style="font-style: italic; color: red;"' : '') . '>' . esc_html($display_last);
+        echo intersoccer_roster_age_outside_group_badge_html($row);
+        echo '</td>';
         echo '<td>' . esc_html($row->gender ?? 'N/A') . '</td>';
         echo '<td>' . esc_html($row->parent_phone ?? 'N/A') . '</td>';
         echo '<td>' . esc_html($row->parent_email ?? 'N/A') . '</td>';
@@ -1364,7 +1575,8 @@ function intersoccer_render_roster_details_page() {
     
     echo '<p><strong>' . esc_html__('Event Details', 'intersoccer-reports-rosters') . ':</strong></p>';
     echo '<p>' . esc_html__('Product Name: ', 'intersoccer-reports-rosters') . esc_html($base_roster->product_name ?? 'N/A') . '</p>';
-    echo '<p>' . esc_html__('Venue: ', 'intersoccer-reports-rosters') . esc_html(function_exists('intersoccer_get_term_name') ? intersoccer_get_term_name($base_roster->venue, 'pa_intersoccer-venues') : $base_roster->venue ?? 'N/A') . '</p>';
+    $event_venue_label = $display_venue !== '' ? $display_venue : 'N/A';
+    echo '<p>' . esc_html__('Venue: ', 'intersoccer-reports-rosters') . esc_html($event_venue_label) . '</p>';
     echo '<p>' . esc_html__('Age Group: ', 'intersoccer-reports-rosters') . esc_html(function_exists('intersoccer_get_term_name') ? intersoccer_get_term_name($base_roster->age_group, 'pa_age-group') : $base_roster->age_group ?? 'N/A') . '</p>';
     // Display day/terms based on activity type
     if ($base_roster->activity_type === 'Tournament') {
@@ -1432,17 +1644,28 @@ function intersoccer_render_roster_details_page() {
         $repair_event_signature = $event_signature;
     }
 
-    if (current_user_can('manage_options') && !empty($repair_event_signature)) {
-        echo '<div style="margin-top: 10px;">';
-        echo '<button type="button" class="button button-secondary" id="repair-day-presence-btn" data-event-signature="' . esc_attr($repair_event_signature) . '">';
-        echo esc_html__('Repair Day Presence', 'intersoccer-reports-rosters');
-        echo '</button>';
-        echo '<span id="repair-day-presence-result" style="margin-left: 10px;"></span>';
-        echo '</div>';
+    if (current_user_can('intersoccer_run_repairs') && !empty($repair_event_signature)) {
+        $repair_url = admin_url('admin.php?page=intersoccer-advanced-tools&event_signature=' . rawurlencode((string) $repair_event_signature));
+        echo '<p style="margin-top: 10px;">';
+        echo esc_html__('Day presence repairs run from Advanced tools.', 'intersoccer-reports-rosters');
+        echo ' <a class="button button-secondary" href="' . esc_url($repair_url) . '">';
+        echo esc_html__('Open Advanced tools', 'intersoccer-reports-rosters');
+        echo '</a></p>';
     }
     
     // Add CSS for icon buttons
     echo '<style>
+        .roster-badge--age-outside {
+            display: inline-block;
+            margin-left: 6px;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 11px;
+            font-weight: 600;
+            background: #b45309;
+            color: #fff;
+            vertical-align: middle;
+        }
         .close-roster-btn, .reopen-roster-btn {
             background: #dc3232;
             color: white;
@@ -2195,9 +2418,19 @@ function intersoccer_render_roster_details_page() {
                             }
 
                             const successMsg = response.data.message || '';
+                            let warningsBlock = '';
+                            const postMoveWarnings = response.data.warnings || [];
+                            if (postMoveWarnings.length) {
+                                warningsBlock = '<ul class="isrr-roster-move-post-warnings">';
+                                postMoveWarnings.forEach(function(warningLine) {
+                                    warningsBlock += '<li>' + $('<div>').text(warningLine).html() + '</li>';
+                                });
+                                warningsBlock += '</ul>';
+                            }
                             showRosterMovePanel(
                                 '<p><span class="isrr-roster-move-icon" aria-hidden="true">✓</span>' +
                                 $('<div>').text(successMsg).html() + '</p>' +
+                                warningsBlock +
                                 '<div class="isrr-roster-move-actions"><button type="button" class="button" id="rosterMoveDismiss">' +
                                 $('<div>').text(rosterMoveL10n('dismiss')).html() + '</button></div>',
                                 'status',
