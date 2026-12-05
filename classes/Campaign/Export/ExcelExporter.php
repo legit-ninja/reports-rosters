@@ -48,7 +48,12 @@ class ExcelExporter {
 		$bookings->setTitle('Bookings');
 		$bookings->setCellValue('A1', $name . ' — all bookings');
 		$this->style_title($bookings, 'A1', 13);
-		$bookings->setCellValue('A2', sprintf('Promotion %s – %s', substr($start, 0, 10), substr($end, 0, 16)));
+		$window_header = sprintf('Promotion %s – %s', substr($start, 0, 10), substr($end, 0, 16));
+		$as_of = CampaignReportSections::as_of_note($campaign);
+		if ($as_of !== '') {
+			$window_header .= ' ' . $as_of;
+		}
+		$bookings->setCellValue('A2', $window_header);
 		$this->style_grey($bookings, 'A2');
 
 		$headers = CampaignReportSections::booking_headers();
@@ -119,7 +124,7 @@ class ExcelExporter {
 		$summary->setCellValue('C9', (float) ($base['avg_order_value'] ?? 0));
 		$summary->setCellValue('D9', '=IF(C9=0,"",ROUND(100*(B9-C9)/C9,0))');
 
-		$summary->setCellValue('A10', 'Bookings using a code');
+		$summary->setCellValue('A10', 'Line items using a code');
 		$summary->setCellValue('B10', '=COUNTIF(Bookings!L5:L' . $last_data . ',"Yes")');
 		$summary->setCellValue('A11', 'Female bookings');
 		$summary->setCellValue('B11', '=COUNTIF(Bookings!F5:F' . $last_data . ',"female")');
@@ -136,7 +141,7 @@ class ExcelExporter {
 		$by_day->setTitle('By Day');
 		$by_day->setCellValue('A1', 'By day (promotion period)');
 		$this->style_title($by_day, 'A1', 13);
-		$day_headers = ['Date', 'Day', 'Orders', 'Bookings', 'Using code', 'Line revenue (CHF)'];
+		$day_headers = ['Date', 'Day', 'Orders', 'Bookings', 'Orders using a code', 'Line revenue (CHF)'];
 		foreach ($day_headers as $i => $h) {
 			$coord = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i + 1) . '3';
 			$by_day->setCellValue($coord, $h);
@@ -181,6 +186,11 @@ class ExcelExporter {
 		$nr = 4;
 		$note_rows = [
 			['Window', sprintf('Promotion %s to %s.', $start, $end)],
+		];
+		if ($as_of !== '') {
+			$note_rows[] = ['As of', $as_of];
+		}
+		$note_rows = array_merge($note_rows, [
 			[
 				'Booking count',
 				sprintf(
@@ -198,7 +208,7 @@ class ExcelExporter {
 			['Revenue basis', (string) ($campaign['revenue_basis'] ?? 'order totals')],
 			['Business age', CampaignReportSections::BUSINESS_AGE_FOOTNOTE],
 			['Attribution', CampaignReportSections::attribution_limitation($payload)],
-		];
+		]);
 		foreach ((array) ($payload['data_notes'] ?? []) as $note) {
 			if (is_array($note)) {
 				$note_rows[] = [(string) ($note['topic'] ?? ''), (string) ($note['detail'] ?? '')];
@@ -457,10 +467,7 @@ class ExcelExporter {
 		foreach ((array) ($demand['by_week'] ?? []) as $key => $drow) {
 			$drow = (array) $drow;
 			$raw_key = (string) ($drow['key'] ?? $key);
-			$label = preg_match('/^(summer|autumn|winter|easter)/i', $raw_key, $m)
-				? ucfirst(strtolower($m[1]))
-				: (string) ($drow['label'] ?? $key);
-			$label = CampaignReportSections::display_season($label);
+			$label = CampaignReportSections::week_season_label($raw_key, (string) ($drow['label'] ?? $key));
 			if (!isset($rev_by_label[$label])) {
 				$rev_by_label[$label] = 0.0;
 			}
