@@ -47,6 +47,13 @@ class Database {
      * @var int
      */
     private $transaction_level = 0;
+
+    /**
+     * When true, a nested ROLLBACK TO SAVEPOINT failed; outer COMMIT must become ROLLBACK.
+     *
+     * @var bool
+     */
+    private $transaction_rollback_only = false;
     
     /**
      * Table schema definitions
@@ -196,22 +203,38 @@ class Database {
      * 
      * @return bool Success status
      */
+    /**
+     * @param int $level Nesting level (1 = outermost).
+     */
+    private function savepoint_name(int $level): string {
+        return 'intersoccer_sp_' . $level;
+    }
+
     public function begin_transaction() {
         try {
             if ($this->transaction_level === 0) {
+                $this->transaction_rollback_only = false;
                 $result = $this->wpdb->query('START TRANSACTION');
                 if ($result === false) {
                     throw new DatabaseException('Failed to start transaction: ' . $this->wpdb->last_error);
                 }
                 $this->logger->debug('Database transaction started');
+            } else {
+                $next_level = $this->transaction_level + 1;
+                $savepoint = $this->savepoint_name($next_level);
+                $result = $this->wpdb->query('SAVEPOINT ' . $savepoint);
+                if ($result === false) {
+                    throw new DatabaseException('Failed to create savepoint: ' . $this->wpdb->last_error);
+                }
+                $this->logger->debug('Database savepoint created', ['savepoint' => $savepoint]);
             }
-            
+
             $this->transaction_level++;
             $this->logger->debug('Transaction nesting level: ' . $this->transaction_level);
-            
+
             return true;
-            
-        } catch (\Exception $e) {
+
+        } catch (\Throwable $e) {
             $this->logger->error('Failed to begin transaction', [
                 'error' => $e->getMessage(),
                 'level' => $this->transaction_level
@@ -231,21 +254,51 @@ class Database {
                 $this->logger->warning('Attempt to commit without active transaction');
                 return false;
             }
-            
-            $this->transaction_level--;
-            
-            if ($this->transaction_level === 0) {
+
+            $committing_level = $this->transaction_level;
+
+            if ($this->transaction_rollback_only) {
+                if ($committing_level === 1) {
+                    $result = $this->wpdb->query('ROLLBACK');
+                    if ($result === false) {
+                        throw new DatabaseException('Failed to rollback transaction: ' . $this->wpdb->last_error);
+                    }
+                    $this->transaction_level = 0;
+                    $this->transaction_rollback_only = false;
+                    $this->logger->error(
+                        'Commit refused after failed savepoint rollback; outer transaction rolled back'
+                    );
+                    return false;
+                }
+
+                $this->logger->error('Commit refused while transaction is rollback-only');
+                return false;
+            }
+
+            if ($committing_level === 1) {
+                // Keep level at 1 until COMMIT succeeds so a failed COMMIT still matches an open
+                // outer transaction for rollback_transaction() (transaction() catch path).
                 $result = $this->wpdb->query('COMMIT');
                 if ($result === false) {
                     throw new DatabaseException('Failed to commit transaction: ' . $this->wpdb->last_error);
                 }
+                $this->transaction_level = 0;
+                $this->transaction_rollback_only = false;
                 $this->logger->debug('Database transaction committed');
+            } else {
+                $savepoint = $this->savepoint_name($committing_level);
+                $result = $this->wpdb->query('RELEASE SAVEPOINT ' . $savepoint);
+                if ($result === false) {
+                    throw new DatabaseException('Failed to release savepoint: ' . $this->wpdb->last_error);
+                }
+                $this->transaction_level--;
+                $this->logger->debug('Database savepoint released', ['savepoint' => $savepoint]);
             }
-            
+
             $this->logger->debug('Transaction nesting level: ' . $this->transaction_level);
             return true;
-            
-        } catch (\Exception $e) {
+
+        } catch (\Throwable $e) {
             $this->logger->error('Failed to commit transaction', [
                 'error' => $e->getMessage(),
                 'level' => $this->transaction_level
@@ -260,29 +313,58 @@ class Database {
      * @return bool Success status
      */
     public function rollback_transaction() {
+        if ($this->transaction_level <= 0) {
+            $this->logger->warning('Attempt to rollback without active transaction');
+            return false;
+        }
+
+        $level_at_start = $this->transaction_level;
         try {
-            if ($this->transaction_level <= 0) {
-                $this->logger->warning('Attempt to rollback without active transaction');
-                return false;
+            if ($level_at_start === 1) {
+                $result = $this->wpdb->query('ROLLBACK');
+                if ($result === false) {
+                    throw new DatabaseException('Failed to rollback transaction: ' . $this->wpdb->last_error);
+                }
+                $this->logger->info('Database transaction rolled back');
+            } else {
+                $savepoint = $this->savepoint_name($level_at_start);
+                $result = $this->wpdb->query('ROLLBACK TO SAVEPOINT ' . $savepoint);
+                if ($result === false) {
+                    throw new DatabaseException('Failed to rollback to savepoint: ' . $this->wpdb->last_error);
+                }
+                $this->logger->info('Database transaction rolled back to savepoint', ['savepoint' => $savepoint]);
             }
-            
-            $result = $this->wpdb->query('ROLLBACK');
-            if ($result === false) {
-                throw new DatabaseException('Failed to rollback transaction: ' . $this->wpdb->last_error);
-            }
-            
-            $this->transaction_level = 0;
-            $this->logger->info('Database transaction rolled back');
-            
+
             return true;
-            
-        } catch (\Exception $e) {
+
+        } catch (\Throwable $e) {
+            if ($level_at_start > 1) {
+                $this->transaction_rollback_only = true;
+            }
             $this->logger->error('Failed to rollback transaction', [
                 'error' => $e->getMessage(),
                 'level' => $this->transaction_level
             ]);
             return false;
+        } finally {
+            if ($level_at_start === 1) {
+                $this->transaction_level = 0;
+            } else {
+                $this->transaction_level = $level_at_start - 1;
+            }
+            if ($this->transaction_level === 0) {
+                $this->transaction_rollback_only = false;
+            }
         }
+    }
+
+    /**
+     * Current transaction nesting level (0 = no open transaction on this connection).
+     *
+     * @return int
+     */
+    public function get_transaction_level(): int {
+        return $this->transaction_level;
     }
     
     /**
@@ -298,8 +380,15 @@ class Database {
         
         try {
             $result = $callback($this);
-            
-            if ($result === false || $this->wpdb->last_error) {
+
+            if ($result === false) {
+                throw new DatabaseException(
+                    'Operation failed'
+                    . ($this->wpdb->last_error ? ': ' . $this->wpdb->last_error : '')
+                );
+            }
+
+            if ($this->wpdb->last_error) {
                 throw new DatabaseException('Operation failed: ' . $this->wpdb->last_error);
             }
             
@@ -309,8 +398,18 @@ class Database {
             
             return $result;
             
-        } catch (\Exception $e) {
-            $this->rollback_transaction();
+        } catch (\Throwable $e) {
+            $rollback_ok = $this->rollback_transaction();
+            $level_after_rollback = $this->get_transaction_level();
+            // Clear stale wpdb errors only after a successful nested savepoint rollback so an
+            // outer callback can continue; leave last_error intact when the outer tx failed.
+            if ($rollback_ok
+                && $level_after_rollback > 0
+                && !$this->transaction_rollback_only
+                && isset($this->wpdb->last_error)
+            ) {
+                $this->wpdb->last_error = '';
+            }
             $this->logger->error('Transaction failed and rolled back', [
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString()
@@ -546,8 +645,13 @@ class Database {
                 }
             }
             
-            // Sanitize and validate data
+            // Sanitize and validate data. A null program year is the column default.
             $sanitized_data = $this->sanitize_roster_data($data);
+            if ($this->roster_program_year_column_ready()) {
+                $this->pull_null_program_year($sanitized_data);
+            } else {
+                unset($sanitized_data['program_year']);
+            }
             
             // Check for duplicate entry
             if ($this->roster_entry_exists($data['order_id'], $data['order_item_id'], $data['player_index'] ?? 0)) {
@@ -598,6 +702,12 @@ class Database {
             
             // Sanitize data
             $sanitized_data = $this->sanitize_roster_data($data);
+            $clear_program_year = false;
+            if ($this->roster_program_year_column_ready()) {
+                $clear_program_year = $this->pull_null_program_year($sanitized_data);
+            } else {
+                unset($sanitized_data['program_year']);
+            }
             
             // Determine where clause
             if (isset($data['id'])) {
@@ -612,10 +722,16 @@ class Database {
                 unset($sanitized_data['order_id'], $sanitized_data['order_item_id'], $sanitized_data['player_index']);
             }
             
-            $result = $this->wpdb->update($table_name, $sanitized_data, $where);
-            
-            if ($result === false) {
-                throw new DatabaseException('Update failed: ' . $this->wpdb->last_error);
+            $result = 0;
+            if ($sanitized_data !== []) {
+                $result = $this->wpdb->update($table_name, $sanitized_data, $where);
+                if ($result === false) {
+                    throw new DatabaseException('Update failed: ' . $this->wpdb->last_error);
+                }
+            }
+
+            if ($clear_program_year) {
+                $this->clear_program_year_where($table_name, $where);
             }
             
             $this->logger->debug('Roster entry updated', [
@@ -682,6 +798,9 @@ class Database {
             $where_values = [];
             
             foreach ($filters as $field => $value) {
+                if ($field === 'program_year' && !$this->roster_program_year_column_ready()) {
+                    continue;
+                }
                 if (is_array($value)) {
                     $placeholders = implode(',', array_fill(0, count($value), '%s'));
                     $where_conditions[] = "{$field} IN ({$placeholders})";
@@ -753,6 +872,9 @@ class Database {
      * @return string[]
      */
     public function get_listing_allowed_order_statuses() {
+        if (function_exists('intersoccer_roster_listing_allowed_order_statuses')) {
+            return intersoccer_roster_listing_allowed_order_statuses();
+        }
         return ['wc-completed', 'wc-processing', 'wc-pending', 'wc-on-hold'];
     }
 
@@ -778,6 +900,13 @@ class Database {
         try {
             $table_name = $this->wpdb->prefix . 'intersoccer_rosters';
             $posts_table = $this->wpdb->posts;
+            $program_year_ready = $this->roster_program_year_column_ready();
+            if (!$program_year_ready) {
+                unset($filters['program_year']);
+                if (!empty($options['distinct_program_year'])) {
+                    return [];
+                }
+            }
 
             $allowed_fields = [
                 'activity_type',
@@ -792,6 +921,7 @@ class Database {
                 'times',
                 'product_id',
                 'variation_id',
+                'program_year',
             ];
 
             $where_conditions = ['r.order_id > 0'];
@@ -799,6 +929,20 @@ class Database {
 
             foreach ($filters as $field => $value) {
                 if (!in_array($field, $allowed_fields, true)) {
+                    continue;
+                }
+                if ($field === 'program_year') {
+                    if (!$program_year_ready) {
+                        continue;
+                    }
+                    $year_clause = $this->listing_program_year_condition($value);
+                    if ($year_clause === null) {
+                        continue;
+                    }
+                    $where_conditions[] = $year_clause['sql'];
+                    if (array_key_exists('value', $year_clause)) {
+                        $where_values[] = $year_clause['value'];
+                    }
                     continue;
                 }
                 $column = 'r.' . $field;
@@ -831,6 +975,11 @@ class Database {
                 $where_values = array_merge($where_values, $excluded_row_statuses);
             }
 
+            // Rows a rebuild keeps for review because their order line is gone are not counted
+            // (#160 review). Missing and failed orders are already excluded by the post_status join.
+            $order_items_table = $this->wpdb->prefix . 'woocommerce_order_items';
+            $where_conditions[] = "EXISTS (SELECT 1 FROM {$order_items_table} oi WHERE oi.order_item_id = r.order_item_id)";
+
             $group_key_expr = "CASE
                 WHEN r.event_signature IS NOT NULL AND r.event_signature != '' THEN r.event_signature
                 ELSE CONCAT(
@@ -844,9 +993,17 @@ class Database {
                 )
             END";
 
-            // Allow large GROUP_CONCAT for order_item_ids / variation_ids on busy events.
             $this->wpdb->query('SET SESSION group_concat_max_len = 1000000');
 
+            if (!empty($options['distinct_program_year']) && $program_year_ready) {
+                $sql = "
+                    SELECT DISTINCT r.program_year AS program_year
+                    FROM {$table_name} r
+                    INNER JOIN {$posts_table} p ON p.ID = r.order_id
+                    WHERE " . implode(' AND ', $where_conditions) . "
+                ";
+            } else {
+            $program_year_select = $program_year_ready ? 'MAX(r.program_year) AS program_year,' : '';
             $sql = "
                 SELECT
                     {$group_key_expr} AS group_key,
@@ -862,6 +1019,7 @@ class Database {
                     MAX(r.course_day) AS course_day,
                     MAX(r.times) AS times,
                     MAX(r.season) AS season,
+                    {$program_year_select}
                     MAX(r.activity_type) AS activity_type,
                     MAX(r.start_date) AS start_date,
                     MAX(r.end_date) AS end_date,
@@ -875,6 +1033,7 @@ class Database {
                 WHERE " . implode(' AND ', $where_conditions) . "
                 GROUP BY {$group_key_expr}
             ";
+            }
 
             $prepared = $this->wpdb->prepare($sql, $where_values);
             if ($prepared === false || $prepared === null) {
@@ -916,6 +1075,9 @@ class Database {
             $where_values = [];
             
             foreach ($filters as $field => $value) {
+                if ($field === 'program_year' && !$this->roster_program_year_column_ready()) {
+                    continue;
+                }
                 if (is_array($value)) {
                     $placeholders = implode(',', array_fill(0, count($value), '%s'));
                     $where_conditions[] = "{$field} IN ({$placeholders})";
@@ -977,6 +1139,65 @@ class Database {
     }
     
     /**
+     * True when roster SQL may name program_year. Cached for the request.
+     *
+     * @return bool
+     */
+    private function roster_program_year_column_ready() {
+        return function_exists('intersoccer_rosters_program_year_column_exists')
+            && intersoccer_rosters_program_year_column_exists();
+    }
+
+    /**
+     * SQL predicate for the Program Year list filter.
+     * A 4-digit year compares with %d. The request value "unknown" is IS NULL.
+     *
+     * @param mixed $value
+     * @return array{sql:string,value?:int}|null
+     */
+    private function listing_program_year_condition($value) {
+        if (!function_exists('intersoccer_roster_program_year_filter_clause')) {
+            return null;
+        }
+
+        return intersoccer_roster_program_year_filter_clause($value, 'r.program_year');
+    }
+
+    /**
+     * Drop a null program_year so INSERT uses the column default and UPDATE can SET NULL separately.
+     *
+     * @param array<string,mixed> $data
+     * @return bool True when the caller must store SQL NULL.
+     */
+    private function pull_null_program_year(array &$data) {
+        if (!array_key_exists('program_year', $data) || $data['program_year'] !== null) {
+            return false;
+        }
+        unset($data['program_year']);
+        return true;
+    }
+
+    /**
+     * @param array<string,mixed> $where
+     */
+    private function clear_program_year_where($table_name, array $where) {
+        $clauses = [];
+        $values = [];
+        foreach ($where as $column => $value) {
+            $clauses[] = $column . ' = %d';
+            $values[] = (int) $value;
+        }
+        if ($clauses === []) {
+            return;
+        }
+        $sql = "UPDATE {$table_name} SET program_year = NULL WHERE " . implode(' AND ', $clauses);
+        $prepared = $this->wpdb->prepare($sql, $values);
+        if ($prepared) {
+            $this->wpdb->query($prepared);
+        }
+    }
+
+    /**
      * Sanitize roster data
      * 
      * @param array $data Raw data
@@ -1015,6 +1236,7 @@ class Database {
             'booking_type' => 'text',
             'selected_days' => 'text',
             'season' => 'text',
+            'program_year' => 'nullable_year',
             'region' => 'text',
             'city' => 'text',
             'course_day' => 'text',
@@ -1076,6 +1298,16 @@ class Database {
         switch ($type) {
             case 'int':
                 return (int) $value;
+
+            case 'nullable_year':
+                if ($value === null || $value === '') {
+                    return null;
+                }
+                $year = (int) $value;
+                if ($year < 1900 || $year > 2100) {
+                    return null;
+                }
+                return $year;
 
             case 'roster_flag':
                 if ($value === null || $value === '') {
@@ -1145,61 +1377,6 @@ class Database {
         }
         
         return date('Y-m-d', $timestamp);
-    }
-    
-    /**
-     * Rebuild rosters from WooCommerce orders
-     * 
-     * @param array $options Rebuild options
-     * @return array Rebuild results
-     */
-    public function rebuild_rosters(array $options = []) {
-        try {
-            $this->logger->info('Starting roster rebuild process');
-            
-            $results = [
-                'processed' => 0,
-                'inserted' => 0,
-                'updated' => 0,
-                'errors' => 0,
-                'start_time' => current_time('mysql'),
-                'end_time' => null
-            ];
-            
-            // Clear existing data if requested
-            if (isset($options['clear_existing']) && $options['clear_existing']) {
-                $this->logger->info('Clearing existing roster data');
-                $this->wpdb->query("TRUNCATE TABLE {$this->wpdb->prefix}intersoccer_rosters");
-            }
-            
-            // Process orders in transaction
-            $this->transaction(function($db) use (&$results, $options) {
-                // This would integrate with the OrderProcessor service
-                // For now, we'll just update the end time
-                $results['end_time'] = current_time('mysql');
-                return true;
-            });
-            
-            $this->logger->info('Roster rebuild process completed', $results);
-            
-            return $results;
-            
-        } catch (\Exception $e) {
-            $this->logger->error('Roster rebuild process failed', [
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString()
-            ]);
-            
-            return [
-                'processed' => 0,
-                'inserted' => 0,
-                'updated' => 0,
-                'errors' => 1,
-                'start_time' => current_time('mysql'),
-                'end_time' => current_time('mysql'),
-                'error' => $e->getMessage()
-            ];
-        }
     }
     
     /**
@@ -1277,6 +1454,13 @@ class Database {
         return $stats;
     }
     
+    /**
+     * @return Logger|null
+     */
+    public function get_logger() {
+        return $this->logger;
+    }
+
     /**
      * Get WordPress database instance
      * 
