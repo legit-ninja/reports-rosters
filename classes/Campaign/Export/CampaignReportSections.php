@@ -7,11 +7,14 @@
 
 namespace InterSoccer\ReportsRosters\Campaign\Export;
 
+use InterSoccer\ReportsRosters\Campaign\CampaignTimezone;
+
 defined('ABSPATH') or die('Restricted access');
 
 class CampaignReportSections {
 
 	const NAVY = '1F4E5F';
+	const UNRECORDED_SEASON = '(not recorded)';
 	const GREY = '595959';
 	const RED = '9C2A2A';
 	const BUSINESS_AGE_FOOTNOTE = 'InterSoccer has traded 12+ years; comparisons are limited by booking-system data coverage since May 2025, not business age.';
@@ -118,7 +121,7 @@ class CampaignReportSections {
 			$timing_title = 'The timing — a ' . $peak_name . ' finale';
 		}
 		$demand_title = 'Where the demand went';
-		if ($season_label !== '') {
+		if ($season_label !== '' && !self::is_unrecorded_season_label($season_label)) {
 			$demand_title = 'Where the demand went — ' . $season_label;
 		}
 
@@ -140,7 +143,11 @@ class CampaignReportSections {
 			}
 		}
 
+		$as_of = self::as_of_note($campaign);
 		$window_note = self::window_note_paragraph($data_notes, $campaign, $timing);
+		if ($as_of !== '') {
+			$window_note = trim($window_note . ($window_note !== '' ? ' ' : '') . $as_of);
+		}
 		$coded_orders = (int) ($headline['coded_orders'] ?? 0);
 		$coded_pct = $orders > 0 ? (int) round(100 * $coded_orders / $orders) : 0;
 
@@ -203,6 +210,7 @@ class CampaignReportSections {
 				$revenue_basis === 'order_totals' || $revenue_basis === '' ? 'order totals' : $revenue_basis
 			),
 			'window_note' => $window_note,
+			'as_of_note' => $as_of,
 			'exec_summary' => self::exec_summary_paragraphs($headline, $volume, $top_season, $warnings, $name),
 			'headline_rows' => $headline_rows,
 			'volume_prose' => self::volume_prose($headline, $volume),
@@ -291,7 +299,7 @@ class CampaignReportSections {
 		];
 
 		$season = (string) ($top_season['label'] ?? '');
-		$key = $season !== ''
+		$key = ($season !== '' && !self::is_unrecorded_season_label($season))
 			? sprintf('It sold into %s — the largest demand destination in this window — while protecting higher-value commitments.', $season)
 			: 'Families booked higher-value commitments; average order value is the volume/value story to watch.';
 		$paras[] = ['text' => $key, 'style' => 'key'];
@@ -371,7 +379,7 @@ class CampaignReportSections {
 	 * @return array{headers:string[],rows:array<int,string[]>}
 	 */
 	private static function timing_table(array $timing) {
-		$headers = ['Day', 'Orders', 'Bookings', 'Using code', 'Revenue (CHF)'];
+		$headers = ['Day', 'Orders', 'Bookings', 'Orders using a code', 'Revenue (CHF)'];
 		$rows = [];
 		$tot_o = $tot_b = $tot_c = 0;
 		$tot_r = 0.0;
@@ -459,38 +467,61 @@ class CampaignReportSections {
 	 */
 	private static function season_table(array $demand, array $payload) {
 		$headers = ['Season booked', 'Bookings', 'Revenue (CHF)'];
-		$buckets = [];
+		$child = array_values((array) ($payload['child_rows'] ?? []));
+		$bookings = [];
+		$revenue = [];
+		$owners_by_week = [];
+
+		foreach ($child as $r) {
+			$r = (array) $r;
+			$week_key = (string) ($r['camp_week'] ?? '');
+			$label = self::canonical_season_for_booking((string) ($r['season'] ?? ''), $week_key);
+			$bookings[$label] = ($bookings[$label] ?? 0) + 1;
+			if ($week_key !== '') {
+				$owners_by_week[$week_key][$label] = ($owners_by_week[$week_key][$label] ?? 0) + 1;
+			}
+		}
+
 		foreach ((array) ($demand['by_week'] ?? []) as $key => $row) {
 			$row = (array) $row;
-			$label = self::season_from_week_key((string) ($row['key'] ?? $key), (string) ($row['label'] ?? $key));
-			if (!isset($buckets[$label])) {
-				$buckets[$label] = ['bookings' => 0, 'revenue' => 0.0];
-			}
-			$buckets[$label]['bookings'] += (int) ($row['bookings'] ?? 0);
-			$buckets[$label]['revenue'] += (float) ($row['revenue'] ?? 0);
-		}
-		// Prefer child_rows season counts when present (house Excel path).
-		$child = (array) ($payload['child_rows'] ?? []);
-		if ($child) {
-			$from_child = [];
-			foreach ($child as $r) {
-				$r = (array) $r;
-				$label = self::display_season((string) ($r['season'] ?? ''));
-				if (!isset($from_child[$label])) {
-					$from_child[$label] = ['bookings' => 0, 'revenue' => 0.0];
+			$raw_key = (string) ($row['key'] ?? $key);
+			$fallback = (string) ($row['label'] ?? $raw_key);
+			$rev = (float) ($row['revenue'] ?? 0);
+			$week_n = (int) ($row['bookings'] ?? 0);
+
+			if (self::is_course_day_key($raw_key) || self::is_course_day_key($fallback)) {
+				$owners = $owners_by_week[$raw_key] ?? [];
+				if (!$owners && $fallback !== '' && $fallback !== $raw_key) {
+					$owners = $owners_by_week[$fallback] ?? [];
 				}
-				$from_child[$label]['bookings']++;
-			}
-			if ($from_child) {
-				// Keep revenue from week buckets when available; otherwise bookings-only from child.
-				foreach ($from_child as $label => $meta) {
-					if (!isset($buckets[$label])) {
-						$buckets[$label] = ['bookings' => $meta['bookings'], 'revenue' => 0.0];
-					} else {
-						$buckets[$label]['bookings'] = $meta['bookings'];
+				if ($owners) {
+					self::add_shared_revenue($revenue, $owners, $rev);
+				} else {
+					$revenue[self::UNRECORDED_SEASON] = ($revenue[self::UNRECORDED_SEASON] ?? 0.0) + $rev;
+					if (!$child) {
+						$bookings[self::UNRECORDED_SEASON] = ($bookings[self::UNRECORDED_SEASON] ?? 0) + $week_n;
 					}
 				}
+				continue;
 			}
+
+			$label = self::season_from_week_key($raw_key, $fallback);
+			$revenue[$label] = ($revenue[$label] ?? 0.0) + $rev;
+			// Child rows are the booking count. Week buckets only contribute
+			// revenue (and bookings when there is no child-row list).
+			if (!$child) {
+				$bookings[$label] = ($bookings[$label] ?? 0) + $week_n;
+			}
+		}
+
+		$buckets = [];
+		foreach (array_unique(array_merge(array_keys($bookings), array_keys($revenue))) as $label) {
+			$b = (int) ($bookings[$label] ?? 0);
+			$rv = (float) ($revenue[$label] ?? 0);
+			if ($b === 0 && abs($rv) < 0.00001) {
+				continue;
+			}
+			$buckets[$label] = ['bookings' => $b, 'revenue' => $rv];
 		}
 		uasort($buckets, static function ($a, $b) {
 			return $b['bookings'] <=> $a['bookings'];
@@ -510,18 +541,124 @@ class CampaignReportSections {
 	}
 
 	/**
+	 * Split week revenue across the canonical seasons of the bookings in that week.
+	 *
+	 * @param array<string,float> $revenue
+	 * @param array<string,int>   $owners
+	 * @param float                $amount
+	 * @return void
+	 */
+	private static function add_shared_revenue(array &$revenue, array $owners, $amount) {
+		$total = 0;
+		foreach ($owners as $count) {
+			$total += (int) $count;
+		}
+		if ($total <= 0) {
+			$revenue[self::UNRECORDED_SEASON] = ($revenue[self::UNRECORDED_SEASON] ?? 0.0) + (float) $amount;
+			return;
+		}
+		foreach ($owners as $label => $count) {
+			$revenue[$label] = ($revenue[$label] ?? 0.0) + ((float) $amount * ((int) $count / $total));
+		}
+	}
+
+	/**
+	 * @param string $season
+	 * @param string $week_key
+	 * @return string
+	 */
+	private static function canonical_season_for_booking($season, $week_key) {
+		if (!self::is_course_day_key($season)) {
+			$from_season = self::canonical_season_label($season);
+			if (!self::is_unrecorded_season_label($from_season)) {
+				return $from_season;
+			}
+		}
+		if ($week_key !== '' && !self::is_course_day_key($week_key)) {
+			$from_week = self::season_from_week_key($week_key, '');
+			if (!self::is_unrecorded_season_label($from_week)) {
+				return $from_week;
+			}
+		}
+		return self::UNRECORDED_SEASON;
+	}
+
+	/**
+	 * Course-day slugs (course_sunday, course_dimanche, course_mittwou, …) are not seasons.
+	 *
+	 * @param string $raw
+	 * @return bool
+	 */
+	private static function is_course_day_key($raw) {
+		$key = strtolower(trim((string) $raw));
+		$key = str_replace([' ', '-'], '_', $key);
+		return (bool) preg_match('/^course_[a-z]+$/', $key);
+	}
+
+	/**
+	 * @param string $label
+	 * @return bool
+	 */
+	private static function is_unrecorded_season_label($label) {
+		return self::canonical_season_label($label) === self::UNRECORDED_SEASON;
+	}
+
+	/**
+	 * One label for empty / not_recorded / "(not recorded)" / "Not recorded",
+	 * with a trailing year removed so "Easter" and "Easter 2026" match.
+	 *
+	 * @param string $raw
+	 * @return string
+	 */
+	private static function canonical_season_label($raw) {
+		$raw = trim((string) $raw);
+		if ($raw === '' || self::is_course_day_key($raw)) {
+			return self::UNRECORDED_SEASON;
+		}
+		$stripped = preg_replace('/[\s\-_]+(?:19|20)\d{2}\s*$/', '', $raw);
+		$stripped = trim((string) $stripped);
+		$folded = strtolower($stripped);
+		$folded = str_replace(['_', '-'], ' ', $folded);
+		$folded = trim((string) preg_replace('/\s+/', ' ', $folded));
+		$folded = trim($folded, "() \t");
+		if ($folded === '' || $folded === 'not recorded') {
+			return self::UNRECORDED_SEASON;
+		}
+		if (preg_match('/^(summer|autumn|winter|easter|spring)$/', $folded)) {
+			return ucfirst($folded);
+		}
+		if ($stripped !== $raw && $stripped !== '') {
+			return $stripped;
+		}
+		return $raw;
+	}
+
+	/**
 	 * @param string $key
 	 * @param string $fallback
 	 * @return string
 	 */
 	private static function season_from_week_key($key, $fallback) {
-		if (preg_match('/^(summer|autumn|winter|easter)/i', $key, $m)) {
+		$key = (string) $key;
+		$fallback = (string) $fallback;
+		if (self::is_course_day_key($key) || ($fallback !== '' && self::is_course_day_key($fallback))) {
+			return self::UNRECORDED_SEASON;
+		}
+		if (preg_match('/^(summer|autumn|winter|easter|spring)/i', $key, $m)) {
 			return ucfirst(strtolower($m[1]));
 		}
-		if ($key === 'not_recorded' || $key === '') {
-			return 'Not recorded';
-		}
-		return $fallback !== '' ? $fallback : $key;
+		return self::canonical_season_label($fallback !== '' ? $fallback : $key);
+	}
+
+	/**
+	 * Canonical season label for a week bucket (Excel summary revenue rollup).
+	 *
+	 * @param string $key
+	 * @param string $fallback
+	 * @return string
+	 */
+	public static function week_season_label($key, $fallback = '') {
+		return self::season_from_week_key($key, $fallback);
 	}
 
 	/**
@@ -529,11 +666,39 @@ class CampaignReportSections {
 	 * @return string
 	 */
 	public static function display_season($raw) {
-		$raw = trim($raw);
-		if ($raw === '' || $raw === 'not_recorded') {
-			return '(not recorded)';
+		return self::canonical_season_label($raw);
+	}
+
+	/**
+	 * Note when the campaign end is still ahead of site-local now.
+	 * The window stays the campaign start/end. Absent once the end has passed.
+	 *
+	 * @param array<string,mixed> $campaign
+	 * @param string|null         $now_local Y-m-d H:i:s site-local override (tests).
+	 * @return string
+	 */
+	public static function as_of_note(array $campaign, $now_local = null) {
+		$end = trim((string) ($campaign['end'] ?? ''));
+		if ($end === '') {
+			return '';
 		}
-		return $raw;
+		if ($now_local === null) {
+			$now_local = function_exists('current_time') ? (string) current_time('mysql') : gmdate('Y-m-d H:i:s');
+		}
+		$now_local = (string) $now_local;
+		try {
+			$end_dt = CampaignTimezone::parse_local(strlen($end) >= 19 ? substr($end, 0, 19) : $end);
+			$now_dt = CampaignTimezone::parse_local(strlen($now_local) >= 19 ? substr($now_local, 0, 19) : $now_local);
+		} catch (\Exception $e) {
+			return '';
+		}
+		if ($now_dt >= $end_dt) {
+			return '';
+		}
+		return sprintf(
+			'As of %s this window is still open, so figures are incomplete.',
+			$now_dt->format('j F Y')
+		);
 	}
 
 	/**
@@ -544,7 +709,7 @@ class CampaignReportSections {
 	 */
 	private static function demand_prose(array $top, array $table, $bookings) {
 		$out = [];
-		if (($top['bookings'] ?? 0) > 0 && $bookings > 0) {
+		if (($top['bookings'] ?? 0) > 0 && $bookings > 0 && !self::is_unrecorded_season_label((string) ($top['label'] ?? ''))) {
 			$share = (int) round(100 * $top['bookings'] / $bookings);
 			$out[] = [
 				'text' => sprintf(
@@ -788,9 +953,10 @@ class CampaignReportSections {
 				'rest' => ' Peak-day concentration is the usual pattern for short promotions.',
 			];
 		}
-		if (!empty($top_season['label'])) {
+		$season_label = (string) ($top_season['label'] ?? '');
+		if ($season_label !== '' && !self::is_unrecorded_season_label($season_label)) {
 			$recs[] = [
-				'lead' => 'Point creative and inventory at ' . $top_season['label'] . '.',
+				'lead' => 'Point creative and inventory at ' . $season_label . '.',
 				'rest' => ' That was the largest demand destination in this run.',
 			];
 		}
