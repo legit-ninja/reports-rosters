@@ -18,6 +18,7 @@ use InterSoccer\ReportsRosters\Ajax\AjaxHandler;
 use InterSoccer\ReportsRosters\WooCommerce\HooksManager;
 use InterSoccer\ReportsRosters\Services\CacheManager;
 use InterSoccer\ReportsRosters\Campaign\CampaignModule;
+use InterSoccer\ReportsRosters\Services\DailyBfSalesEmail;
 
 // Prevent direct access
 if (!defined('ABSPATH')) {
@@ -34,7 +35,7 @@ final class Plugin {
     /**
      * Plugin version
      */
-    const VERSION = '2.11.2';
+    const VERSION = '2.12.1';
     
     /**
      * Plugin text domain
@@ -279,6 +280,9 @@ final class Plugin {
             
             // Clear any cached data
             $this->cache->clear_all();
+
+            $this->load_daily_bf_sales_email();
+            DailyBfSalesEmail::unschedule();
             
             $this->logger->info('InterSoccer Plugin: Deactivation completed');
             
@@ -304,6 +308,9 @@ final class Plugin {
             $this->load_textdomain();
 
             CampaignModule::boot();
+
+            $this->load_daily_bf_sales_email();
+            DailyBfSalesEmail::register();
             
             $this->initialized = true;
             $this->logger->info('InterSoccer Plugin: Main initialization completed');
@@ -458,10 +465,19 @@ final class Plugin {
      * @return void
      */
     private function load_textdomain() {
-        $locale = determine_locale();
-        $mo_file = $this->plugin_path . 'languages/' . self::TEXT_DOMAIN . '-' . $locale . '.mo';
-        
-        load_textdomain(self::TEXT_DOMAIN, $mo_file);
+        $locale = function_exists('determine_locale') ? determine_locale() : get_locale();
+        $dir = $this->plugin_path . 'languages/';
+        $mo_file = $dir . self::TEXT_DOMAIN . '-' . $locale . '.mo';
+        if (!is_readable($mo_file)) {
+            if (preg_match('/^fr(_|$)/i', (string) $locale)) {
+                $mo_file = $dir . self::TEXT_DOMAIN . '-fr_CH.mo';
+            } elseif (preg_match('/^de(_|$)/i', (string) $locale)) {
+                $mo_file = $dir . self::TEXT_DOMAIN . '-de_CH.mo';
+            }
+        }
+        if (is_readable($mo_file)) {
+            load_textdomain(self::TEXT_DOMAIN, $mo_file);
+        }
         load_plugin_textdomain(self::TEXT_DOMAIN, false, dirname(plugin_basename($this->plugin_file)) . '/languages');
     }
     
@@ -556,6 +572,21 @@ final class Plugin {
     public function is_initialized() {
         return $this->initialized;
     }
+
+    /**
+     * Load the daily sales email class.
+     *
+     * The file lives under includes/ so it is required explicitly. A new class
+     * under classes/ would have to be added to the committed Composer classmap.
+     *
+     * @return void
+     */
+    private function load_daily_bf_sales_email() {
+        $file = $this->plugin_path . 'includes/daily-bf-sales-email.php';
+        if (is_readable($file)) {
+            require_once $file;
+        }
+    }
     
     /**
      * Prevent cloning
@@ -565,5 +596,7 @@ final class Plugin {
     /**
      * Prevent unserialization
      */
-    public function __wakeup() {}
+    public function __wakeup() {
+        throw new \Error('Cannot unserialize singleton');
+    }
 }

@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.12.1 — 2026-12-01
+
+### Added
+- The daily sales workbook orders sheet has a new Town/Venue column (N) after Currency. Columns A–M are unchanged. Each order's value joins the towns and venues of its lines with "; ". A venue that already contains " - " is kept whole, and a line with no venue or city shows Unknown. The HTML City cell takes an explicit line-level City, Ville or Stadt first, then the town from the line venue, then the town from the variation product venue (#246).
+
+### Fixed
+- The daily BF sales email now finds its coupon when the coupon is private, draft, pending or scheduled. Lookup tries the published coupon first, then a case-insensitive title match across those statuses. A trashed or missing coupon is still not found (#250).
+- The daily BF sales email now sends a missed final. If the final was never sent, the send time has passed, and the campaign window has ended, one "Final Daily sales report" goes to the Send to list for the last window day and is marked sent. A failed send is not marked, Enable off stays off, and extending the expiry after a final is marked sent does not send it again (#250).
+- On roster list pages the Program Year export note now sits on its own line after the filter row, so the Program Year dropdown lines up with Season. The text is unchanged (#248).
+
+### Notes
+- Released as a bundle of #246, #248 and #250 (#249). No schema change.
+- The Charts sheet (#244) is not part of this release. Booking Summary and region totals stay at canton level.
+
+## 2.11.30 — 2026-11-30
+
+### Added
+- A stored Program Year filter on roster list pages. Schema 2.5.0 adds the column and index; existing rows are not filled until the backfill is run from Advanced tools. Roster lists and new bookings keep working before that column exists (#245).
+
+### Notes
+- Saved year on a bare page reload is a known follow-up.
+- The tournament export and the Export All Rosters nonce are pre-existing issues, not part of this change.
+- 2027 appears twice in the year options.
+
+## 2.11.25 — 2026-11-25
+
+### Added
+- Capability-gated Advanced tools admin page for roster repairs, with Preview then typed APPLY / GLOBAL / DELETE, JSON backups, and conflict-aware rollback (#240). This includes the season-rename reconcile work from #237.
+
+### Fixed
+- Rebuild selected signatures and Repair Day Presence now show their English validation messages when required scope is missing (#240).
+
 ## 2.11.2 — 2026-11-01
 
 ### Fixed
