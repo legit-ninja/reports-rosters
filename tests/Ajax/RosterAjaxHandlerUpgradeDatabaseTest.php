@@ -20,7 +20,7 @@ class RosterAjaxHandlerUpgradeDatabaseTest extends TestCase {
         $this->assertTrue($payload['success']);
         $this->assertSame(DatabaseMigrator::RESULT_ALREADY_CURRENT, $payload['data']['status']);
         $this->assertStringContainsString('already up to date', strtolower($payload['data']['message']));
-        $this->assertStringContainsString('2.4.0', $payload['data']['message']);
+        $this->assertStringContainsString(DatabaseMigrator::CURRENT_VERSION, $payload['data']['message']);
         $this->assertStringContainsString('no changes', strtolower($payload['data']['message']));
     }
 

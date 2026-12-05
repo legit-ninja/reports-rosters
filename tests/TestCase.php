@@ -17,7 +17,14 @@ abstract class TestCase extends PHPUnitTestCase {
      */
     protected function setUp(): void {
         parent::setUp();
-        
+
+        // Cache gates treat a leftover TRUE as enabled for every later test.
+        // Opt in again after this setup when a test really wants the cache.
+        unset(
+            $GLOBALS['intersoccer_test_pcs_cache_force_enabled'],
+            $GLOBALS['intersoccer_test_winback_cache_force_enabled']
+        );
+
         // Setup global mocks
         $this->setupGlobalMocks();
     }
@@ -49,7 +56,13 @@ abstract class TestCase extends PHPUnitTestCase {
             $GLOBALS['intersoccer_test_wc_order_item_data'],
             $GLOBALS['intersoccer_migrated_items'],
             $GLOBALS['intersoccer_rr_product_type_safe_cache'],
-            $GLOBALS['intersoccer_test_json_success_throws']
+            $GLOBALS['intersoccer_test_json_success_throws'],
+            $GLOBALS['intersoccer_test_wpml_current_language'],
+            $GLOBALS['intersoccer_test_simulate_wc_order_save_pa_rewrite'],
+            $GLOBALS['intersoccer_test_simulate_wc_order_save_moved_item_id'],
+            $GLOBALS['intersoccer_test_simulate_wc_order_save_add_sibling_meta'],
+            $GLOBALS['intersoccer_test_wc_update_order_item_meta_call_counts'],
+            $GLOBALS['intersoccer_test_wc_delete_order_item_meta_call_counts']
         );
         if (function_exists('intersoccer_roster_report_reset_live_order_status_memo')) {
             intersoccer_roster_report_reset_live_order_status_memo();
@@ -58,14 +71,28 @@ abstract class TestCase extends PHPUnitTestCase {
             intersoccer_reset_get_term_by_request_cache();
         }
 
-        Mockery::close();
+        unset($GLOBALS['intersoccer_test_admin_log_insert_callback']);
 
-        global $wpdb;
-        if (class_exists('InterSoccerTestWpdb', false)) {
-            $wpdb = new \InterSoccerTestWpdb();
+        try {
+            Mockery::close();
+        } finally {
+            // close() throws on an unmet count. The next test still needs the
+            // redefinitions, Brain Monkey registry, database, and PHPUnit
+            // teardown cleared, and the unmet count must keep failing this test.
+            if (function_exists('Patchwork\\restoreAll')) {
+                \Patchwork\restoreAll();
+            }
+            if (class_exists(\Brain\Monkey\Container::class, false)) {
+                \Brain\Monkey\Container::instance()->reset();
+            }
+
+            global $wpdb;
+            if (class_exists('InterSoccerTestWpdb', false)) {
+                $wpdb = new \InterSoccerTestWpdb();
+            }
+
+            parent::tearDown();
         }
-
-        parent::tearDown();
     }
     
     /**
@@ -93,6 +120,10 @@ abstract class TestCase extends PHPUnitTestCase {
     protected function createWpdbMock(): \Mockery\MockInterface {
         $wpdb = Mockery::mock('wpdb');
         $wpdb->prefix = 'wp_';
+        $wpdb->last_error = '';
+        $wpdb->shouldReceive('esc_like')->andReturnUsing(function ($text) {
+            return addcslashes((string) $text, '_%\\');
+        });
         $wpdb->shouldReceive('prepare')->andReturnUsing(function($query) {
             $args = func_get_args();
             array_shift($args);

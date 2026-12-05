@@ -58,9 +58,6 @@ function intersoccer_render_advanced_page() {
             <a href="?page=intersoccer-advanced&tab=general" class="nav-tab <?php echo $active_tab === 'general' ? 'nav-tab-active' : ''; ?>">
                 <?php _e('General', 'intersoccer-reports-rosters'); ?>
             </a>
-            <a href="?page=intersoccer-advanced&tab=advanced" class="nav-tab <?php echo $active_tab === 'advanced' ? 'nav-tab-active' : ''; ?>">
-                <?php _e('Advanced', 'intersoccer-reports-rosters'); ?>
-            </a>
             <a href="?page=intersoccer-advanced&tab=roster-sync" class="nav-tab <?php echo $active_tab === 'roster-sync' ? 'nav-tab-active' : ''; ?>">
                 <?php _e('Roster Sync Queue', 'intersoccer-reports-rosters'); ?>
             </a>
@@ -129,78 +126,33 @@ function intersoccer_render_advanced_page() {
                     </tr>
                 </table>
                 <p class="description">
-                    <?php _e('Database operations are in the Advanced tab. The Roster Sync Queue for out-of-sync orders is in its own tab.', 'intersoccer-reports-rosters'); ?>
+                    <?php _e('Schema version is read-only here. Repairs run from Advanced tools. The Roster Sync Queue scan stays on its own tab.', 'intersoccer-reports-rosters'); ?>
                 </p>
             </div>
+        
+                <h2><?php _e('Export Options', 'intersoccer-reports-rosters'); ?></h2>
+                <form method="post" action="<?php echo esc_url(admin_url('admin-ajax.php')); ?>" class="export-form">
+                    <input type="hidden" name="action" value="intersoccer_export_all_rosters">
+                    <input type="hidden" name="export_type" value="all">
+                    <input type="hidden" name="format" value="csv">
+                    <input type="hidden" name="nonce" value="<?php echo esc_attr(wp_create_nonce('intersoccer_export_nonce')); ?>">
+                    <input type="submit" name="export_all_csv" class="button button-primary" value="<?php _e('Export All Rosters (CSV)', 'intersoccer-reports-rosters'); ?>">
+                </form>
+
         <?php endif; ?>
 
         <!-- Advanced Tab -->
         <?php if ($active_tab === 'advanced') : ?>
             <div class="tab-content tab-advanced">
-                <div class="advanced-options settings-section">
-                    <h2><?php _e('Database Management', 'intersoccer-reports-rosters'); ?></h2>
-                    <p><?php _e('Perform database upgrades or maintenance tasks.', 'intersoccer-reports-rosters'); ?></p>
-                    <form id="intersoccer-upgrade-form" method="post" action="<?php echo esc_url(admin_url('admin-ajax.php')); ?>" class="upgrade-form">
-                        <input type="hidden" name="action" value="intersoccer_upgrade_database">
-                        <?php wp_nonce_field('intersoccer_rebuild_nonce', 'nonce'); ?>
-                        <input type="submit" name="upgrade_database" class="button button-primary" value="<?php _e('Upgrade Database', 'intersoccer-reports-rosters'); ?>" onclick="return confirm('<?php echo esc_js(__('This will modify the database structure and backfill data. Are you sure?', 'intersoccer-reports-rosters')); ?>');">
-                    </form>
-                    <div id="intersoccer-rebuild-status" class="intersoccer-upgrade-status" role="status" aria-live="polite" style="display:none;margin-top:8px;"></div>
-                    <p><?php _e('Note: This action adds new columns (e.g., financial fields, girls_only) and backfills data. Use with caution.', 'intersoccer-reports-rosters'); ?></p>
-                </div>
-                <div class="rebuild-options">
-                    <h2><?php _e('Roster Management', 'intersoccer-reports-rosters'); ?></h2>
-                    <form id="intersoccer-process-processing-form" method="post" action="">
-                        <?php wp_nonce_field('intersoccer_rebuild_nonce', 'nonce'); ?>
-                        <input type="hidden" name="action" value="intersoccer_process_existing_orders">
-                        <button type="submit" class="button button-secondary" id="intersoccer-process-processing-button"><?php _e('Process Orders', 'intersoccer-reports-rosters'); ?></button>
-                    </form>
-                    <p><?php _e('Note: This will populate missing rosters for existing orders (e.g., processing or on-hold) and complete them if fully populated.', 'intersoccer-reports-rosters'); ?></p>
-                    <form id="intersoccer-reconcile-form" method="post" action="">
-                        <?php wp_nonce_field('intersoccer_reports_rosters_nonce', 'nonce'); ?>
-                        <input type="hidden" name="action" value="intersoccer_reconcile_rosters">
-                        <p>
-                            <label for="intersoccer-reconcile-date-from"><?php _e('Order date from (optional)', 'intersoccer-reports-rosters'); ?></label>
-                            <input type="date" id="intersoccer-reconcile-date-from" name="date_from" value="" />
-                            <label for="intersoccer-reconcile-date-to"><?php _e('to (optional)', 'intersoccer-reports-rosters'); ?></label>
-                            <input type="date" id="intersoccer-reconcile-date-to" name="date_to" value="" />
-                        </p>
-                        <p class="description"><?php _e('Leave both empty to reconcile all orders. Use a date range to only sync orders created in that period and avoid re-opening closed rosters for past events.', 'intersoccer-reports-rosters'); ?></p>
-                        <button type="submit" class="button button-secondary" id="intersoccer-reconcile-button"><?php _e('Reconcile Rosters', 'intersoccer-reports-rosters'); ?></button>
-                    </form>
-                    <p><?php _e('Note: This syncs the rosters table with orders, adding missing entries, updating incomplete data, and removing obsolete ones. Closed or past-event rosters are not re-opened. No order statuses are changed.', 'intersoccer-reports-rosters'); ?></p>
-                    <form id="intersoccer-rebuild-signatures-form" method="post" action="">
-                        <?php wp_nonce_field('intersoccer_rebuild_nonce', 'nonce'); ?>
-                        <input type="hidden" name="action" value="intersoccer_rebuild_event_signatures">
-                        <button type="submit" class="button button-secondary" id="intersoccer-rebuild-signatures-button"><?php _e('Rebuild Event Signatures', 'intersoccer-reports-rosters'); ?></button>
-                    </form>
-                    <p><?php _e('Note: This will regenerate event signatures for all existing rosters to ensure proper grouping across languages.', 'intersoccer-reports-rosters'); ?></p>
-                    <form id="intersoccer-renormalize-language-form" method="post" action="">
-                        <?php wp_nonce_field('intersoccer_rebuild_nonce', 'nonce'); ?>
-                        <input type="hidden" name="action" value="intersoccer_renormalize_roster_language">
-                        <button type="submit" class="button button-secondary" id="intersoccer-renormalize-language-button"><?php _e('Normalize Roster Language (EN)', 'intersoccer-reports-rosters'); ?></button>
-                    </form>
-                    <p><?php _e('Note: Rewrites event-specific roster columns (venue, season, booking type, selected days, etc.) and linked order line-item event metadata to English. Player fields (name, age, medical conditions, etc.) are not changed. Use after migrations run with WPML in French/German.', 'intersoccer-reports-rosters'); ?></p>
-                    <form id="intersoccer-rebuild-form" method="post" action="">
-                        <?php wp_nonce_field('intersoccer_rebuild_nonce', 'nonce'); ?>
-                        <input type="hidden" name="action" value="intersoccer_rebuild_rosters_and_reports">
-                        <button type="submit" class="button button-primary" id="intersoccer-rebuild-button"><?php _e('Rebuild Rosters', 'intersoccer-reports-rosters'); ?></button>
-                    </form>
-                    <p><?php _e('Note: This will recreate the rosters table and repopulate it with current order data.', 'intersoccer-reports-rosters'); ?></p>
-                </div>
-                <div class="export-options">
-                    <h2><?php _e('Export Options', 'intersoccer-reports-rosters'); ?></h2>
-                    <form method="post" action="<?php echo esc_url(admin_url('admin-ajax.php')); ?>" class="export-form">
-                        <input type="hidden" name="action" value="intersoccer_export_all_rosters">
-                        <input type="hidden" name="export_type" value="all">
-                        <input type="hidden" name="format" value="csv">
-                        <input type="hidden" name="nonce" value="<?php echo esc_attr(wp_create_nonce('intersoccer_export_nonce')); ?>">
-                        <input type="hidden" name="debug_user" value="<?php echo esc_attr(get_current_user_id()); ?>">
-                        <input type="submit" name="export_all_csv" class="button button-primary" value="<?php _e('Export All Rosters (CSV)', 'intersoccer-reports-rosters'); ?>">
-                    </form>
-                </div>
-
-                <?php intersoccer_render_placeholder_management_section(); ?>
+                <div class="notice notice-info"><p>
+                    <?php
+                    printf(
+                        /* translators: %s: Advanced tools admin URL */
+                        __('Database upgrades and roster repairs have moved to <a href="%s">Advanced tools</a>.', 'intersoccer-reports-rosters'),
+                        esc_url(admin_url('admin.php?page=intersoccer-advanced-tools'))
+                    );
+                    ?>
+                </p></div>
             </div>
         <?php endif; ?>
 
@@ -225,22 +177,6 @@ function intersoccer_render_advanced_page() {
                         );
                         ?>
                     </p>
-                </div>
-                <div class="settings-section" style="margin-bottom: 24px;">
-                    <h2><?php _e('Financial Attribution Backfill', 'intersoccer-reports-rosters'); ?></h2>
-                    <p><?php _e('Allocate order-level discounts (referral codes, points, coupons, combo fees) and refunds to individual booking line items for accurate financial reports.', 'intersoccer-reports-rosters'); ?></p>
-                    <form id="intersoccer-backfill-financial-form" method="post" action="">
-                        <?php wp_nonce_field('intersoccer_rebuild_nonce', 'nonce'); ?>
-                        <input type="hidden" name="action" value="intersoccer_backfill_financial_attribution">
-                        <p>
-                            <label for="intersoccer-backfill-start-date"><?php _e('Start date', 'intersoccer-reports-rosters'); ?></label>
-                            <input type="date" id="intersoccer-backfill-start-date" name="start_date" value="2024-01-01" />
-                            <label for="intersoccer-backfill-batch-size" style="margin-left: 12px;"><?php _e('Batch size', 'intersoccer-reports-rosters'); ?></label>
-                            <input type="number" id="intersoccer-backfill-batch-size" name="batch_size" value="100" min="1" max="500" style="width: 80px;" />
-                        </p>
-                        <button type="submit" class="button button-secondary" id="intersoccer-backfill-financial-button"><?php _e('Backfill Financial Attribution', 'intersoccer-reports-rosters'); ?></button>
-                    </form>
-                    <p class="description"><?php _e('Runs a dry run first (counts and CHF totals, no writes). Apply runs in batches only after you confirm the dry-run results.', 'intersoccer-reports-rosters'); ?></p>
                 </div>
                 <?php intersoccer_render_signature_verifier_section(); ?>
             </div>
@@ -353,399 +289,6 @@ function intersoccer_render_advanced_page() {
                 return preview || error || unknownError;
             }
             
-            jQuery(document).ready(function($) {
-                console.log('InterSoccer: Advanced page JS loaded');
-                
-                // Rebuild Rosters
-                $('#intersoccer-rebuild-form').on('submit', function(e) {
-                    e.preventDefault();
-                    var $form = $(this);
-                    var $button = $form.find('button[type="submit"]');
-                    
-                    if (!confirm("<?php echo esc_js(__('Are you sure you want to rebuild the rosters table? This will delete all existing data in the table, recreate it from current WooCommerce orders. This is a last resort action and may cause temporary data inconsistencies until completed.', 'intersoccer-reports-rosters')); ?>")) {
-                        return false;
-                    }
-                    
-                    // Persistent notice stays visible until success/error replaces it
-                    showAdminNotice('<?php echo esc_js(__('Starting: Rebuilding rosters... (this may take a few minutes)', 'intersoccer-reports-rosters')); ?>', 'info', { persistent: true });
-                    $button.prop('disabled', true).text('<?php echo esc_js(__('Running...', 'intersoccer-reports-rosters')); ?>');
-                    
-                    $.ajax({
-                        url: ajaxurl,
-                        type: 'POST',
-                        timeout: 180000, // 3 minute timeout for long rebuild operations
-                        data: $form.serialize(),
-                        success: function(response) {
-                            if (response.success) {
-                                showAdminNotice('<?php echo esc_js(__('Finished: ', 'intersoccer-reports-rosters')); ?>' + (response.data.message || '<?php echo esc_js(__('Rosters rebuilt successfully.', 'intersoccer-reports-rosters')); ?>'), 'success');
-                            } else {
-                                showAdminNotice('<?php echo esc_js(__('Failed: ', 'intersoccer-reports-rosters')); ?>' + (response.data.message || '<?php echo esc_js(__('Unknown error occurred.', 'intersoccer-reports-rosters')); ?>'), 'error');
-                            }
-                            $button.prop('disabled', false).text('<?php echo esc_js(__('Rebuild Rosters', 'intersoccer-reports-rosters')); ?>');
-                        },
-                        error: function(xhr, status, error) {
-                            var errorMsg = (status === 'timeout')
-                                ? '<?php echo esc_js(__('Request timed out after 3 minutes. The rebuild may still be running on the server. Please wait and check the rosters table.', 'intersoccer-reports-rosters')); ?>'
-                                : extractAjaxErrorMessage(xhr, status, error);
-                            showAdminNotice('<?php echo esc_js(__('Failed: ', 'intersoccer-reports-rosters')); ?>' + errorMsg, 'error');
-                            $button.prop('disabled', false).text('<?php echo esc_js(__('Rebuild Rosters', 'intersoccer-reports-rosters')); ?>');
-                            console.error('AJAX Error: ', status, error, xhr.responseText);
-                        }
-                    });
-                });
-                
-                // Reconcile Rosters
-                $('#intersoccer-reconcile-form').on('submit', function(e) {
-                    e.preventDefault();
-                    var $form = $(this);
-                    var $button = $form.find('button[type="submit"]');
-                    
-                    if (!confirm("<?php echo esc_js(__('Are you sure you want to reconcile rosters? This will sync data from orders, potentially updating existing entries.', 'intersoccer-reports-rosters')); ?>")) {
-                        return false;
-                    }
-
-                    function runAlignmentBatches(queue, onComplete, isFirstBatch) {
-                        if (!queue || (!queue.prepare && !queue.queue_key) || (!queue.total && !queue.prepare)) {
-                            onComplete(null);
-                            return;
-                        }
-
-                        var batchSize = queue.batch_size || 25;
-                        var payload = {
-                            action: 'intersoccer_reconcile_alignment_batch',
-                            nonce: $form.find('[name="nonce"]').val(),
-                            queue_key: queue.queue_key || '',
-                            batch_size: batchSize
-                        };
-                        if (isFirstBatch || queue.prepare) {
-                            payload.prepare = 1;
-                            payload.year = queue.year || String(new Date().getFullYear());
-                        }
-
-                        $.ajax({
-                            url: ajaxurl,
-                            type: 'POST',
-                            timeout: 0,
-                            data: payload,
-                            success: function(batchResponse) {
-                                if (!batchResponse.success) {
-                                    showAdminNotice('<?php echo esc_js(__('Alignment batch failed: ', 'intersoccer-reports-rosters')); ?>' + ((batchResponse.data && batchResponse.data.message) || ''), 'error');
-                                    onComplete(null);
-                                    return;
-                                }
-
-                                var data = batchResponse.data || {};
-                                if (data.queue_key) {
-                                    queue.queue_key = data.queue_key;
-                                }
-                                if (data.total) {
-                                    queue.total = data.total;
-                                }
-                                queue.prepare = false;
-
-                                var processed = data.processed || 0;
-                                var total = data.total || queue.total || 0;
-                                showAdminNotice(
-                                    '<?php echo esc_js(__('Sync queue alignment: ', 'intersoccer-reports-rosters')); ?>' + processed + '/' + total,
-                                    'info'
-                                );
-
-                                if (data.complete) {
-                                    onComplete(data);
-                                    return;
-                                }
-
-                                runAlignmentBatches(queue, onComplete, false);
-                            },
-                            error: function(xhr, status, error) {
-                                console.error('AJAX Error:', status, error, xhr.responseText);
-                                var errorMsg = extractAjaxErrorMessage(xhr, status, error);
-                                showAdminNotice('<?php echo esc_js(__('Alignment batch failed: ', 'intersoccer-reports-rosters')); ?>' + errorMsg, 'error');
-                                onComplete(null);
-                            }
-                        });
-                    }
-                    
-                    showAdminNotice('<?php echo esc_js(__('Starting: Reconciling rosters...', 'intersoccer-reports-rosters')); ?>', 'info');
-                    $button.prop('disabled', true).text('<?php echo esc_js(__('Running...', 'intersoccer-reports-rosters')); ?>');
-                    
-                    $.ajax({
-                        url: ajaxurl,
-                        type: 'POST',
-                        timeout: 0,
-                        data: $form.serialize(),
-                        success: function(response) {
-                            if (!response.success) {
-                                showAdminNotice('<?php echo esc_js(__('Failed: ', 'intersoccer-reports-rosters')); ?>' + (response.data.message || '<?php echo esc_js(__('Unknown error occurred.', 'intersoccer-reports-rosters')); ?>'), 'error');
-                                $button.prop('disabled', false).text('<?php echo esc_js(__('Reconcile Rosters', 'intersoccer-reports-rosters')); ?>');
-                                return;
-                            }
-
-                            var queue = response.data.alignment_queue || null;
-                            var baseMessage = response.data.message || '<?php echo esc_js(__('Rosters reconciled successfully.', 'intersoccer-reports-rosters')); ?>';
-
-                            if (!queue || !queue.total) {
-                                showAdminNotice('<?php echo esc_js(__('Finished: ', 'intersoccer-reports-rosters')); ?>' + baseMessage, 'success');
-                                $button.prop('disabled', false).text('<?php echo esc_js(__('Reconcile Rosters', 'intersoccer-reports-rosters')); ?>');
-                                return;
-                            }
-
-                            showAdminNotice('<?php echo esc_js(__('Finished reconcile. Starting sync queue alignment...', 'intersoccer-reports-rosters')); ?>', 'info');
-                            runAlignmentBatches(queue, function(batchResult) {
-                                var finalMessage = baseMessage;
-                                if (batchResult && typeof batchResult.mismatch_after !== 'undefined' && batchResult.mismatch_after !== null) {
-                                    finalMessage += ' <?php echo esc_js(__('Sync queue mismatches after alignment:', 'intersoccer-reports-rosters')); ?> ' + batchResult.mismatch_after + '.';
-                                }
-                                if (batchResult && batchResult.stats) {
-                                    finalMessage += ' <?php echo esc_js(__('Fixed:', 'intersoccer-reports-rosters')); ?> ' + ((batchResult.stats.fixed || 0) + (batchResult.stats.partial || 0)) + '.';
-                                }
-                                showAdminNotice('<?php echo esc_js(__('Finished: ', 'intersoccer-reports-rosters')); ?>' + finalMessage, 'success');
-
-                                $button.prop('disabled', false).text('<?php echo esc_js(__('Reconcile Rosters', 'intersoccer-reports-rosters')); ?>');
-                            }, true);
-                        },
-                        error: function(xhr, status, error) {
-                            var errorMsg = extractAjaxErrorMessage(xhr, status, error);
-                            showAdminNotice('<?php echo esc_js(__('Failed: ', 'intersoccer-reports-rosters')); ?>' + errorMsg, 'error');
-                            $button.prop('disabled', false).text('<?php echo esc_js(__('Reconcile Rosters', 'intersoccer-reports-rosters')); ?>');
-                            console.error('AJAX Error: ', status, error, xhr.responseText);
-                        }
-                    });
-                });
-
-                // Backfill financial attribution (dry run first, apply only after confirm)
-                $('#intersoccer-backfill-financial-form').on('submit', function(e) {
-                    e.preventDefault();
-                    var $form = $(this);
-                    var $button = $form.find('button[type="submit"]');
-                    var baseData = $form.serialize();
-                    var buttonLabel = '<?php echo esc_js(__('Backfill Financial Attribution', 'intersoccer-reports-rosters')); ?>';
-
-                    function runDryRun() {
-                        showAdminNotice('<?php echo esc_js(__('Running financial attribution dry run...', 'intersoccer-reports-rosters')); ?>', 'info');
-                        $button.prop('disabled', true).text('<?php echo esc_js(__('Running...', 'intersoccer-reports-rosters')); ?>');
-
-                        $.ajax({
-                            url: ajaxurl,
-                            type: 'POST',
-                            data: baseData,
-                            success: function(response) {
-                                $button.prop('disabled', false).text(buttonLabel);
-                                if (!response.success) {
-                                    showAdminNotice('<?php echo esc_js(__('Failed: ', 'intersoccer-reports-rosters')); ?>' + (response.data && response.data.message ? response.data.message : ''), 'error');
-                                    return;
-                                }
-                                if (!response.data || response.data.dry_run !== true) {
-                                    showAdminNotice('<?php echo esc_js(__('Unexpected response from dry run.', 'intersoccer-reports-rosters')); ?>', 'error');
-                                    return;
-                                }
-
-                                var summary = response.data.summary || response.data;
-                                var orderCount = summary.order_count != null ? summary.order_count : 0;
-                                var gross = summary.gross_chf != null ? summary.gross_chf : 0;
-                                var net = summary.net_chf != null ? summary.net_chf : 0;
-                                var dryMsg = '<?php echo esc_js(__('Dry run:', 'intersoccer-reports-rosters')); ?> '
-                                    + orderCount + ' <?php echo esc_js(__('orders missing attribution. Order subtotal CHF:', 'intersoccer-reports-rosters')); ?> '
-                                    + parseFloat(gross).toFixed(2) + '. <?php echo esc_js(__('Order total CHF (incl. tax, shipping, fees):', 'intersoccer-reports-rosters')); ?> '
-                                    + parseFloat(net).toFixed(2) + '.';
-                                showAdminNotice(dryMsg, 'info');
-
-                                var applyPrompt = '<?php echo esc_js(__('Apply financial attribution backfill for', 'intersoccer-reports-rosters')); ?> '
-                                    + orderCount + ' <?php echo esc_js(__('orders? This may take several batches.', 'intersoccer-reports-rosters')); ?>';
-                                if (!confirm(applyPrompt)) {
-                                    return;
-                                }
-
-                                runApplyBatch();
-                            },
-                            error: function(xhr, status, error) {
-                                console.error('AJAX Error:', status, error, xhr.responseText);
-                                var errorMsg = extractAjaxErrorMessage(xhr, status, error);
-                                showAdminNotice('<?php echo esc_js(__('Failed: ', 'intersoccer-reports-rosters')); ?>' + errorMsg, 'error');
-                                $button.prop('disabled', false).text(buttonLabel);
-                            }
-                        });
-                    }
-
-                    function runApplyBatch() {
-                        showAdminNotice('<?php echo esc_js(__('Backfilling financial attribution...', 'intersoccer-reports-rosters')); ?>', 'info');
-                        $button.prop('disabled', true).text('<?php echo esc_js(__('Running...', 'intersoccer-reports-rosters')); ?>');
-
-                        $.ajax({
-                            url: ajaxurl,
-                            type: 'POST',
-                            data: baseData + '&apply=true&confirm=true',
-                            success: function(response) {
-                                if (!response.success) {
-                                    showAdminNotice('<?php echo esc_js(__('Failed: ', 'intersoccer-reports-rosters')); ?>' + (response.data && response.data.message ? response.data.message : ''), 'error');
-                                    $button.prop('disabled', false).text(buttonLabel);
-                                    return;
-                                }
-
-                                var message = response.data.message || '';
-                                var moreRemaining = response.data.result && response.data.result.more_remaining;
-                                showAdminNotice(message, moreRemaining ? 'info' : 'success');
-
-                                if (moreRemaining) {
-                                    runApplyBatch();
-                                    return;
-                                }
-
-                                $button.prop('disabled', false).text(buttonLabel);
-                            },
-                            error: function(xhr, status, error) {
-                                console.error('AJAX Error:', status, error, xhr.responseText);
-                                var errorMsg = extractAjaxErrorMessage(xhr, status, error);
-                                showAdminNotice('<?php echo esc_js(__('Failed: ', 'intersoccer-reports-rosters')); ?>' + errorMsg, 'error');
-                                $button.prop('disabled', false).text(buttonLabel);
-                            }
-                        });
-                    }
-
-                    runDryRun();
-                });
-                
-                // Normalize roster language to English (batched to avoid PHP timeout)
-                $('#intersoccer-renormalize-language-form').on('submit', function(e) {
-                    e.preventDefault();
-                    var $form = $(this);
-                    var $button = $form.find('button[type="submit"]');
-                    var batchLimit = 40;
-
-                    if (!confirm("<?php echo esc_js(__('Normalize all roster event fields and order item metadata to English? This runs in batches and may take several minutes.', 'intersoccer-reports-rosters')); ?>")) {
-                        return false;
-                    }
-
-                    var totals = { updated: 0, meta_updated: 0, errors: 0 };
-
-                    function runRenormalizeBatch(offset, phase) {
-                        showAdminNotice(
-                            '<?php echo esc_js(__('Normalizing roster language (', 'intersoccer-reports-rosters')); ?>' + phase + ' <?php echo esc_js(__('phase)...', 'intersoccer-reports-rosters')); ?>',
-                            'info'
-                        );
-                        $button.prop('disabled', true).text('<?php echo esc_js(__('Running...', 'intersoccer-reports-rosters')); ?>');
-
-                        $.ajax({
-                            url: ajaxurl,
-                            type: 'POST',
-                            timeout: 120000,
-                            data: $form.serialize() + '&offset=' + encodeURIComponent(offset) + '&limit=' + batchLimit + '&phase=' + encodeURIComponent(phase),
-                            success: function(response) {
-                                if (!response.success) {
-                                    showAdminNotice('<?php echo esc_js(__('Failed: ', 'intersoccer-reports-rosters')); ?>' + (response.data && response.data.message ? response.data.message : ''), 'error');
-                                    $button.prop('disabled', false).text('<?php echo esc_js(__('Normalize Roster Language (EN)', 'intersoccer-reports-rosters')); ?>');
-                                    return;
-                                }
-
-                                var stats = response.data.stats || {};
-                                totals.updated += parseInt(stats.updated, 10) || 0;
-                                totals.meta_updated += parseInt(stats.meta_updated, 10) || 0;
-                                totals.errors += parseInt(stats.errors, 10) || 0;
-
-                                if (response.data.total) {
-                                    showAdminNotice(
-                                        phase + ': ' + Math.min(response.data.next_offset || 0, response.data.total) +
-                                        ' / ' + response.data.total + ' <?php echo esc_js(__('rows', 'intersoccer-reports-rosters')); ?>',
-                                        'info'
-                                    );
-                                }
-
-                                if (!response.data.done) {
-                                    runRenormalizeBatch(response.data.next_offset || 0, phase);
-                                    return;
-                                }
-
-                                var nextPhase = response.data.next_phase || 'complete';
-                                if (nextPhase === 'placeholders') {
-                                    runRenormalizeBatch(0, 'placeholders');
-                                    return;
-                                }
-
-                                showAdminNotice(
-                                    '<?php echo esc_js(__('Finished: Normalized ', 'intersoccer-reports-rosters')); ?>' +
-                                    totals.updated + '<?php echo esc_js(__(' roster rows, ', 'intersoccer-reports-rosters')); ?>' +
-                                    totals.meta_updated + '<?php echo esc_js(__(' order line items (', 'intersoccer-reports-rosters')); ?>' +
-                                    totals.errors + '<?php echo esc_js(__(' errors).', 'intersoccer-reports-rosters')); ?>',
-                                    'success'
-                                );
-                                $button.prop('disabled', false).text('<?php echo esc_js(__('Normalize Roster Language (EN)', 'intersoccer-reports-rosters')); ?>');
-                            },
-                            error: function(xhr, status, error) {
-                                console.error('AJAX Error:', status, error, xhr.responseText);
-                                var errorMsg = extractAjaxErrorMessage(xhr, status, error);
-                                showAdminNotice('<?php echo esc_js(__('Failed: ', 'intersoccer-reports-rosters')); ?>' + errorMsg, 'error');
-                                $button.prop('disabled', false).text('<?php echo esc_js(__('Normalize Roster Language (EN)', 'intersoccer-reports-rosters')); ?>');
-                            }
-                        });
-                    }
-
-                    runRenormalizeBatch(0, 'orders');
-                });
-
-                // Rebuild Event Signatures
-                $('#intersoccer-rebuild-signatures-form').on('submit', function(e) {
-                    e.preventDefault();
-                    var $form = $(this);
-                    var $button = $form.find('button[type="submit"]');
-                    
-                    if (!confirm("<?php echo esc_js(__('Are you sure you want to rebuild event signatures? This will regenerate signatures for all roster records to ensure proper grouping.', 'intersoccer-reports-rosters')); ?>")) {
-                        return false;
-                    }
-                    
-                    showAdminNotice('<?php echo esc_js(__('Starting: Rebuilding event signatures...', 'intersoccer-reports-rosters')); ?>', 'info');
-                    $button.prop('disabled', true).text('<?php echo esc_js(__('Running...', 'intersoccer-reports-rosters')); ?>');
-                    
-                    $.ajax({
-                        url: ajaxurl,
-                        type: 'POST',
-                        data: $form.serialize(),
-                        success: function(response) {
-                            if (response.success) {
-                                showAdminNotice('<?php echo esc_js(__('Finished: ', 'intersoccer-reports-rosters')); ?>' + (response.data.message || '<?php echo esc_js(__('Event signatures rebuilt successfully.', 'intersoccer-reports-rosters')); ?>'), 'success');
-                            } else {
-                                showAdminNotice('<?php echo esc_js(__('Failed: ', 'intersoccer-reports-rosters')); ?>' + (response.data.message || '<?php echo esc_js(__('Unknown error occurred.', 'intersoccer-reports-rosters')); ?>'), 'error');
-                            }
-                            $button.prop('disabled', false).text('<?php echo esc_js(__('Rebuild Event Signatures', 'intersoccer-reports-rosters')); ?>');
-                        },
-                        error: function(xhr, status, error) {
-                            var errorMsg = extractAjaxErrorMessage(xhr, status, error);
-                            showAdminNotice('<?php echo esc_js(__('Failed: ', 'intersoccer-reports-rosters')); ?>' + errorMsg, 'error');
-                            $button.prop('disabled', false).text('<?php echo esc_js(__('Rebuild Event Signatures', 'intersoccer-reports-rosters')); ?>');
-                            console.error('AJAX Error: ', status, error, xhr.responseText);
-                        }
-                    });
-                });
-                
-                // Process Orders
-                $('#intersoccer-process-processing-form').on('submit', function(e) {
-                    e.preventDefault();
-                    var $form = $(this);
-                    var $button = $form.find('button[type="submit"]');
-                    
-                    showAdminNotice('<?php echo esc_js(__('Starting: Processing orders...', 'intersoccer-reports-rosters')); ?>', 'info');
-                    $button.prop('disabled', true).text('<?php echo esc_js(__('Running...', 'intersoccer-reports-rosters')); ?>');
-                    
-                    $.ajax({
-                        url: ajaxurl,
-                        type: 'POST',
-                        data: $form.serialize(),
-                        success: function(response) {
-                            if (response.success) {
-                                showAdminNotice('<?php echo esc_js(__('Finished: ', 'intersoccer-reports-rosters')); ?>' + (response.data.message || '<?php echo esc_js(__('Orders processed successfully.', 'intersoccer-reports-rosters')); ?>'), 'success');
-                            } else {
-                                showAdminNotice('<?php echo esc_js(__('Failed: ', 'intersoccer-reports-rosters')); ?>' + (response.data.message || '<?php echo esc_js(__('Unknown error occurred.', 'intersoccer-reports-rosters')); ?>'), 'error');
-                            }
-                            $button.prop('disabled', false).text('<?php echo esc_js(__('Process Orders', 'intersoccer-reports-rosters')); ?>');
-                        },
-                        error: function(xhr, status, error) {
-                            var errorMsg = extractAjaxErrorMessage(xhr, status, error);
-                            showAdminNotice('<?php echo esc_js(__('Failed: ', 'intersoccer-reports-rosters')); ?>' + errorMsg, 'error');
-                            $button.prop('disabled', false).text('<?php echo esc_js(__('Process Orders', 'intersoccer-reports-rosters')); ?>');
-                            console.error('AJAX Error: ', status, error, xhr.responseText);
-                        }
-                    });
-                });
-            });
         </script>
     </div>
     <?php
@@ -944,36 +487,8 @@ function intersoccer_process_existing_orders() {
 }
 
 function intersoccer_process_existing_orders_ajax() {
-    ob_start();
-
-    // Check nonce - try multiple possible nonce field names
-    $nonce_valid = false;
-    if (isset($_POST['intersoccer_rebuild_nonce_field'])) {
-        $nonce_valid = wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['intersoccer_rebuild_nonce_field'])), 'intersoccer_rebuild_nonce');
-    } elseif (isset($_POST['nonce'])) {
-        $nonce_valid = wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce'])), 'intersoccer_rebuild_nonce');
-    }
-
-    if (!$nonce_valid) {
-        ob_clean();
-        wp_send_json_error(['message' => __('Security check failed. Please refresh the page and try again.', 'intersoccer-reports-rosters')]);
-        return;
-    }
-
-    if (!current_user_can('manage_options')) {
-        ob_clean();
-        wp_send_json_error(['message' => __('You do not have permission to process orders.', 'intersoccer-reports-rosters')]);
-        return;
-    }
-
-    $result = intersoccer_process_existing_orders();
-    ob_clean();
-
-    if ($result['status'] === 'success') {
-        wp_send_json_success($result);
-    } else {
-        wp_send_json_error(['message' => $result['message']]);
-    }
+    intersoccer_rr_repair_block_legacy_ajax('process_orders');
+    return;
 }
 
 require_once dirname(__FILE__) . '/migration-meta.php';
@@ -1060,14 +575,38 @@ if (!function_exists('intersoccer_migration_remove_human_meta')) {
     }
 }
 
+if (!function_exists('intersoccer_roster_move_order_line_girls_only_activity_label')) {
+    /**
+     * Order-line Activity Type label on roster move (composite when girls_only=1).
+     */
+    function intersoccer_roster_move_order_line_girls_only_activity_label(string $activity_type, int $girls_only_flag): string {
+        $base = function_exists('intersoccer_canonical_activity_type_for_roster')
+            ? (string) intersoccer_canonical_activity_type_for_roster($activity_type)
+            : trim($activity_type);
+        if ($base === '' || $base === 'Girls Only') {
+            $base = trim($activity_type);
+        }
+        if ($girls_only_flag !== 1 || $base === '') {
+            return $base !== '' ? $base : trim($activity_type);
+        }
+
+        return $base . ', Girls Only';
+    }
+}
+
 if (!function_exists('intersoccer_build_migration_meta_updates')) {
     /**
      * Build the complete set of order item metadata updates for a variation migration.
      *
      * @param \WC_Product_Variation $variation
+     * @param bool                  $for_order_line When true, keep catalog slugs/labels in the active WPML language (order line).
      * @return array{meta: array<string,string>, slugs: array<string,string>, product_type: string}
      */
-    function intersoccer_build_migration_meta_updates(\WC_Product_Variation $variation) {
+    function intersoccer_build_migration_meta_updates(
+        \WC_Product_Variation $variation,
+        bool $for_order_line = false,
+        ?string $order_lang = null
+    ) {
         $slug_meta   = array();
         $human_meta  = array();
         $other_meta  = array();
@@ -1097,7 +636,12 @@ if (!function_exists('intersoccer_build_migration_meta_updates')) {
             $clean_key = str_replace('attribute_', '', $attribute_key);
             $slug_value = is_array($attribute_value) ? (string) reset($attribute_value) : (string) $attribute_value;
             $variation_raw_by_pa[$clean_key] = $slug_value;
-            if (function_exists('intersoccer_migration_coerce_pa_taxonomy_slug_strict')) {
+            if ($for_order_line) {
+                $slug_value = trim($slug_value);
+                if ($slug_value === '') {
+                    continue;
+                }
+            } elseif (function_exists('intersoccer_migration_coerce_pa_taxonomy_slug_strict')) {
                 $strict_slug = intersoccer_migration_coerce_pa_taxonomy_slug_strict($clean_key, $slug_value);
                 if ($strict_slug === null) {
                     $display_value = intersoccer_migration_format_attribute_value($clean_key, $attribute_value);
@@ -1272,16 +816,18 @@ if (!function_exists('intersoccer_build_migration_meta_updates')) {
 
             $girls_only_flag = (int) ($normalized['girls_only'] ?? 0);
             $activity_for_label = $human_meta['activity_type'] ?? $normalized['activity_type'] ?? '';
-            if (function_exists('intersoccer_migration_activity_type_for_girls_only_tristate')) {
-                $human_meta['activity_type'] = intersoccer_migration_activity_type_for_girls_only_tristate(
-                    (string) $activity_for_label,
-                    $girls_only_tristate
-                );
-            } elseif (function_exists('intersoccer_migration_activity_type_with_girls_only_flag')) {
-                $human_meta['activity_type'] = intersoccer_migration_activity_type_with_girls_only_flag(
+            if ($for_order_line && function_exists('intersoccer_roster_move_order_line_girls_only_activity_label')) {
+                $human_meta['activity_type'] = intersoccer_roster_move_order_line_girls_only_activity_label(
                     (string) $activity_for_label,
                     $girls_only_flag
                 );
+            } elseif (function_exists('intersoccer_canonical_activity_type_for_roster')) {
+                $canonical_activity = (string) intersoccer_canonical_activity_type_for_roster((string) $activity_for_label);
+                if ($canonical_activity !== '' && $canonical_activity !== 'Girls Only') {
+                    $human_meta['activity_type'] = $canonical_activity;
+                } elseif (!empty($normalized['activity_type'])) {
+                    $human_meta['activity_type'] = $normalized['activity_type'];
+                }
             } elseif (!empty($normalized['activity_type'])) {
                 $human_meta['activity_type'] = $normalized['activity_type'];
             }
@@ -1311,12 +857,74 @@ if (!function_exists('intersoccer_build_migration_meta_updates')) {
             }
         }
 
+        if ($for_order_line && function_exists('intersoccer_migration_apply_order_language_pa_facet_meta_for_order_line')) {
+            [$human_meta, $slug_meta, $expected_slugs] = intersoccer_migration_apply_order_language_pa_facet_meta_for_order_line(
+                $human_meta,
+                $slug_meta,
+                $expected_slugs,
+                $variation,
+                $variation_raw_by_pa,
+                $order_lang
+            );
+        }
+
+        if ($for_order_line && function_exists('intersoccer_migration_apply_order_language_time_human_labels')) {
+            $human_meta = intersoccer_migration_apply_order_language_time_human_labels(
+                $human_meta,
+                $expected_slugs,
+                $variation_raw_by_pa,
+                $order_lang
+            );
+        }
+
         return array(
             'slug_meta'  => $slug_meta,
             'human_meta' => $human_meta,
             'other_meta' => $other_meta,
             'slugs'      => $expected_slugs,
             'product_type' => $product_type,
+        );
+    }
+}
+
+if (!function_exists('intersoccer_roster_move_reapply_order_language_pa_facets')) {
+    /**
+     * Re-run order-language pa_* facet labels/slugs after slug-meta filtering (move AJAX only).
+     *
+     * @param array<string,string> $human_meta
+     * @param array<string,string> $slug_meta
+     * @param array<string,string> $expected_slugs
+     * @return array{0: array<string,string>, 1: array<string,string>, 2: array<string,string>}
+     */
+    function intersoccer_roster_move_reapply_order_language_pa_facets(
+        array $human_meta,
+        array $slug_meta,
+        array $expected_slugs,
+        WC_Product_Variation $order_variation,
+        string $order_lang,
+        string $site_default_lang
+    ): array {
+        if (strtolower(substr($order_lang, 0, 2)) === strtolower(substr($site_default_lang, 0, 2))
+            || !function_exists('intersoccer_migration_apply_order_language_pa_facet_meta_for_order_line')
+        ) {
+            return [$human_meta, $slug_meta, $expected_slugs];
+        }
+
+        $variation_raw_by_pa = [];
+        foreach ($order_variation->get_variation_attributes() as $attribute_key => $attribute_value) {
+            $clean_key = str_replace('attribute_', '', (string) $attribute_key);
+            $variation_raw_by_pa[$clean_key] = is_array($attribute_value)
+                ? (string) reset($attribute_value)
+                : (string) $attribute_value;
+        }
+
+        return intersoccer_migration_apply_order_language_pa_facet_meta_for_order_line(
+            $human_meta,
+            $slug_meta,
+            $expected_slugs,
+            $order_variation,
+            $variation_raw_by_pa,
+            $order_lang
         );
     }
 }
@@ -1456,6 +1064,7 @@ function intersoccer_move_players_ajax() {
     $same_variation_skips = 0;
     $errors = [];
     $moved_item_ids = [];
+    $move_admin_warnings = [];
     global $wpdb;
 
     $run_migration = static function () use (
@@ -1466,6 +1075,7 @@ function intersoccer_move_players_ajax() {
         &$same_variation_skips,
         &$errors,
         &$moved_item_ids,
+        &$move_admin_warnings,
         $wpdb,
         $confirmed_reason_codes,
         $log_line
@@ -1607,18 +1217,124 @@ function intersoccer_move_players_ajax() {
                 ? intersoccer_migration_snapshot_line_pa_slug_values($item)
                 : [];
 
-            // Get target product information
-            $new_product_id = $variation->get_parent_id();
-            $new_attributes = $variation->get_variation_attributes();
+            $order_lang = function_exists('intersoccer_roster_move_order_language')
+                ? intersoccer_roster_move_order_language($order)
+                : (string) apply_filters('wpml_default_language', 'en');
+            if (!is_string($order_lang) || $order_lang === '') {
+                $order_lang = function_exists('intersoccer_wpml_default_language_code')
+                    ? intersoccer_wpml_default_language_code()
+                    : (string) apply_filters('wpml_default_language', 'en');
+            }
+            $site_default_lang = function_exists('intersoccer_wpml_default_language_code')
+                ? intersoccer_wpml_default_language_code()
+                : (string) apply_filters('wpml_default_language', 'en');
+            if (!is_string($site_default_lang) || $site_default_lang === '') {
+                $site_default_lang = 'en';
+            }
+
+            $en_parent_id = (int) $variation->get_parent_id();
+            $order_catalog = function_exists('intersoccer_roster_move_resolve_order_catalog_ids')
+                ? intersoccer_roster_move_resolve_order_catalog_ids(
+                    (int) $target_variation_id,
+                    $en_parent_id,
+                    $order_lang
+                )
+                : [
+                    'variation_id'  => (int) $target_variation_id,
+                    'parent_id'     => $en_parent_id,
+                    'used_fallback' => false,
+                ];
+            $order_variation_id = (int) $order_catalog['variation_id'];
+            $new_product_id = (int) $order_catalog['parent_id'];
+            if (!empty($order_catalog['used_fallback'])) {
+                $move_admin_warnings[] = sprintf(
+                    'Order item %d: no %s translation of the destination session was found; the English session was written to the order.',
+                    (int) $item_id,
+                    $order_lang
+                );
+            }
+
+            $resolve_order_variation = static function () use ($order_variation_id, $variation, $target_variation_id, $en_parent_id) {
+                $candidate = wc_get_product($order_variation_id);
+                if ($candidate instanceof WC_Product_Variation) {
+                    return $candidate;
+                }
+
+                return $variation instanceof WC_Product_Variation ? $variation : null;
+            };
+
+            if (function_exists('intersoccer_with_wpml_language')) {
+                $order_variation = intersoccer_with_wpml_language($order_lang, $resolve_order_variation);
+            } else {
+                $order_variation = $resolve_order_variation();
+            }
+
+            if (!$order_variation instanceof WC_Product_Variation) {
+                $record_failure(
+                    (int) $item_id,
+                    (int) $order_id,
+                    __('This player could not be moved. Please try again.', 'intersoccer-reports-rosters'),
+                    true,
+                    'InterSoccer Migration: Order-language destination variation unavailable for item ' . $item_id
+                );
+                continue;
+            }
+
+            if ($order_variation->get_id() !== $order_variation_id) {
+                $order_variation_id = (int) $order_variation->get_id();
+            }
+            if ((int) $order_variation->get_parent_id() > 0) {
+                $new_product_id = (int) $order_variation->get_parent_id();
+            }
+
+            $build_meta_payload = static function () use ($order_variation, $order_lang) {
+                return intersoccer_build_migration_meta_updates($order_variation, true, $order_lang);
+            };
+            if (function_exists('intersoccer_with_wpml_language')) {
+                $meta_payload = intersoccer_with_wpml_language($order_lang, $build_meta_payload);
+            } else {
+                $meta_payload = $build_meta_payload();
+            }
+
+            $new_attributes = $order_variation->get_variation_attributes();
             $human_alias_map = intersoccer_migration_human_alias_map();
             $human_lookup    = intersoccer_migration_build_lookup($human_alias_map);
             $line_meta_snapshot = function_exists('intersoccer_migration_snapshot_line_meta_values')
                 ? intersoccer_migration_snapshot_line_meta_values($item, $human_alias_map, $human_lookup)
                 : ['human' => [], 'other' => []];
-            $meta_payload   = intersoccer_build_migration_meta_updates($variation);
             $slug_meta      = $meta_payload['slug_meta'];
             $human_meta     = $meta_payload['human_meta'];
             $other_meta     = $meta_payload['other_meta'];
+            $english_target_variation = $variation instanceof WC_Product_Variation
+                ? $variation
+                : $order_variation;
+            $legacy_slug_filter_variation = ($order_lang === $site_default_lang)
+                ? $english_target_variation
+                : $order_variation;
+            if (function_exists('intersoccer_migration_filter_slug_meta_for_move')) {
+                $slug_meta = intersoccer_migration_filter_slug_meta_for_move(
+                    $slug_meta,
+                    $existing_pa_slug_keys,
+                    $legacy_slug_filter_variation,
+                    $existing_pa_slug_values
+                );
+            } elseif (function_exists('intersoccer_migration_normalize_slug_meta_for_variation')) {
+                $slug_meta = intersoccer_migration_normalize_slug_meta_for_variation(
+                    $slug_meta,
+                    $legacy_slug_filter_variation,
+                    $existing_pa_slug_values,
+                    $order_lang !== $site_default_lang
+                );
+            }
+            $expected_slugs = $meta_payload['slugs'] ?? [];
+            [$human_meta, $slug_meta, $expected_slugs] = intersoccer_roster_move_reapply_order_language_pa_facets(
+                $human_meta,
+                $slug_meta,
+                $expected_slugs,
+                $order_variation,
+                $order_lang,
+                $site_default_lang
+            );
             if (function_exists('intersoccer_migration_allowed_canonicals_for_move')) {
                 $allowed_canonicals = intersoccer_migration_allowed_canonicals_for_move(
                     $existing_line_meta_keys,
@@ -1626,7 +1342,21 @@ function intersoccer_move_players_ajax() {
                     $human_lookup
                 );
                 $human_meta = intersoccer_migration_filter_human_meta_for_move($human_meta, $allowed_canonicals);
+                if (in_array('program_year', $allowed_canonicals, true)
+                    && function_exists('intersoccer_migration_resolve_destination_program_year_for_move')
+                ) {
+                    $destination_year = intersoccer_migration_resolve_destination_program_year_for_move(
+                        $order_variation,
+                        $order_lang
+                    );
+                    if ($destination_year !== '') {
+                        $human_meta['program_year'] = $destination_year;
+                    }
+                }
                 foreach ($allowed_canonicals as $canonical) {
+                    if ($canonical === 'program_year') {
+                        continue;
+                    }
                     if (function_exists('intersoccer_migration_move_meta_value_is_blank')
                         && intersoccer_migration_move_meta_value_is_blank($human_meta[$canonical] ?? null)
                         && !intersoccer_migration_move_meta_value_is_blank($line_meta_snapshot['human'][$canonical] ?? null)
@@ -1650,27 +1380,16 @@ function intersoccer_move_players_ajax() {
                     }
                 }
             }
+            $preserve_catalog_variation = ($order_lang === $site_default_lang)
+                ? $english_target_variation
+                : $order_variation;
             if (function_exists('intersoccer_migration_preserve_unchanged_other_meta_for_move')) {
                 $other_meta = intersoccer_migration_preserve_unchanged_other_meta_for_move(
                     $other_meta,
                     $line_meta_snapshot['other'] ?? [],
                     (int) $original_variation_id,
-                    $variation,
+                    $preserve_catalog_variation,
                     $existing_line_meta_keys
-                );
-            }
-            if (function_exists('intersoccer_migration_filter_slug_meta_for_move')) {
-                $slug_meta = intersoccer_migration_filter_slug_meta_for_move(
-                    $slug_meta,
-                    $existing_pa_slug_keys,
-                    $variation,
-                    $existing_pa_slug_values
-                );
-            } elseif (function_exists('intersoccer_migration_normalize_slug_meta_for_variation')) {
-                $slug_meta = intersoccer_migration_normalize_slug_meta_for_variation(
-                    $slug_meta,
-                    $variation,
-                    $existing_pa_slug_values
                 );
             }
 
@@ -1699,7 +1418,7 @@ function intersoccer_move_players_ajax() {
                     $line_meta_snapshot['human'] ?? [],
                     $prior_canonical_for_preserve,
                     $existing_pa_slug_values,
-                    $variation,
+                    $preserve_catalog_variation,
                     $slug_meta,
                     $allowed_for_preserve
                 );
@@ -1721,14 +1440,48 @@ function intersoccer_move_players_ajax() {
 
             // Start transaction-like approach
             $migration_success = true;
+            $pending_restore = false;
+            $prior_canonical_order_meta = [];
+            $pre_move_order_item_rollback = [
+                'product_id'   => (int) $item->get_product_id(),
+                'variation_id' => (int) $item->get_variation_id(),
+                'subtotal'     => (float) $item->get_subtotal(),
+                'total'        => (float) $item->get_total(),
+                'name'         => (string) $item->get_name(),
+                'meta'         => function_exists('intersoccer_migration_snapshot_order_item_meta_map')
+                    ? intersoccer_migration_snapshot_order_item_meta_map((int) $item_id)
+                    : [],
+            ];
+            $item_catalog_save_completed = false;
 
             try {
 
+            $run_order_line_catalog_writes = static function () use (
+                &$migration_success,
+                &$pending_restore,
+                &$prior_canonical_order_meta,
+                &$item_catalog_save_completed,
+                $item,
+                $new_product_id,
+                $order_variation_id,
+                $order_variation,
+                $original_subtotal,
+                $original_total,
+                $item_id,
+                $log_line,
+                $human_lookup,
+                $human_alias_map,
+                $human_meta,
+                $other_meta,
+                $slug_meta,
+                $existing_line_meta_keys,
+                $order
+            ): void {
             // Step 1: Update the order item variation and product
             try {
                 $item->set_product_id($new_product_id);
-                $item->set_variation_id($target_variation_id);
-                $item->set_name($variation->get_name());
+                $item->set_variation_id($order_variation_id);
+                $item->set_name($order_variation->get_name());
                 
                 // Preserve original pricing
                 $item->set_subtotal($original_subtotal);
@@ -1741,9 +1494,7 @@ function intersoccer_move_players_ajax() {
             }
 
             // Step 2: Remove variation-derived meta only; preserve player/attendee fields.
-            $pending_restore = false;
             $player_meta_snapshot = [];
-            $prior_canonical_order_meta = [];
             if ($migration_success) {
                 try {
                     $preserved_stock_delta = '';
@@ -1816,10 +1567,20 @@ function intersoccer_move_players_ajax() {
             if ($migration_success) {
                 try {
                     $item->save();
-                    
+
+                    $sibling_meta_snapshots = function_exists('intersoccer_migration_snapshot_sibling_order_item_meta_for_move')
+                        ? intersoccer_migration_snapshot_sibling_order_item_meta_for_move($order, (int) $item_id)
+                        : [];
+
                     // Minimal order recalculation to preserve pricing
                     $order->calculate_taxes();
                     $order->save();
+
+                    if ($sibling_meta_snapshots !== []
+                        && function_exists('intersoccer_migration_restore_sibling_order_item_meta_for_move')
+                    ) {
+                        intersoccer_migration_restore_sibling_order_item_meta_for_move($sibling_meta_snapshots);
+                    }
 
                     if ($pending_restore) {
                         intersoccer_migration_restore_canonical_meta(
@@ -1837,11 +1598,19 @@ function intersoccer_move_players_ajax() {
                             intersoccer_migration_apply_slug_meta_for_move($item_id, $slug_meta);
                         }
                     }
+                    $item_catalog_save_completed = true;
                     $log_line('InterSoccer Migration: Saved order item and order for item ' . $item_id);
                 } catch (Exception $e) {
                     $log_line('InterSoccer Migration: Failed to save order for item ' . $item_id . ': ' . $e->getMessage());
                     $migration_success = false;
                 }
+            }
+            };
+
+            if (function_exists('intersoccer_with_wpml_language')) {
+                intersoccer_with_wpml_language($order_lang, $run_order_line_catalog_writes);
+            } else {
+                $run_order_line_catalog_writes();
             }
 
             // Step 4: Update roster entry
@@ -1875,7 +1644,64 @@ function intersoccer_move_players_ajax() {
                 }
             }
 
+            if (!$migration_success && $item_catalog_save_completed && $pre_move_order_item_rollback !== []) {
+                try {
+                    $rollback_item = new WC_Order_Item_Product((int) $item_id);
+                    $rollback_item->set_product_id((int) $pre_move_order_item_rollback['product_id']);
+                    $rollback_item->set_variation_id((int) $pre_move_order_item_rollback['variation_id']);
+                    $rollback_item->set_subtotal((float) $pre_move_order_item_rollback['subtotal']);
+                    $rollback_item->set_total((float) $pre_move_order_item_rollback['total']);
+                    if (($pre_move_order_item_rollback['name'] ?? '') !== '') {
+                        $rollback_item->set_name((string) $pre_move_order_item_rollback['name']);
+                    }
+                    $rollback_item->save();
+                    if (!empty($pre_move_order_item_rollback['meta'])
+                        && function_exists('intersoccer_migration_restore_order_item_meta_map')
+                    ) {
+                        intersoccer_migration_restore_order_item_meta_map(
+                            (int) $item_id,
+                            $pre_move_order_item_rollback['meta']
+                        );
+                    }
+                    $order->calculate_taxes();
+                    $order->save();
+                    $log_line(
+                        'InterSoccer Migration: Rolled back order item after roster update failure for item ' . $item_id
+                    );
+                } catch (Exception $e) {
+                    $log_line(
+                        'InterSoccer Migration: Rollback after roster failure failed for item '
+                        . $item_id . ': ' . $e->getMessage()
+                    );
+                }
+            }
+
             if ($migration_success && function_exists('intersoccer_migration_finalize_move_item_meta')) {
+                $expected_slugs = $meta_payload['slugs'] ?? [];
+                [$human_meta, $slug_meta, $expected_slugs] = intersoccer_roster_move_reapply_order_language_pa_facets(
+                    $human_meta,
+                    $slug_meta,
+                    $expected_slugs,
+                    $order_variation,
+                    $order_lang,
+                    $site_default_lang
+                );
+                $run_finalize_order_line_meta = static function () use (
+                    &$migration_success,
+                    $item_id,
+                    $human_alias_map,
+                    $human_lookup,
+                    $human_meta,
+                    $other_meta,
+                    $slug_meta,
+                    $existing_line_meta_keys,
+                    $order_variation,
+                    $prior_canonical_order_meta,
+                    $variation,
+                    $log_line,
+                    $booking_before,
+                    $order_lang
+                ): void {
                 try {
                     intersoccer_migration_finalize_move_item_meta(
                         (int) $item_id,
@@ -1885,8 +1711,10 @@ function intersoccer_move_players_ajax() {
                         $other_meta,
                         $slug_meta,
                         $existing_line_meta_keys,
-                        $variation,
-                        $prior_canonical_order_meta
+                        $order_variation,
+                        $prior_canonical_order_meta,
+                        $variation instanceof WC_Product_Variation ? $variation : null,
+                        true
                     );
                     $log_line('InterSoccer Migration: Finalized order item meta for item ' . $item_id);
 
@@ -1980,9 +1808,25 @@ function intersoccer_move_players_ajax() {
                             ', after_restore=' . ($booking_after_restore['booking_type'] ?? '') . ')'
                         );
                     }
+
+                    if (function_exists('intersoccer_migration_apply_destination_program_year_meta_for_move')) {
+                        intersoccer_migration_apply_destination_program_year_meta_for_move(
+                            (int) $item_id,
+                            $order_variation,
+                            $order_lang,
+                            $existing_line_meta_keys
+                        );
+                    }
                 } catch (Exception $e) {
                     $log_line('InterSoccer Migration: Failed to finalize item meta for item ' . $item_id . ': ' . $e->getMessage());
                     $migration_success = false;
+                }
+                };
+
+                if (function_exists('intersoccer_with_wpml_language')) {
+                    intersoccer_with_wpml_language($order_lang, $run_finalize_order_line_meta);
+                } else {
+                    $run_finalize_order_line_meta();
                 }
             }
 
@@ -1998,7 +1842,7 @@ function intersoccer_move_players_ajax() {
                 $preserved_subtotal = $updated_item->get_subtotal();
                 $preserved_total = $updated_item->get_total();
                 
-                if ($new_variation_id == $target_variation_id && 
+                if ($new_variation_id == $order_variation_id && 
                     $preserved_subtotal == $original_subtotal && 
                     $preserved_total == $original_total) {
 
@@ -2133,7 +1977,8 @@ function intersoccer_move_players_ajax() {
                 $moved_item_ids,
                 (int) $target_variation_id,
                 $variation,
-                $reason_codes
+                $reason_codes,
+                $move_admin_warnings
             )
             : [];
         wp_send_json_success($success_payload);
@@ -2172,105 +2017,12 @@ function intersoccer_manual_update_roster_entry($order_id, $item_id, $target_var
         ? intersoccer_get_product_type($parent_id)
         : '';
 
-    $event_data = [
-        'activity_type' => $product_type ? ucfirst($product_type) : '',
-        'venue'         => '',
-        'age_group'     => '',
-        'camp_terms'    => '',
-        'course_day'    => '',
-        'times'         => '',
-        'season'        => '',
-        'city'          => '',
-        'canton_region' => '',
-        'girls_only'    => 0,
-        'product_id'    => $parent_id,
-    ];
+    $normalized = function_exists('intersoccer_migration_build_roster_normalized_from_destination_variation')
+        ? intersoccer_migration_build_roster_normalized_from_destination_variation($variation)
+        : [];
 
-    if (function_exists('intersoccer_get_product_season')) {
-        $season = intersoccer_get_product_season($parent_id);
-        if (!empty($season)) {
-            $event_data['season'] = $season;
-        }
-    }
-
-    $girls_only_flag = null;
-    foreach ($variation->get_variation_attributes() as $attribute_key => $attribute_value) {
-        $clean_key = str_replace('attribute_', '', $attribute_key);
-        $display_value = intersoccer_migration_format_attribute_value($clean_key, $attribute_value);
-
-        switch ($clean_key) {
-            case 'pa_intersoccer-venues':
-                $event_data['venue'] = $display_value;
-                break;
-            case 'pa_age-group':
-                $event_data['age_group'] = $display_value;
-                break;
-            case 'pa_camp-terms':
-                $event_data['camp_terms'] = $display_value;
-                break;
-            case 'pa_camp-times':
-            case 'pa_course-times':
-                $event_data['times'] = $display_value;
-                break;
-            case 'pa_activity-type':
-                $event_data['activity_type'] = $display_value;
-                break;
-            case 'pa_city':
-                $event_data['city'] = $display_value;
-                break;
-            case 'pa_canton-region':
-                $raw_canton = is_array($attribute_value) ? (string) reset($attribute_value) : (string) $attribute_value;
-                if (function_exists('intersoccer_migration_default_language_term_slug_strict')) {
-                    $resolved_canton = intersoccer_migration_default_language_term_slug_strict(
-                        'pa_canton-region',
-                        $raw_canton
-                    );
-                    if ($resolved_canton !== null && $resolved_canton !== '') {
-                        $event_data['canton_region'] = $display_value;
-                    }
-                } else {
-                    $event_data['canton_region'] = $display_value;
-                }
-                break;
-            case 'pa_girls-only':
-                $girls_only_flag = strtolower(is_array($attribute_value) ? reset($attribute_value) : (string) $attribute_value);
-                break;
-        }
-    }
-
-    if ($variation instanceof WC_Product_Variation) {
-        $event_data['girls_only'] = intersoccer_roster_move_resolve_variation_girls_only_flag($variation, [
-            'activity_type' => $event_data['activity_type'] ?? '',
-            'raw_activity_type' => $event_data['activity_type'] ?? '',
-            'Activity Type' => $event_data['activity_type'] ?? '',
-        ]);
-    } elseif ($girls_only_flag !== null) {
-        $event_data['girls_only'] = in_array($girls_only_flag, ['girls-only', 'yes', 'girls'], true) ? 1 : 0;
-    }
-
-    $course_day = wc_get_order_item_meta($item_id, 'Course Day', true);
-    if (empty($course_day) && function_exists('intersoccer_format_attribute_for_storage')) {
-        $course_slugs = $variation->get_variation_attributes()['attribute_pa_course-day']
-            ?? $variation->get_variation_attributes()['pa_course-day']
-            ?? '';
-        if ($course_slugs !== '') {
-            $course_day = intersoccer_format_attribute_for_storage('pa_course-day', $course_slugs);
-        }
-    }
-    if (!empty($course_day)) {
-        $event_data['course_day'] = $course_day;
-    }
-
-    $normalized = function_exists('intersoccer_normalize_roster_facets_for_storage')
-        ? intersoccer_normalize_roster_facets_for_storage($event_data)
-        : $event_data;
-
-    if ((int) ($normalized['girls_only'] ?? 0) === 1
-        && function_exists('intersoccer_migration_activity_type_for_girls_only_tristate')) {
-        $normalized['activity_type'] = intersoccer_migration_activity_type_for_girls_only_tristate(
-            (string) ($normalized['activity_type'] ?? ''),
-            'yes'
-        );
+    if ($normalized === []) {
+        throw new Exception('Cannot build roster facets for variation ' . $target_variation_id);
     }
 
     $record = $wpdb->get_row(
@@ -2281,59 +2033,9 @@ function intersoccer_manual_update_roster_entry($order_id, $item_id, $target_var
         ARRAY_A
     ) ?: [];
 
-    if (function_exists('intersoccer_migration_supplement_roster_normalized_from_variation')) {
-        $normalized = intersoccer_migration_supplement_roster_normalized_from_variation(
-            $normalized,
-            $record,
-            $variation
-        );
-    }
-
-    if ($item_id > 0 && function_exists('intersoccer_roster_collect_event_data_from_order_item')) {
-        $from_order = intersoccer_roster_collect_event_data_from_order_item($item_id);
-        foreach (['city', 'canton_region'] as $facet_key) {
-            $taxonomy = $facet_key === 'city' ? 'pa_city' : 'pa_canton-region';
-            if (trim((string) ($record[$facet_key] ?? '')) !== '') {
-                $normalized[$facet_key] = function_exists('intersoccer_roster_facet_en_term_name_if_resolved')
-                    ? intersoccer_roster_facet_en_term_name_if_resolved($record[$facet_key], $taxonomy)
-                    : $record[$facet_key];
-                continue;
-            }
-            if (trim((string) ($normalized[$facet_key] ?? '')) === '') {
-                if (!empty($from_order[$facet_key])) {
-                    $candidate = (string) $from_order[$facet_key];
-                    if (function_exists('intersoccer_migration_default_language_term_slug_strict')) {
-                        $resolved = intersoccer_migration_default_language_term_slug_strict($taxonomy, $candidate);
-                        if ($resolved === null) {
-                            continue;
-                        }
-                    }
-                    $normalized[$facet_key] = function_exists('intersoccer_roster_facet_en_term_name_if_resolved')
-                        ? intersoccer_roster_facet_en_term_name_if_resolved($candidate, $taxonomy)
-                        : $candidate;
-                }
-            }
-        }
-    }
-
     $product_name = function_exists('intersoccer_get_english_product_name')
         ? intersoccer_get_english_product_name($variation->get_name(), $parent_id)
         : $variation->get_name();
-
-    if (function_exists('intersoccer_roster_facet_en_term_name_if_resolved')) {
-        if (trim((string) ($normalized['canton_region'] ?? '')) !== '') {
-            $normalized['canton_region'] = intersoccer_roster_facet_en_term_name_if_resolved(
-                $normalized['canton_region'],
-                'pa_canton-region'
-            );
-        }
-        if (trim((string) ($normalized['city'] ?? '')) !== '') {
-            $normalized['city'] = intersoccer_roster_facet_en_term_name_if_resolved(
-                $normalized['city'],
-                'pa_city'
-            );
-        }
-    }
 
     $facet_update = function_exists('intersoccer_build_roster_facet_db_update')
         ? intersoccer_build_roster_facet_db_update($normalized, $record, $product_name)
@@ -2350,6 +2052,42 @@ function intersoccer_manual_update_roster_entry($order_id, $item_id, $target_var
             'product_name'  => $product_name,
             'girls_only'    => (int) ($normalized['girls_only'] ?? 0),
         ];
+
+    if (function_exists('intersoccer_canonical_activity_type_for_roster')) {
+        $activity_source = (string) ($normalized['activity_type'] ?? '');
+        if ($activity_source === '' && $product_type !== '') {
+            $activity_source = ucfirst($product_type);
+        }
+        $canonical_activity = (string) intersoccer_canonical_activity_type_for_roster($activity_source);
+        if ($canonical_activity !== '' && $canonical_activity !== 'Girls Only') {
+            $facet_update['activity_type'] = substr($canonical_activity, 0, 50);
+        }
+    }
+
+    $city_value = trim((string) ($normalized['city'] ?? ''));
+    if ($city_value !== '' && function_exists('intersoccer_roster_facet_en_term_name_if_resolved')) {
+        $city_value = (string) intersoccer_roster_facet_en_term_name_if_resolved($city_value, 'pa_city');
+    }
+    $facet_update['city'] = substr($city_value, 0, 100);
+
+    $canton_value = trim((string) ($normalized['canton_region'] ?? ''));
+    if ($canton_value !== '' && function_exists('intersoccer_roster_facet_en_term_name_if_resolved')) {
+        $canton_value = (string) intersoccer_roster_facet_en_term_name_if_resolved($canton_value, 'pa_canton-region');
+    }
+    $facet_update['canton_region'] = substr($canton_value, 0, 100);
+
+    $term_value = trim((string) ($normalized['camp_terms'] ?? ''));
+    if ($term_value === '') {
+        $term_value = trim((string) ($normalized['course_day'] ?? ''));
+    }
+    $facet_update['term'] = substr($term_value !== '' ? $term_value : 'N/A', 0, 200);
+
+    if (!empty($normalized['start_date'])) {
+        $facet_update['start_date'] = (string) $normalized['start_date'];
+    }
+    if (!empty($normalized['end_date'])) {
+        $facet_update['end_date'] = (string) $normalized['end_date'];
+    }
 
     $booking = function_exists('intersoccer_normalize_roster_booking_columns')
         ? intersoccer_normalize_roster_booking_columns(
@@ -2445,6 +2183,17 @@ function intersoccer_manual_update_roster_entry($order_id, $item_id, $target_var
 
     if ($update_result === false) {
         throw new Exception('Database update failed for roster entry');
+    }
+
+    if (function_exists('intersoccer_roster_persist_program_year_for_order_item')
+        && function_exists('intersoccer_roster_program_year_for_storage')) {
+        $stored_program_year = intersoccer_roster_program_year_for_storage(
+            (int) $item_id,
+            (int) ($update_data['variation_id'] ?? $target_variation_id),
+            (int) ($update_data['product_id'] ?? $parent_id),
+            (string) ($update_data['season'] ?? ($normalized['season'] ?? ($record['season'] ?? '')))
+        );
+        intersoccer_roster_persist_program_year_for_order_item((int) $item_id, $stored_program_year);
     }
 
     if ((int) $update_result === 0) {
@@ -2633,17 +2382,6 @@ function intersoccer_render_reports_rosters_diagnostics_section() {
             <div id="intersoccer-diagnostics-summary"></div>
             <div id="intersoccer-diagnostics-mismatches" style="margin-top:10px;"></div>
             <div id="intersoccer-diagnostics-pagination" style="margin-top:10px;"></div>
-        </div>
-
-        <div style="background:#fff; border:1px solid #ccd0d4; padding:16px; margin:12px 0;">
-            <h3 style="margin-top:0;"><?php _e('Safe Fix Issues (Woo Source of Truth)', 'intersoccer-reports-rosters'); ?></h3>
-            <p class="description">
-                <?php _e('Runs non-destructive fixes only. It can insert missing roster rows, backfill missing Woo course-day metadata, and quarantine orphan roster rows for manual review. It excludes products that do not use the activity_type attribute (e.g. Birthday Parties).', 'intersoccer-reports-rosters'); ?>
-            </p>
-            <p class="submit" style="margin-top:8px;">
-                <button type="button" id="intersoccer-fix-issues-safe" class="button button-primary"><?php _e('Fix Issues (Safe)', 'intersoccer-reports-rosters'); ?></button>
-            </p>
-            <div id="intersoccer-diagnostics-fix-results" style="min-height:24px; margin-top:10px;"></div>
         </div>
 
         <div style="background:#fff; border:1px solid #ccd0d4; padding:16px; margin:12px 0;">
@@ -3196,150 +2934,6 @@ function intersoccer_test_event_signature_generation($post_data) {
 }
 
 /**
- * Render the Placeholder Roster Management section
- */
-function intersoccer_render_placeholder_management_section() {
-    global $wpdb;
-    $rosters_table = $wpdb->prefix . 'intersoccer_rosters';
-    
-    // Get placeholder statistics
-    $placeholder_count = $wpdb->get_var("SELECT COUNT(*) FROM $rosters_table WHERE is_placeholder = 1");
-    $real_roster_count = $wpdb->get_var("SELECT COUNT(*) FROM $rosters_table WHERE is_placeholder = 0");
-    $total_count = $placeholder_count + $real_roster_count;
-    
-    ?>
-    <div class="placeholder-management-section">
-        <h2>📝 <?php _e('Placeholder Roster Management', 'intersoccer-reports-rosters'); ?></h2>
-        <p><?php _e('Placeholder rosters are automatically created for each product variation to allow player migration before the first order is placed.', 'intersoccer-reports-rosters'); ?></p>
-        
-        <div class="placeholder-stats">
-            <div class="stat-box">
-                <span class="stat-label"><?php _e('Placeholder Rosters:', 'intersoccer-reports-rosters'); ?></span>
-                <span class="stat-value"><?php echo esc_html($placeholder_count); ?></span>
-            </div>
-            <div class="stat-box">
-                <span class="stat-label"><?php _e('Real Rosters:', 'intersoccer-reports-rosters'); ?></span>
-                <span class="stat-value"><?php echo esc_html($real_roster_count); ?></span>
-            </div>
-            <div class="stat-box">
-                <span class="stat-label"><?php _e('Total:', 'intersoccer-reports-rosters'); ?></span>
-                <span class="stat-value"><?php echo esc_html($total_count); ?></span>
-            </div>
-        </div>
-        
-        <form id="intersoccer-sync-placeholders-form" method="post" action="">
-            <?php wp_nonce_field('intersoccer_rebuild_nonce', 'nonce'); ?>
-            <input type="hidden" name="action" value="intersoccer_sync_placeholders">
-            <button type="submit" class="button button-secondary" id="intersoccer-sync-placeholders-button">
-                ↻ <?php _e('Sync All Placeholders', 'intersoccer-reports-rosters'); ?>
-            </button>
-        </form>
-        
-        <p class="description">
-            <?php _e('This will create or update placeholder rosters for all published product variations. Placeholders allow admins to migrate players to events before the first order is placed.', 'intersoccer-reports-rosters'); ?>
-        </p>
-        
-        <style>
-            .placeholder-management-section {
-                background: #fff;
-                padding: 20px;
-                margin: 20px 0;
-                border: 1px solid #ccd0d4;
-                border-radius: 4px;
-            }
-            .placeholder-stats {
-                display: flex;
-                gap: 20px;
-                margin: 20px 0;
-            }
-            .stat-box {
-                background: #f0f0f1;
-                padding: 15px 20px;
-                border-radius: 4px;
-                display: flex;
-                flex-direction: column;
-                gap: 5px;
-            }
-            .stat-label {
-                font-weight: 600;
-                color: #646970;
-                font-size: 12px;
-                text-transform: uppercase;
-            }
-            .stat-value {
-                font-size: 24px;
-                font-weight: bold;
-                color: #1d2327;
-            }
-        </style>
-        
-        <script type="text/javascript">
-            jQuery(document).ready(function($) {
-                $('#intersoccer-sync-placeholders-form').on('submit', function(e) {
-                    e.preventDefault();
-                    var $form = $(this);
-                    var $button = $form.find('button[type="submit"]');
-                    
-                    if (!confirm("<?php echo esc_js(__('This will create or update placeholder rosters for all published product variations. Continue?', 'intersoccer-reports-rosters')); ?>")) {
-                        return false;
-                    }
-                    
-                    // Use the main notice system
-                    if (typeof showAdminNotice === 'function') {
-                        showAdminNotice('<?php echo esc_js(__('Starting: Syncing placeholders...', 'intersoccer-reports-rosters')); ?>', 'info');
-                    } else {
-                        $('#intersoccer-operation-status').html('<div class="notice notice-info"><p><strong><?php echo esc_js(__('Starting: Syncing placeholders...', 'intersoccer-reports-rosters')); ?></strong></p></div>');
-                    }
-                    $button.prop('disabled', true).text('<?php echo esc_js(__('Running...', 'intersoccer-reports-rosters')); ?>');
-                    
-                    $.ajax({
-                        url: ajaxurl,
-                        type: 'POST',
-                        data: $form.serialize(),
-                        success: function(response) {
-                            console.log('Sync placeholders response:', response);
-                            if (response.success) {
-                                if (typeof showAdminNotice === 'function') {
-                                    showAdminNotice('<?php echo esc_js(__('Finished: ', 'intersoccer-reports-rosters')); ?>' + (response.data.message || '<?php echo esc_js(__('Placeholders synced successfully.', 'intersoccer-reports-rosters')); ?>'), 'success');
-                                } else {
-                                    $('#intersoccer-operation-status').html('<div class="notice notice-success"><p><strong><?php echo esc_js(__('Finished: ', 'intersoccer-reports-rosters')); ?>' + (response.data.message || '<?php echo esc_js(__('Placeholders synced successfully.', 'intersoccer-reports-rosters')); ?>') + '</strong></p></div>');
-                                }
-                                // Reload page to update stats after a delay
-                                setTimeout(function() {
-                                    location.reload();
-                                }, 2000);
-                            } else {
-                                if (typeof showAdminNotice === 'function') {
-                                    showAdminNotice('<?php echo esc_js(__('Failed: ', 'intersoccer-reports-rosters')); ?>' + (response.data.message || '<?php echo esc_js(__('Sync failed.', 'intersoccer-reports-rosters')); ?>'), 'error');
-                                } else {
-                                    $('#intersoccer-operation-status').html('<div class="notice notice-error"><p><strong><?php echo esc_js(__('Failed: ', 'intersoccer-reports-rosters')); ?>' + (response.data.message || '<?php echo esc_js(__('Sync failed.', 'intersoccer-reports-rosters')); ?>') + '</strong></p></div>');
-                                }
-                                $button.prop('disabled', false).text('<?php echo esc_js(__('Sync All Placeholders', 'intersoccer-reports-rosters')); ?>');
-                            }
-                        },
-                        error: function(xhr, status, error) {
-                            console.error('AJAX Error:', status, error, xhr.responseText);
-                            var errorMsg = (typeof extractAjaxErrorMessage === 'function')
-                                ? extractAjaxErrorMessage(xhr, status, error)
-                                : (xhr.responseJSON && xhr.responseJSON.data && xhr.responseJSON.data.message 
-                                    ? xhr.responseJSON.data.message 
-                                    : (xhr.responseText || error || '<?php echo esc_js(__('Unknown error occurred.', 'intersoccer-reports-rosters')); ?>'));
-                            if (typeof showAdminNotice === 'function') {
-                                showAdminNotice('<?php echo esc_js(__('Failed: ', 'intersoccer-reports-rosters')); ?>' + errorMsg, 'error');
-                            } else {
-                                $('#intersoccer-operation-status').html('<div class="notice notice-error"><p><strong><?php echo esc_js(__('Failed: ', 'intersoccer-reports-rosters')); ?>' + errorMsg + '</strong></p></div>');
-                            }
-                            $button.prop('disabled', false).text('<?php echo esc_js(__('Sync All Placeholders', 'intersoccer-reports-rosters')); ?>');
-                        }
-                    });
-                });
-            });
-        </script>
-    </div>
-    <?php
-}
-
-/**
  * AJAX handler to close out a roster (mark event as completed)
  */
 function intersoccer_close_out_roster_ajax() {
@@ -3540,8 +3134,8 @@ function intersoccer_close_season_rosters_ajax() {
     }
 
     $year = isset($_POST['year']) ? absint($_POST['year']) : 0;
-    if ($year < 2000 && function_exists('intersoccer_extract_year_from_season')) {
-        $extracted = intersoccer_extract_year_from_season($season);
+    if ($year < 2000 && function_exists('intersoccer_resolve_program_year')) {
+        $extracted = intersoccer_resolve_program_year([], 0, 0, $season);
         if ($extracted !== null) {
             $year = (int) $extracted;
         }

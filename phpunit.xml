@@ -64,6 +64,7 @@
             <file>tests/Legacy/MovePlayersAdminTargetTest.php</file>
             <file>tests/Legacy/MovePlayersConfirmFlowTest.php</file>
             <file>tests/Legacy/MovePlayersMigrationMetaTest.php</file>
+            <file>tests/Unit/GirlsOnlyMigrationHelperDefinitionsTest.php</file>
             <file>tests/Legacy/MovePlayersMoveAuditTest.php</file>
             <file>tests/Legacy/MovePlayersRosterMoveUiTest.php</file>
             <file>tests/Legacy/MovePlayersAjaxAcceptanceTest.php</file>
@@ -73,8 +74,16 @@
             <file>tests/Reports/FinalReportsTotalsTest.php</file>
             <file>tests/Reports/BookingReportTotalsHtmlTest.php</file>
             <file>tests/Reports/FinalReportsAggregationAccuracyTest.php</file>
+            <file>tests/Reports/CampTermFormatTest.php</file>
             <file>tests/Reports/FinalReportsUrgencyTest.php</file>
             <file>tests/Reports/EvergreenYearIsolationTest.php</file>
+            <file>tests/Reports/ProgramYearResolveTest.php</file>
+            <file>tests/Reports/ProgramYearFilterTest.php</file>
+            <file>tests/Reports/SeasonRenameSignatureReconcileTest.php</file>
+            <file>tests/Reports/ReconcileOrdersCliLoadingTest.php</file>
+            <file>tests/Reports/SeasonRenameReconcileAdminTest.php</file>
+            <file>tests/Reports/AdvancedToolsContractTest.php</file>
+            <file>tests/Reports/AdvancedToolsRepairTest.php</file>
             <file>tests/Reports/CanonicalOrderMetaPreferenceTest.php</file>
             <file>tests/Reports/DistressedVariationIdsTest.php</file>
             <file>tests/Reports/PlayerCampStatusTest.php</file>
@@ -104,7 +113,9 @@
             <file>tests/Reports/FinalReportsMetaTest.php</file>
             <file>tests/Campaign/Final15CampaignFixtureTest.php</file>
             <file>tests/Campaign/CampaignMomentumTest.php</file>
+            <file>tests/Admin/MenuManagerCampaignAnalyticsMenuTest.php</file>
             <file>tests/Services/RosterCanonicalFieldsTest.php</file>
+            <file>tests/Services/CacheManagerBinarySafeTest.php</file>
             <file>tests/Services/RosterRefundServiceTest.php</file>
             <file>tests/Services/RosterExportRefundFilterTest.php</file>
             <file>tests/Ajax/RosterVenueAccessTest.php</file>
@@ -112,11 +123,34 @@
             <file>tests/Reports/OrderMetaFieldMapTest.php</file>
             <file>tests/Reports/PaTwinOrderMetaReadersTest.php</file>
             <file>tests/Services/RosterBuilderSingleDayTest.php</file>
+            <file>tests/Services/RosterBuilderParseDates158Test.php</file>
+            <file>tests/Data/Models/PlayerAgeGroupParserTest.php</file>
+            <file>tests/Data/Models/RosterActivityTypeTest.php</file>
+            <file>tests/Unit/RosterEditorActivityTypeOptionsTest.php</file>
+            <file>tests/Data/Models/PlayerAgeGroupStatusPlaceholderTest.php</file>
+            <file>tests/Services/RosterRebuildKeepRows160Test.php</file>
+            <file>tests/Services/RosterRebuildProcessPath160Test.php</file>
+            <file>tests/Services/RosterRebuildCoverage160Test.php</file>
+            <file>tests/Data/Repositories/RosterRepositoryFillFields167Test.php</file>
+            <file>tests/Reports/CampReportTest.php</file>
+            <file>tests/Core/DatabaseNestedTransactionTest.php</file>
+            <file>tests/Services/RosterRebuildNestedTransaction160Test.php</file>
+            <file>tests/Services/RosterBuilderRr178CourseTermEnglishTest.php</file>
+            <file>tests/Services/RosterBuilderRr178CampTermEnglishTest.php</file>
             <file>tests/Services/DataValidatorSingleDayUnknownTest.php</file>
+            <file>tests/Services/DataValidatorTest.php</file>
+            <file>tests/Services/SignatureDriftServiceTest.php</file>
+            <file>tests/Services/RosterReconcileDeleteRulesTest.php</file>
+            <file>tests/Services/RosterReconcileWpmlLanguageFilterTest.php</file>
+            <file>tests/Services/RosterReconcilePaging155Test.php</file>
+            <file>tests/Services/RosterRebuildPagingMemoryTest.php</file>
             <file>tests/Unit/RosterCampBookingDisplayTest.php</file>
             <file>tests/Unit/BookingTypeNormalizerTest.php</file>
             <file>tests/Unit/InterSoccerPreFilterTestingGateTest.php</file>
             <file>tests/Unit/MedicalAccessTest.php</file>
+            <file>tests/Unit/RosterDetailsTitleVenue153Test.php</file>
+            <file>tests/Unit/RosterDetailsMissingSelectorTest.php</file>
+            <file>tests/Unit/RosterListingCardDetailsParityTest.php</file>
             <file>tests/Unit/MedicalAccessSplitPermissionsTest.php</file>
             <file>tests/Unit/MedicalAccessPmMissingTest.php</file>
             <file>tests/Unit/MedicalRosterAjaxTest.php</file>
@@ -138,10 +172,14 @@
             <file>tests/Legacy/MovePlayersCanonicalGirlsOnlyMoveTest.php</file>
             <file>tests/Legacy/MovePlayersCanonicalOrderMetaMoveTest.php</file>
             <file>tests/Legacy/MovePlayersFrDeQaFixesTest.php</file>
+            <file>tests/Legacy/MovePlayersOrderLanguageMoveTest.php</file>
             <file>tests/Services/RosterBuilderMigrationBlankFillTest.php</file>
+            <file>tests/Services/RosterBuilderParentNameFallbackTest.php</file>
             <file>tests/Legacy/OrderAdminLineItemMetaDisplayTest.php</file>
             <file>tests/Legacy/MovePlayersRosterHistoryNoWriteOnBuildTest.php</file>
+            <file>tests/Legacy/MovePlayersRosterRefreshAfterMoveTest.php</file>
             <directory>tests/ReportAccuracy</directory>
+            <file>tests/Services/DailyBfSalesEmailTest.php</file>
         </testsuite>
         <testsuite name="Complete">
             <directory>tests</directory>

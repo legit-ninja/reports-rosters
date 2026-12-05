@@ -469,21 +469,17 @@ function intersoccer_get_enhanced_booking_report($start_date = '', $end_date = '
 
     $params = array();
 
-    // Add date filters - prioritize date range over year
-    if ($start_date && $end_date) {
-        $query .= " AND DATE(p.post_date) BETWEEN %s AND %s";
-        $params[] = $start_date;
-        $params[] = $end_date;
-    } elseif ($start_date) {
-        $query .= " AND DATE(p.post_date) >= %s";
-        $params[] = $start_date;
-    } elseif ($end_date) {
-        $query .= " AND DATE(p.post_date) <= %s";
-        $params[] = $end_date;
-    } else {
-        // Fallback to year filtering if no dates provided
-        $query .= " AND YEAR(p.post_date) = %d";
-        $params[] = $year;
+    [$date_sql, $date_params] = intersoccer_booking_report_post_date_filter_sql(
+        (string) $start_date,
+        (string) $end_date,
+        $year,
+        true
+    );
+    if ($date_sql !== '') {
+        $query .= $date_sql;
+        foreach ($date_params as $date_param) {
+            $params[] = $date_param;
+        }
     }
 
     $query .= " ORDER BY p.post_date DESC, p.ID, oi.order_item_id";
@@ -501,7 +497,7 @@ function intersoccer_get_enhanced_booking_report($start_date = '', $end_date = '
     // Add missing fields to match roster table structure
     foreach ($results as &$row) {
         // Set defaults for fields not available in direct WooCommerce query
-        $row['player_gender'] = $row['gender']; // Map to same field
+        $row['player_gender'] = $row['gender'] ?? '';
         $row['registration_timestamp'] = $row['order_date'];
         $row['start_date'] = null; // Not available in direct query
         $row['intersoccer_item_discounts'] = null;
@@ -535,7 +531,18 @@ function intersoccer_get_enhanced_booking_report($start_date = '', $end_date = '
         
         $totals['discount_amount'] += $discount_amt;
         $totals['reimbursement'] += $reimbursement;
-        $totals['final_price'] += max(0.0, $base_price - $discount_amt - $reimbursement);
+        $line_breakdown = [];
+        if (!empty($row['intersoccer_item_discount_breakdown'])) {
+            $raw_breakdown = $row['intersoccer_item_discount_breakdown'];
+            if (is_string($raw_breakdown)) {
+                $raw_breakdown = maybe_unserialize($raw_breakdown);
+            }
+            if (is_array($raw_breakdown)) {
+                $line_breakdown = $raw_breakdown;
+            }
+        }
+        $line_final = intersoccer_financial_line_final_price($base_price, floatval($row['final_price']), $discount_amt, $line_breakdown);
+        $totals['final_price'] += max(0.0, $line_final - $reimbursement);
     }
 
     error_log("InterSoccer WooCommerce Fallback: Found " . count($results) . " bookings");
@@ -597,7 +604,8 @@ function intersoccer_get_enhanced_booking_report($start_date = '', $end_date = '
 
         $base_price = floatval($row['base_price']);
         $reimbursement = floatval($row['reimbursement']);
-        $net_final_price = max(0.0, $base_price - $total_discount - $reimbursement);
+        $line_final = intersoccer_financial_line_final_price($base_price, floatval($row['final_price']), $total_discount, $item_discount_breakdown);
+        $net_final_price = max(0.0, $line_final - $reimbursement);
 
         $data[] = array(
             'ref' => 'ORD-' . $row['order_id'] . '-' . $row['order_item_id'],
@@ -730,12 +738,17 @@ function intersoccer_get_financial_booking_report($start_date = '', $end_date = 
 
     global $wpdb;
 
-    // Build date filter
+    [$date_sql, $date_params] = intersoccer_booking_report_post_date_filter_sql(
+        (string) $start_date,
+        (string) $end_date,
+        $year,
+        false
+    );
     $date_where = '';
-    if (!empty($start_date) && !empty($end_date)) {
-        $date_where = $wpdb->prepare("AND p.post_date >= %s AND p.post_date <= %s", $start_date, $end_date);
-    } elseif (!empty($year)) {
-        $date_where = $wpdb->prepare("AND YEAR(p.post_date) = %d", $year);
+    if ($date_sql !== '') {
+        $date_where = $date_params === []
+            ? $date_sql
+            : $wpdb->prepare($date_sql, ...$date_params);
     }
 
     // Build region filter (if needed)
@@ -1024,7 +1037,8 @@ function intersoccer_get_financial_booking_report($start_date = '', $end_date = 
             $reimbursement = floatval($meta_data['_intersoccer_item_refund']);
         }
 
-        $final_price = max(0.0, $base_price - $discount_amount - $reimbursement);
+        $line_final = intersoccer_financial_line_final_price($base_price, floatval($row->line_total), $discount_amount, $item_discount_breakdown);
+        $final_price = max(0.0, $line_final - $reimbursement);
 
         // Calculate Stripe fee (approximate 2.9% + 0.30 CHF)
         $stripe_fee = $final_price > 0 ? ($final_price * 0.029) + 0.30 : 0;
