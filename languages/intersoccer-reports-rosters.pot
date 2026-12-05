@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: InterSoccer Reports and Rosters 2.11.24\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-05 08:44-0500\n"
+"POT-Creation-Date: 2026-12-05 09:06-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -731,6 +731,35 @@ msgstr ""
 
 #: classes/Campaign/CampaignRebuildScheduler.php:57
 msgid "Every 15 minutes (Campaign Analytics)"
+msgstr ""
+
+#: classes/Core/Plugin.php:180
+#, php-format
+msgid "InterSoccer Reports & Rosters plugin failed to initialize: %1$s: %2$s"
+msgstr ""
+
+#: classes/Core/Plugin.php:260
+#, php-format
+msgid "InterSoccer Reports & Rosters activation failed: %s"
+msgstr ""
+
+#: classes/Core/Plugin.php:263
+msgid "Plugin Activation Error"
+msgstr ""
+
+#: classes/Core/Plugin.php:446
+#, php-format
+msgid "WordPress %s or higher is required (current: %s)"
+msgstr ""
+
+#: classes/Core/Plugin.php:455
+#, php-format
+msgid "PHP %s or higher is required (current: %s)"
+msgstr ""
+
+#: classes/Core/Plugin.php:497
+#, php-format
+msgid "InterSoccer Reports & Rosters requires the following plugins to be active: %s"
 msgstr ""
 
 #: classes/Office365/SyncService.php:89
