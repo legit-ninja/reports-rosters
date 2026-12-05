@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: InterSoccer Reports and Rosters 2.11.24\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-25 02:44-0500\n"
+"POT-Creation-Date: 2026-12-05 09:06-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,8 +18,23 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: classes/Admin/asset-manager.php:115 includes/rosters.php:712
-#: includes/rosters.php:777 includes/rosters.php:844 includes/rosters.php:880
+#. Plugin Name of the plugin
+#: intersoccer-reports-rosters.php
+#: classes/Admin/menu-manager.php:271
+#: intersoccer-reports-rosters.php:68
+msgid "InterSoccer Reports and Rosters"
+msgstr ""
+
+#. Description of the plugin
+#: intersoccer-reports-rosters.php
+msgid "Generates event rosters and reports for InterSoccer Switzerland admins using WooCommerce data."
+msgstr ""
+
+#: classes/Admin/asset-manager.php:115
+#: includes/rosters.php:718
+#: includes/rosters.php:783
+#: includes/rosters.php:850
+#: includes/rosters.php:886
 msgid "Error: Missing event signature"
 msgstr ""
 
@@ -28,9 +43,7 @@ msgid "Are you sure you want to mark \""
 msgstr ""
 
 #: classes/Admin/asset-manager.php:117
-msgid ""
-"\" as completed?\\n\\nThis will mark ALL roster entries for this event as "
-"completed and hide them from the active events list."
+msgid "\" as completed?\\n\\nThis will mark ALL roster entries for this event as completed and hide them from the active events list."
 msgstr ""
 
 #: classes/Admin/asset-manager.php:118
@@ -46,14 +59,11 @@ msgid "Unknown error occurred"
 msgstr ""
 
 #: classes/Admin/asset-manager.php:121
-msgid ""
-"An error occurred while marking the event as completed. Please try again."
+msgid "An error occurred while marking the event as completed. Please try again."
 msgstr ""
 
 #: classes/Admin/asset-manager.php:209
-msgid ""
-"Are you sure you want to rebuild the database? This will clear all existing "
-"roster data and rebuild it from WooCommerce orders."
+msgid "Are you sure you want to rebuild the database? This will clear all existing roster data and rebuild it from WooCommerce orders."
 msgstr ""
 
 #: classes/Admin/asset-manager.php:210
@@ -88,7 +98,8 @@ msgstr ""
 msgid "Database upgrade completed successfully."
 msgstr ""
 
-#: classes/Admin/asset-manager.php:218 includes/advanced-tools-admin.php:352
+#: classes/Admin/asset-manager.php:218
+#: includes/advanced-tools-admin.php:371
 msgid "Database upgrade failed."
 msgstr ""
 
@@ -96,7 +107,8 @@ msgstr ""
 msgid "Database upgrade failed due to a network error."
 msgstr ""
 
-#: classes/Admin/asset-manager.php:220 classes/Ajax/roster-ajax-handler.php:257
+#: classes/Admin/asset-manager.php:220
+#: classes/Ajax/roster-ajax-handler.php:257
 msgid "Migration already running. Please wait and refresh."
 msgstr ""
 
@@ -105,9 +117,7 @@ msgid "Process Orders"
 msgstr ""
 
 #: classes/Admin/asset-manager.php:267
-msgid ""
-"Are you sure you want to process all pending orders? This will populate "
-"rosters for processing or on-hold orders and transition them to completed."
+msgid "Are you sure you want to process all pending orders? This will populate rosters for processing or on-hold orders and transition them to completed."
 msgstr ""
 
 #: classes/Admin/asset-manager.php:268
@@ -115,6 +125,7 @@ msgid "Processing orders... Please wait."
 msgstr ""
 
 #: classes/Admin/asset-manager.php:269
+#: includes/roster-details.php:1807
 msgid "Dismiss this notice."
 msgstr ""
 
@@ -183,26 +194,28 @@ msgstr ""
 msgid "Fixed"
 msgstr ""
 
-#: classes/Admin/asset-manager.php:301 classes/ui/pages/overview-page.php:446
+#: classes/Admin/asset-manager.php:301
+#: classes/ui/pages/overview-page.php:446
 msgid "Error"
 msgstr ""
 
-#: classes/Admin/menu-manager.php:129 classes/Admin/menu-manager.php:130
-#: classes/Admin/menu-manager.php:153 classes/Admin/menu-manager.php:177
-#: classes/Admin/menu-manager.php:180 includes/campaign-analytics-admin.php:60
+#: classes/Admin/menu-manager.php:129
+#: classes/Admin/menu-manager.php:130
+#: classes/Admin/menu-manager.php:153
+#: classes/Admin/menu-manager.php:177
+#: classes/Admin/menu-manager.php:180
+#: includes/campaign-analytics-admin.php:60
 msgid "Campaign Analytics"
 msgstr ""
 
-#: classes/Admin/menu-manager.php:153 classes/ui/pages/girls-only-page.php:94
+#: classes/Admin/menu-manager.php:153
+#: classes/ui/pages/girls-only-page.php:94
 #: classes/ui/pages/reports-page.php:74
 msgid "Analytics"
 msgstr ""
 
-#: classes/Admin/menu-manager.php:271 intersoccer-reports-rosters.php:68
-msgid "InterSoccer Reports and Rosters"
-msgstr ""
-
-#: classes/Admin/menu-manager.php:272 intersoccer-reports-rosters.php:69
+#: classes/Admin/menu-manager.php:272
+#: intersoccer-reports-rosters.php:69
 #: intersoccer-reports-rosters.php:73
 msgid "Reports and Rosters"
 msgstr ""
@@ -211,27 +224,32 @@ msgstr ""
 msgid "InterSoccer Overview"
 msgstr ""
 
-#: classes/Admin/menu-manager.php:283 classes/ui/pages/overview-page.php:852
+#: classes/Admin/menu-manager.php:283
+#: classes/ui/pages/overview-page.php:852
 #: classes/ui/pages/reports-page.php:71
 msgid "Overview"
 msgstr ""
 
-#: classes/Admin/menu-manager.php:291 classes/Admin/menu-manager.php:292
+#: classes/Admin/menu-manager.php:291
+#: classes/Admin/menu-manager.php:292
 #: includes/live-snapshot.php:61
 msgid "Live Snapshot"
 msgstr ""
 
-#: classes/Admin/menu-manager.php:300 classes/Admin/menu-manager.php:301
+#: classes/Admin/menu-manager.php:300
+#: classes/Admin/menu-manager.php:301
 #: includes/player-camp-status.php:860
 msgid "Player camp status"
 msgstr ""
 
-#: classes/Admin/menu-manager.php:312 classes/Admin/menu-manager.php:313
+#: classes/Admin/menu-manager.php:312
+#: classes/Admin/menu-manager.php:313
 #: includes/winback-report-admin.php:926
 msgid "Win-back report"
 msgstr ""
 
-#: classes/Admin/menu-manager.php:324 classes/Admin/menu-manager.php:325
+#: classes/Admin/menu-manager.php:324
+#: classes/Admin/menu-manager.php:325
 #: includes/player-course-status-admin.php:768
 msgid "Player course status"
 msgstr ""
@@ -244,35 +262,45 @@ msgstr ""
 msgid "Booking Reports"
 msgstr ""
 
-#: classes/Admin/menu-manager.php:345 classes/Admin/menu-manager.php:346
+#: classes/Admin/menu-manager.php:345
+#: classes/Admin/menu-manager.php:346
 msgid "Final Reports"
 msgstr ""
 
-#: classes/Admin/menu-manager.php:358 classes/Admin/menu-manager.php:359
-#: includes/rosters.php:1560 includes/rosters.php:2009
-#: includes/rosters.php:2466 includes/rosters.php:2962
+#: classes/Admin/menu-manager.php:358
+#: classes/Admin/menu-manager.php:359
+#: includes/rosters.php:1657
+#: includes/rosters.php:2116
+#: includes/rosters.php:2623
+#: includes/rosters.php:3154
 msgid "Rosters"
 msgstr ""
 
-#: classes/Admin/menu-manager.php:375 classes/Admin/menu-manager.php:376
-#: classes/ui/pages/reports-page.php:473 includes/rosters.php:3387
+#: classes/Admin/menu-manager.php:375
+#: classes/Admin/menu-manager.php:376
+#: classes/ui/pages/reports-page.php:473
+#: includes/rosters.php:3582
 msgid "Other Events"
 msgstr ""
 
-#: classes/Admin/menu-manager.php:384 classes/Admin/menu-manager.php:385
+#: classes/Admin/menu-manager.php:384
+#: classes/Admin/menu-manager.php:385
 msgid "Birthdays"
 msgstr ""
 
-#: classes/Admin/menu-manager.php:397 classes/Admin/menu-manager.php:398
+#: classes/Admin/menu-manager.php:397
+#: classes/Admin/menu-manager.php:398
 msgid "Signature drift"
 msgstr ""
 
-#: classes/Admin/menu-manager.php:406 classes/Admin/menu-manager.php:407
-#: includes/advanced-tools-admin.php:1682
+#: classes/Admin/menu-manager.php:406
+#: classes/Admin/menu-manager.php:407
+#: includes/advanced-tools-admin.php:2011
 msgid "InterSoccer Advanced tools: Rosters & reports"
 msgstr ""
 
-#: classes/Admin/menu-manager.php:424 includes/advanced.php:54
+#: classes/Admin/menu-manager.php:424
+#: includes/advanced.php:54
 msgid "InterSoccer Settings"
 msgstr ""
 
@@ -324,7 +352,8 @@ msgstr ""
 msgid "Advanced tools are not available."
 msgstr ""
 
-#: classes/Admin/menu-manager.php:723 classes/Admin/menu-manager.php:750
+#: classes/Admin/menu-manager.php:723
+#: classes/Admin/menu-manager.php:750
 #: classes/Ajax/admin-tools-ajax-handler.php:118
 #: classes/Ajax/admin-tools-ajax-handler.php:176
 #: classes/Ajax/admin-tools-ajax-handler.php:220
@@ -334,18 +363,29 @@ msgstr ""
 #: classes/Ajax/rosters-tabs-ajax-handler.php:37
 #: classes/Ajax/rosters-tabs-ajax-handler.php:52
 #: classes/Ajax/rosters-tabs-ajax-handler.php:61
-#: classes/Ajax/rosters-tabs-ajax-handler.php:67 includes/advanced.php:34
-#: includes/advanced.php:942 includes/advanced.php:2254
-#: includes/advanced.php:2932 includes/advanced.php:2973
-#: includes/advanced.php:3014 includes/advanced.php:3063
-#: includes/advanced.php:3111 includes/birthdays.php:257
-#: includes/office365-settings.php:317 includes/roster-details.php:663
-#: includes/roster-details.php:689 includes/roster-details.php:697
-#: includes/roster-details.php:708 includes/roster-export-all-handler.php:236
-#: includes/rosters.php:1366 includes/rosters.php:1423
-#: includes/rosters.php:1871 includes/rosters.php:2356
-#: includes/rosters.php:2890 includes/rosters.php:3237
-#: includes/rosters.php:3562
+#: classes/Ajax/rosters-tabs-ajax-handler.php:67
+#: includes/advanced.php:34
+#: includes/advanced.php:942
+#: includes/advanced.php:2265
+#: includes/advanced.php:2943
+#: includes/advanced.php:2984
+#: includes/advanced.php:3025
+#: includes/advanced.php:3074
+#: includes/advanced.php:3122
+#: includes/birthdays.php:257
+#: includes/office365-settings.php:317
+#: includes/roster-details.php:663
+#: includes/roster-details.php:689
+#: includes/roster-details.php:697
+#: includes/roster-details.php:708
+#: includes/roster-export-all-handler.php:332
+#: includes/rosters.php:1455
+#: includes/rosters.php:1512
+#: includes/rosters.php:1970
+#: includes/rosters.php:2465
+#: includes/rosters.php:3050
+#: includes/rosters.php:3432
+#: includes/rosters.php:3757
 msgid "Permission denied."
 msgstr ""
 
@@ -373,8 +413,9 @@ msgstr ""
 msgid "Rebuild data cleared successfully"
 msgstr ""
 
-#: classes/Ajax/admin-tools-ajax-handler.php:123 includes/advanced.php:2942
-#: includes/advanced.php:2983
+#: classes/Ajax/admin-tools-ajax-handler.php:123
+#: includes/advanced.php:2953
+#: includes/advanced.php:2994
 msgid "Event signature is required."
 msgstr ""
 
@@ -383,61 +424,68 @@ msgstr ""
 msgid "Operation failed."
 msgstr ""
 
-#: classes/Ajax/admin-tools-ajax-handler.php:144 includes/advanced.php:2961
+#: classes/Ajax/admin-tools-ajax-handler.php:144
+#: includes/advanced.php:2972
 #, php-format
 msgid "Roster closed successfully. %d entries updated."
 msgstr ""
 
-#: classes/Ajax/admin-tools-ajax-handler.php:145 includes/advanced.php:3002
+#: classes/Ajax/admin-tools-ajax-handler.php:145
+#: includes/advanced.php:3013
 #, php-format
 msgid "Roster reopened successfully. %d entries updated."
 msgstr ""
 
-#: classes/Ajax/admin-tools-ajax-handler.php:183 includes/advanced.php:3026
-#: includes/advanced.php:3075
+#: classes/Ajax/admin-tools-ajax-handler.php:183
+#: includes/advanced.php:3037
+#: includes/advanced.php:3086
 msgid "No rosters selected."
 msgstr ""
 
-#: classes/Ajax/admin-tools-ajax-handler.php:202 includes/advanced.php:3050
+#: classes/Ajax/admin-tools-ajax-handler.php:202
+#: includes/advanced.php:3061
 #, php-format
 msgid "%d roster(s) closed successfully. %d entries updated."
 msgstr ""
 
-#: classes/Ajax/admin-tools-ajax-handler.php:203 includes/advanced.php:3098
+#: classes/Ajax/admin-tools-ajax-handler.php:203
+#: includes/advanced.php:3109
 #, php-format
 msgid "%d roster(s) reopened successfully. %d entries updated."
 msgstr ""
 
-#: classes/Ajax/admin-tools-ajax-handler.php:225 includes/advanced.php:3122
+#: classes/Ajax/admin-tools-ajax-handler.php:225
+#: includes/advanced.php:3133
 msgid "Season is required."
 msgstr ""
 
-#: classes/Ajax/admin-tools-ajax-handler.php:237 includes/advanced.php:3134
-msgid ""
-"Year is required to close a season. Evergreen seasons (e.g. Autumn) need an "
-"explicit year so other years are not closed."
+#: classes/Ajax/admin-tools-ajax-handler.php:237
+#: includes/advanced.php:3145
+msgid "Year is required to close a season. Evergreen seasons (e.g. Autumn) need an explicit year so other years are not closed."
 msgstr ""
 
-#: classes/Ajax/admin-tools-ajax-handler.php:255 includes/advanced.php:3159
+#: classes/Ajax/admin-tools-ajax-handler.php:255
+#: includes/advanced.php:3170
 #, php-format
 msgid "No active rosters found for season \"%s\"."
 msgstr ""
 
-#: classes/Ajax/admin-tools-ajax-handler.php:285 includes/advanced.php:3189
+#: classes/Ajax/admin-tools-ajax-handler.php:285
+#: includes/advanced.php:3200
 #, php-format
 msgid "No active rosters found for season \"%1$s\" in year %2$d."
 msgstr ""
 
-#: classes/Ajax/admin-tools-ajax-handler.php:308 includes/advanced.php:3216
-#: includes/rosters.php:1057
+#: classes/Ajax/admin-tools-ajax-handler.php:308
+#: includes/advanced.php:3227
+#: includes/rosters.php:1063
 msgid "Failed to close rosters in season."
 msgstr ""
 
-#: classes/Ajax/admin-tools-ajax-handler.php:314 includes/advanced.php:3225
+#: classes/Ajax/admin-tools-ajax-handler.php:314
+#: includes/advanced.php:3236
 #, php-format
-msgid ""
-"Successfully closed %1$d roster(s) in season \"%2$s\" (%3$d). %4$d entries "
-"updated."
+msgid "Successfully closed %1$d roster(s) in season \"%2$s\" (%3$d). %4$d entries updated."
 msgstr ""
 
 #: classes/Ajax/admin-tools-ajax-handler.php:353
@@ -457,7 +505,7 @@ msgid "Legacy move-players handler is unavailable."
 msgstr ""
 
 #: classes/Ajax/admin-tools-ajax-handler.php:450
-#: includes/advanced-tools-admin.php:1183
+#: includes/advanced-tools-admin.php:1512
 msgid "Source and target signatures must differ and be non-empty."
 msgstr ""
 
@@ -484,9 +532,7 @@ msgid "Failed to mark event as completed: "
 msgstr ""
 
 #: classes/Ajax/roster-ajax-handler.php:268
-msgid ""
-"Skipped: unrecognised backup table present. Drop the foreign roster backup "
-"or contact support before retrying."
+msgid "Skipped: unrecognised backup table present. Drop the foreign roster backup or contact support before retrying."
 msgstr ""
 
 #. translators: %s: schema version
@@ -554,21 +600,28 @@ msgstr ""
 #: classes/Ajax/rosters-tabs-ajax-handler.php:147
 #: classes/ui/pages/courses-page.php:390
 #: classes/ui/pages/girls-only-page.php:507
-#: classes/ui/pages/other-events-page.php:431 includes/event-reports.php:156
+#: classes/ui/pages/other-events-page.php:431
+#: includes/event-reports.php:156
 #: includes/player-camp-status.php:939
-#: includes/player-course-status-admin.php:814 includes/reports.php:674
-#: includes/roster-details.php:1172 includes/roster-editor-ajax.php:157
+#: includes/player-course-status-admin.php:814
+#: includes/reports.php:674
+#: includes/roster-details.php:1172
+#: includes/roster-editor-ajax.php:157
 #: includes/winback-report-admin.php:1045
 msgid "Age"
 msgstr ""
 
 #: classes/Ajax/rosters-tabs-ajax-handler.php:148
-#: classes/ui/pages/courses-page.php:242 classes/ui/pages/courses-page.php:392
+#: classes/ui/pages/courses-page.php:242
+#: classes/ui/pages/courses-page.php:392
 #: classes/ui/pages/other-events-page.php:251
 #: classes/ui/pages/other-events-page.php:433
-#: classes/ui/pages/reports-page.php:319 includes/event-reports.php:157
-#: includes/reports-data.php:102 includes/reports.php:675
-#: includes/roster-details.php:1169 includes/roster-editor-ajax.php:158
+#: classes/ui/pages/reports-page.php:319
+#: includes/event-reports.php:157
+#: includes/reports-data.php:102
+#: includes/reports.php:675
+#: includes/roster-details.php:1169
+#: includes/roster-editor-ajax.php:158
 msgid "Gender"
 msgstr ""
 
@@ -706,8 +759,7 @@ msgstr ""
 
 #: classes/Core/Plugin.php:497
 #, php-format
-msgid ""
-"InterSoccer Reports & Rosters requires the following plugins to be active: %s"
+msgid "InterSoccer Reports & Rosters requires the following plugins to be active: %s"
 msgstr ""
 
 #: classes/Office365/SyncService.php:89
@@ -742,8 +794,7 @@ msgid "Office 365 sync is disabled or missing credentials."
 msgstr ""
 
 #: classes/Office365/SyncService.php:294
-msgid ""
-"Could not obtain access token. Check Tenant ID, Client ID, and Client Secret."
+msgid "Could not obtain access token. Check Tenant ID, Client ID, and Client Secret."
 msgstr ""
 
 #: classes/Office365/SyncService.php:298
@@ -751,16 +802,15 @@ msgid "Connection successful. Token obtained."
 msgstr ""
 
 #: classes/Office365/SyncService.php:305
-msgid ""
-"Connection and upload test successful. A test file was created in your "
-"Office 365 folder."
+msgid "Connection and upload test successful. A test file was created in your Office 365 folder."
 msgstr ""
 
 #: classes/Office365/SyncService.php:307
 msgid "Upload test failed."
 msgstr ""
 
-#: classes/reports/camp-report.php:265 classes/reports/overview-report.php:295
+#: classes/reports/camp-report.php:265
+#: classes/reports/overview-report.php:295
 #: classes/ui/pages/overview-page.php:634
 msgid "No date"
 msgstr ""
@@ -794,16 +844,16 @@ msgstr ""
 msgid "Alignment queue not found or expired."
 msgstr ""
 
-#: classes/services/roster-builder.php:4364
+#: classes/services/roster-builder.php:4375
 msgid "No rosters found to rebuild signatures."
 msgstr ""
 
-#: classes/services/roster-builder.php:4435
+#: classes/services/roster-builder.php:4446
 #, php-format
 msgid "Event signatures rebuilt. Updated: %d, Errors: %d"
 msgstr ""
 
-#: classes/services/roster-builder.php:4453
+#: classes/services/roster-builder.php:4464
 msgid "Event signature rebuild failed: "
 msgstr ""
 
@@ -816,9 +866,10 @@ msgstr ""
 msgid "Unable to determine base roster for the provided parameters."
 msgstr ""
 
-#: classes/services/roster-listing-service.php:921
-#: classes/services/roster-listing-service.php:1178 includes/advanced.php:2298
-#: includes/rosters.php:3109
+#: classes/services/roster-listing-service.php:1064
+#: classes/services/roster-listing-service.php:1326
+#: includes/advanced.php:2309
+#: includes/rosters.php:3304
 msgid "Tournament"
 msgstr ""
 
@@ -836,18 +887,21 @@ msgid "Number of Attendees"
 msgstr ""
 
 #: classes/ui/components/charts-component.php:143
-#: classes/ui/pages/camp-pages.php:554 classes/ui/pages/overview-page.php:355
+#: classes/ui/pages/camp-pages.php:554
+#: classes/ui/pages/overview-page.php:355
 #: includes/campaign-analytics-admin.php:513
 msgid "Venues"
 msgstr ""
 
 #: classes/ui/components/charts-component.php:164
-#: classes/ui/pages/overview-page.php:381 classes/ui/pages/reports-page.php:442
+#: classes/ui/pages/overview-page.php:381
+#: classes/ui/pages/reports-page.php:442
 msgid "Age Group Distribution"
 msgstr ""
 
 #: classes/ui/components/charts-component.php:238
-#: classes/ui/pages/overview-page.php:385 intersoccer-reports-rosters.php:449
+#: classes/ui/pages/overview-page.php:385
+#: intersoccer-reports-rosters.php:449
 msgid "Gender Distribution"
 msgstr ""
 
@@ -876,7 +930,8 @@ msgstr ""
 msgid "Week %s"
 msgstr ""
 
-#: classes/ui/components/charts-component.php:361 includes/reports-ui.php:648
+#: classes/ui/components/charts-component.php:361
+#: includes/reports-ui.php:648
 #: includes/reports-ui.php:748
 msgid "Registrations"
 msgstr ""
@@ -914,7 +969,8 @@ msgstr ""
 msgid "Value"
 msgstr ""
 
-#: classes/ui/components/export-component.php:37 includes/advanced.php:133
+#: classes/ui/components/export-component.php:37
+#: includes/advanced.php:133
 msgid "Export Options"
 msgstr ""
 
@@ -1001,22 +1057,27 @@ msgid "Preview Fields"
 msgstr ""
 
 #: classes/ui/components/export-component.php:203
-msgid ""
-"No data available for export. Please adjust your filters or check back later."
+msgid "No data available for export. Please adjust your filters or check back later."
 msgstr ""
 
 #: classes/ui/pages/abstract-page.php:65
 msgid "Access Denied"
 msgstr ""
 
-#: classes/ui/pages/abstract-page.php:66 includes/event-reports.php:131
-#: includes/live-snapshot.php:15 includes/player-camp-status.php:801
+#: classes/ui/pages/abstract-page.php:66
+#: includes/event-reports.php:131
+#: includes/live-snapshot.php:15
+#: includes/player-camp-status.php:801
 #: includes/player-camp-status.php:824
 #: includes/player-course-status-admin.php:756
-#: includes/player-course-status.php:2323 includes/reports-ui.php:69
-#: includes/reports-ui.php:140 includes/roster-editor.php:197
-#: includes/roster-editor.php:570 includes/roster-editor.php:944
-#: includes/winback-report-admin.php:876 includes/winback-report-admin.php:889
+#: includes/player-course-status.php:2323
+#: includes/reports-ui.php:69
+#: includes/reports-ui.php:140
+#: includes/roster-editor.php:197
+#: includes/roster-editor.php:570
+#: includes/roster-editor.php:944
+#: includes/winback-report-admin.php:876
+#: includes/winback-report-admin.php:889
 #: intersoccer-reports-rosters.php:364
 msgid "You do not have sufficient permissions to access this page."
 msgstr ""
@@ -1025,17 +1086,24 @@ msgstr ""
 msgid "Apply Filters"
 msgstr ""
 
-#: classes/ui/pages/abstract-page.php:163 includes/roster-editor.php:311
-#: includes/roster-editor.php:685 includes/rosters.php:1696
-#: includes/rosters.php:1713 includes/rosters.php:2145
-#: includes/rosters.php:2176 includes/rosters.php:2624
-#: includes/rosters.php:3051 includes/rosters.php:3068
-#: includes/rosters.php:3436 includes/rosters.php:3454
+#: classes/ui/pages/abstract-page.php:163
+#: includes/roster-editor.php:311
+#: includes/roster-editor.php:685
+#: includes/rosters.php:1795
+#: includes/rosters.php:1812
+#: includes/rosters.php:2254
+#: includes/rosters.php:2285
+#: includes/rosters.php:2784
+#: includes/rosters.php:3246
+#: includes/rosters.php:3263
+#: includes/rosters.php:3631
+#: includes/rosters.php:3649
 msgid "Clear Filters"
 msgstr ""
 
-#: classes/ui/pages/abstract-page.php:215 classes/ui/pages/camp-pages.php:587
-#: includes/rosters.php:3007
+#: classes/ui/pages/abstract-page.php:215
+#: classes/ui/pages/camp-pages.php:587
+#: includes/rosters.php:3202
 msgid "All Venues"
 msgstr ""
 
@@ -1047,26 +1115,36 @@ msgstr ""
 msgid "All Genders"
 msgstr ""
 
-#: classes/ui/pages/abstract-page.php:271 classes/ui/pages/camp-pages.php:81
-#: classes/ui/pages/reports-page.php:470 includes/rosters.php:1190
-#: includes/rosters.php:1329 includes/rosters.php:1560
+#: classes/ui/pages/abstract-page.php:271
+#: classes/ui/pages/camp-pages.php:81
+#: classes/ui/pages/reports-page.php:470
+#: includes/rosters.php:1196
+#: includes/rosters.php:1335
+#: includes/rosters.php:1657
 msgid "Camps"
 msgstr ""
 
-#: classes/ui/pages/abstract-page.php:272 classes/ui/pages/reports-page.php:471
-#: includes/rosters.php:1186 includes/rosters.php:1330
-#: includes/rosters.php:2009
+#: classes/ui/pages/abstract-page.php:272
+#: classes/ui/pages/reports-page.php:471
+#: includes/rosters.php:1192
+#: includes/rosters.php:1336
+#: includes/rosters.php:2116
 msgid "Courses"
 msgstr ""
 
-#: classes/ui/pages/abstract-page.php:273 classes/ui/pages/reports-page.php:472
-#: includes/advanced.php:2688 includes/rosters.php:1349
-#: includes/rosters.php:1791 includes/rosters.php:2266
+#: classes/ui/pages/abstract-page.php:273
+#: classes/ui/pages/reports-page.php:472
+#: includes/advanced.php:2699
+#: includes/rosters.php:1355
+#: includes/rosters.php:1890
+#: includes/rosters.php:2375
 msgid "Girls Only"
 msgstr ""
 
-#: classes/ui/pages/abstract-page.php:278 classes/ui/pages/camp-pages.php:611
-#: includes/roster-editor.php:252 includes/roster-editor.php:626
+#: classes/ui/pages/abstract-page.php:278
+#: classes/ui/pages/camp-pages.php:611
+#: includes/roster-editor.php:252
+#: includes/roster-editor.php:626
 msgid "All Types"
 msgstr ""
 
@@ -1074,7 +1152,8 @@ msgstr ""
 msgid "Paid"
 msgstr ""
 
-#: classes/ui/pages/abstract-page.php:295 includes/advanced.php:2309
+#: classes/ui/pages/abstract-page.php:295
+#: includes/advanced.php:2320
 #: includes/winback-report-admin.php:557
 msgid "Pending"
 msgstr ""
@@ -1097,8 +1176,7 @@ msgid "Camps Rosters"
 msgstr ""
 
 #: classes/ui/pages/camp-pages.php:121
-msgid ""
-"Manage and export camp attendance rosters for all InterSoccer camp events."
+msgid "Manage and export camp attendance rosters for all InterSoccer camp events."
 msgstr ""
 
 #: classes/ui/pages/camp-pages.php:387
@@ -1113,7 +1191,8 @@ msgstr ""
 msgid "Camp data refreshed successfully."
 msgstr ""
 
-#: classes/ui/pages/camp-pages.php:528 classes/ui/pages/camp-pages.php:952
+#: classes/ui/pages/camp-pages.php:528
+#: classes/ui/pages/camp-pages.php:952
 #: classes/ui/pages/camp-pages.php:1059
 msgid "Export failed. Please try again."
 msgstr ""
@@ -1122,7 +1201,8 @@ msgstr ""
 msgid "Total Camps"
 msgstr ""
 
-#: classes/ui/pages/camp-pages.php:546 classes/ui/pages/overview-page.php:347
+#: classes/ui/pages/camp-pages.php:546
+#: classes/ui/pages/overview-page.php:347
 msgid "Total Attendees"
 msgstr ""
 
@@ -1130,57 +1210,81 @@ msgstr ""
 msgid "Active Camps"
 msgstr ""
 
-#: classes/ui/pages/camp-pages.php:573 includes/advanced.php:2654
-#: includes/advanced-tools-admin.php:46 includes/reports-ui.php:297
-#: includes/roster-details.php:1340 includes/rosters.php:2994
-#: includes/rosters.php:3412 includes/season-rename-reconcile-admin.php:389
+#: classes/ui/pages/camp-pages.php:573
+#: includes/advanced-tools-admin.php:46
+#: includes/advanced.php:2665
+#: includes/reports-ui.php:297
+#: includes/roster-details.php:1349
+#: includes/rosters.php:3188
+#: includes/rosters.php:3607
+#: includes/season-rename-reconcile-admin.php:389
 #: includes/signature-drift-report.php:133
 #: includes/signature-drift-report.php:220
 msgid "Season"
 msgstr ""
 
-#: classes/ui/pages/camp-pages.php:575 includes/roster-editor.php:266
-#: includes/roster-editor.php:640 includes/rosters.php:2996
-#: includes/rosters.php:3414
+#: classes/ui/pages/camp-pages.php:575
+#: includes/roster-editor.php:266
+#: includes/roster-editor.php:640
+#: includes/rosters.php:3190
+#: includes/rosters.php:3609
 msgid "All Seasons"
 msgstr ""
 
-#: classes/ui/pages/camp-pages.php:585 classes/ui/pages/camp-pages.php:699
-#: classes/ui/pages/courses-page.php:240 classes/ui/pages/courses-page.php:393
+#: classes/ui/pages/camp-pages.php:585
+#: classes/ui/pages/camp-pages.php:699
+#: classes/ui/pages/courses-page.php:240
+#: classes/ui/pages/courses-page.php:393
 #: classes/ui/pages/girls-only-page.php:366
 #: classes/ui/pages/girls-only-page.php:509
 #: classes/ui/pages/other-events-page.php:249
 #: classes/ui/pages/other-events-page.php:434
-#: classes/ui/pages/reports-page.php:316 classes/ui/pages/reports-page.php:385
-#: classes/ui/pages/reports-page.php:410 includes/advanced.php:2521
-#: includes/reports-ajax.php:153 includes/reports-data.php:99
-#: includes/reports.php:475 includes/reports.php:670
-#: includes/reports-ui.php:644 includes/roster-details.php:1352
-#: includes/roster-editor-ajax.php:159 includes/rosters.php:3005
-#: includes/rosters.php:3116 includes/rosters.php:3675
+#: classes/ui/pages/reports-page.php:316
+#: classes/ui/pages/reports-page.php:385
+#: classes/ui/pages/reports-page.php:410
+#: includes/advanced.php:2532
+#: includes/reports-ajax.php:153
+#: includes/reports-data.php:99
+#: includes/reports-ui.php:644
+#: includes/reports.php:475
+#: includes/reports.php:670
+#: includes/roster-details.php:1361
+#: includes/roster-editor-ajax.php:159
+#: includes/rosters.php:3200
+#: includes/rosters.php:3311
+#: includes/rosters.php:3870
 #: includes/signature-drift-report.php:191
-#: includes/winback-report-admin.php:520 includes/winback-report-admin.php:686
+#: includes/winback-report-admin.php:520
+#: includes/winback-report-admin.php:686
 msgid "Venue"
 msgstr ""
 
-#: classes/ui/pages/camp-pages.php:597 classes/ui/pages/camp-pages.php:698
-#: classes/ui/pages/courses-page.php:241 classes/ui/pages/courses-page.php:391
+#: classes/ui/pages/camp-pages.php:597
+#: classes/ui/pages/camp-pages.php:698
+#: classes/ui/pages/courses-page.php:241
+#: classes/ui/pages/courses-page.php:391
 #: classes/ui/pages/girls-only-page.php:367
 #: classes/ui/pages/girls-only-page.php:508
 #: classes/ui/pages/other-events-page.php:250
 #: classes/ui/pages/other-events-page.php:432
-#: classes/ui/pages/reports-page.php:318 includes/advanced.php:2544
-#: includes/reports-data.php:101 includes/roster-details.php:1188
-#: includes/roster-details.php:1358 includes/rosters.php:3016
-#: includes/rosters.php:3120 includes/rosters.php:3676
+#: classes/ui/pages/reports-page.php:318
+#: includes/advanced.php:2555
+#: includes/reports-data.php:101
+#: includes/roster-details.php:1188
+#: includes/roster-details.php:1367
+#: includes/rosters.php:3211
+#: includes/rosters.php:3315
+#: includes/rosters.php:3871
 msgid "Age Group"
 msgstr ""
 
-#: classes/ui/pages/camp-pages.php:599 includes/rosters.php:3018
+#: classes/ui/pages/camp-pages.php:599
+#: includes/rosters.php:3213
 msgid "All Age Groups"
 msgstr ""
 
-#: classes/ui/pages/camp-pages.php:609 includes/reports-data.php:100
+#: classes/ui/pages/camp-pages.php:609
+#: includes/reports-data.php:100
 #: includes/roster-details.php:1179
 msgid "Booking Type"
 msgstr ""
@@ -1193,9 +1297,12 @@ msgstr ""
 msgid "Player name, email..."
 msgstr ""
 
-#: classes/ui/pages/camp-pages.php:628 includes/player-camp-status.php:907
-#: includes/player-course-status-admin.php:779 includes/reports-ui.php:335
-#: includes/roster-editor.php:308 includes/roster-editor.php:682
+#: classes/ui/pages/camp-pages.php:628
+#: includes/player-camp-status.php:907
+#: includes/player-course-status-admin.php:779
+#: includes/reports-ui.php:335
+#: includes/roster-editor.php:308
+#: includes/roster-editor.php:682
 #: includes/winback-report-admin.php:959
 msgid "Filter"
 msgstr ""
@@ -1211,9 +1318,7 @@ msgstr ""
 #. translators: %d: number of camp roster rows (completed orders only; matches Final Numbers basis).
 #: classes/ui/pages/camp-pages.php:664
 #, php-format
-msgid ""
-"Showing %d player registrations (completed orders, same basis as Final "
-"Numbers)"
+msgid "Showing %d player registrations (completed orders, same basis as Final Numbers)"
 msgstr ""
 
 #: classes/ui/pages/camp-pages.php:679
@@ -1225,8 +1330,7 @@ msgid "No Camps Found"
 msgstr ""
 
 #: classes/ui/pages/camp-pages.php:689
-msgid ""
-"No camps match your current filters. Try adjusting your search criteria."
+msgid "No camps match your current filters. Try adjusting your search criteria."
 msgstr ""
 
 #: classes/ui/pages/camp-pages.php:696
@@ -1237,7 +1341,8 @@ msgstr ""
 msgid "Attendee"
 msgstr ""
 
-#: classes/ui/pages/camp-pages.php:700 includes/roster-details.php:1173
+#: classes/ui/pages/camp-pages.php:700
+#: includes/roster-details.php:1173
 msgid "Medical/Dietary"
 msgstr ""
 
@@ -1296,7 +1401,8 @@ msgstr ""
 msgid "Training courses, skill development programs, and coaching sessions."
 msgstr ""
 
-#: classes/ui/pages/courses-page.php:89 includes/reports-ui.php:753
+#: classes/ui/pages/courses-page.php:89
+#: includes/reports-ui.php:753
 msgid "All Courses"
 msgstr ""
 
@@ -1320,15 +1426,18 @@ msgstr ""
 msgid "Coaching"
 msgstr ""
 
-#: classes/ui/pages/courses-page.php:238 classes/ui/pages/courses-page.php:394
+#: classes/ui/pages/courses-page.php:238
+#: classes/ui/pages/courses-page.php:394
 #: classes/ui/pages/girls-only-page.php:364
 #: classes/ui/pages/girls-only-page.php:510
 #: classes/ui/pages/other-events-page.php:247
-#: classes/ui/pages/reports-page.php:314 includes/roster-editor-ajax.php:161
+#: classes/ui/pages/reports-page.php:314
+#: includes/roster-editor-ajax.php:161
 msgid "Start Date"
 msgstr ""
 
-#: classes/ui/pages/courses-page.php:239 classes/ui/pages/courses-page.php:395
+#: classes/ui/pages/courses-page.php:239
+#: classes/ui/pages/courses-page.php:395
 #: classes/ui/pages/girls-only-page.php:365
 #: classes/ui/pages/other-events-page.php:248
 #: classes/ui/pages/reports-page.php:315
@@ -1380,7 +1489,8 @@ msgstr ""
 msgid "Export Course Data"
 msgstr ""
 
-#: classes/ui/pages/courses-page.php:388 includes/reports-ui.php:645
+#: classes/ui/pages/courses-page.php:388
+#: includes/reports-ui.php:645
 msgid "Course Name"
 msgstr ""
 
@@ -1404,7 +1514,8 @@ msgstr ""
 #: classes/ui/pages/courses-page.php:398
 #: classes/ui/pages/girls-only-page.php:512
 #: classes/ui/pages/other-events-page.php:438
-#: includes/player-course-status-admin.php:816 includes/reports-data.php:95
+#: includes/player-course-status-admin.php:816
+#: includes/reports-data.php:95
 msgid "Status"
 msgstr ""
 
@@ -1415,9 +1526,7 @@ msgid "Fee"
 msgstr ""
 
 #: classes/ui/pages/girls-only-page.php:69
-msgid ""
-"Dedicated programs and events designed specifically for female participants, "
-"promoting inclusion and skill development in a supportive environment."
+msgid "Dedicated programs and events designed specifically for female participants, promoting inclusion and skill development in a supportive environment."
 msgstr ""
 
 #: classes/ui/pages/girls-only-page.php:90
@@ -1461,9 +1570,7 @@ msgid "Skills Development Programs"
 msgstr ""
 
 #: classes/ui/pages/girls-only-page.php:272
-msgid ""
-"Focused training sessions designed to develop technical skills, tactical "
-"understanding, and confidence in female players."
+msgid "Focused training sessions designed to develop technical skills, tactical understanding, and confidence in female players."
 msgstr ""
 
 #: classes/ui/pages/girls-only-page.php:278
@@ -1479,9 +1586,7 @@ msgid "Special Events & Programs"
 msgstr ""
 
 #: classes/ui/pages/girls-only-page.php:303
-msgid ""
-"Tournaments, workshops, and special programs celebrating female "
-"participation in soccer."
+msgid "Tournaments, workshops, and special programs celebrating female participation in soccer."
 msgstr ""
 
 #: classes/ui/pages/girls-only-page.php:309
@@ -1498,7 +1603,8 @@ msgid "Participation Trends"
 msgstr ""
 
 #: classes/ui/pages/girls-only-page.php:334
-#: classes/ui/pages/reports-page.php:364 intersoccer-reports-rosters.php:438
+#: classes/ui/pages/reports-page.php:364
+#: intersoccer-reports-rosters.php:438
 msgid "Age Distribution"
 msgstr ""
 
@@ -1527,18 +1633,19 @@ msgid "Program"
 msgstr ""
 
 #: classes/ui/pages/other-events-page.php:68
-msgid ""
-"Special events, tournaments, workshops, and other programs that don't fall "
-"into the standard camps or courses categories."
+msgid "Special events, tournaments, workshops, and other programs that don't fall into the standard camps or courses categories."
 msgstr ""
 
-#: classes/ui/pages/other-events-page.php:89 includes/rosters.php:3425
+#: classes/ui/pages/other-events-page.php:89
+#: includes/rosters.php:3620
 msgid "All Events"
 msgstr ""
 
-#: classes/ui/pages/other-events-page.php:90 includes/rosters.php:1188
-#: includes/rosters.php:1331 includes/rosters.php:2962
-#: includes/rosters.php:3085
+#: classes/ui/pages/other-events-page.php:90
+#: includes/rosters.php:1194
+#: includes/rosters.php:1337
+#: includes/rosters.php:3154
+#: includes/rosters.php:3280
 msgid "Tournaments"
 msgstr ""
 
@@ -1582,8 +1689,10 @@ msgstr ""
 msgid "Event Name"
 msgstr ""
 
-#: classes/ui/pages/other-events-page.php:435 includes/reports-data.php:94
-#: includes/rosters.php:3128 includes/winback-report-admin.php:684
+#: classes/ui/pages/other-events-page.php:435
+#: includes/reports-data.php:94
+#: includes/rosters.php:3323
+#: includes/winback-report-admin.php:684
 msgid "Date"
 msgstr ""
 
@@ -1671,12 +1780,15 @@ msgstr ""
 msgid "%d days ago"
 msgstr ""
 
-#: classes/ui/pages/overview-page.php:800 includes/reports-ui.php:1144
-#: includes/roster-editor.php:321 includes/roster-editor.php:695
+#: classes/ui/pages/overview-page.php:800
+#: includes/reports-ui.php:1144
+#: includes/roster-editor.php:321
+#: includes/roster-editor.php:695
 msgid "Loading..."
 msgstr ""
 
-#: classes/ui/pages/overview-page.php:801 includes/reports-ui.php:1266
+#: classes/ui/pages/overview-page.php:801
+#: includes/reports-ui.php:1266
 msgid "Error loading data"
 msgstr ""
 
@@ -1801,11 +1913,14 @@ msgstr ""
 msgid "Display on Screen"
 msgstr ""
 
-#: classes/ui/pages/reports-page.php:292 includes/player-camp-status.php:908
+#: classes/ui/pages/reports-page.php:292
+#: includes/player-camp-status.php:908
 #: includes/player-course-status-admin.php:716
-#: includes/player-course-status-admin.php:723 includes/reports.php:557
-#: includes/reports-ui.php:364 includes/reports-ui.php:1149
+#: includes/player-course-status-admin.php:723
+#: includes/reports-ui.php:364
+#: includes/reports-ui.php:1149
 #: includes/reports-ui.php:1333
+#: includes/reports.php:557
 msgid "Export to Excel"
 msgstr ""
 
@@ -1829,7 +1944,8 @@ msgstr ""
 msgid "Monthly Trends"
 msgstr ""
 
-#: classes/ui/pages/reports-page.php:386 classes/ui/pages/reports-page.php:412
+#: classes/ui/pages/reports-page.php:386
+#: classes/ui/pages/reports-page.php:412
 msgid "Participants"
 msgstr ""
 
@@ -1837,7 +1953,8 @@ msgstr ""
 msgid "Events"
 msgstr ""
 
-#: classes/ui/pages/reports-page.php:388 classes/ui/pages/reports-page.php:414
+#: classes/ui/pages/reports-page.php:388
+#: classes/ui/pages/reports-page.php:414
 #: includes/campaign-analytics-admin.php:371
 #: includes/campaign-analytics-admin.php:388
 #: includes/campaign-analytics-admin.php:408
@@ -1856,7 +1973,8 @@ msgstr ""
 msgid "Camp Name"
 msgstr ""
 
-#: classes/ui/pages/reports-page.php:411 includes/roster-editor.php:1065
+#: classes/ui/pages/reports-page.php:411
+#: includes/roster-editor.php:1065
 msgid "Dates"
 msgstr ""
 
@@ -1901,10 +2019,13 @@ msgstr ""
 msgid "Check Sync"
 msgstr ""
 
-#: classes/woocommerce/hooks-manager.php:261 includes/rosters.php:1835
-#: includes/rosters.php:2318 includes/rosters.php:2838
-#: includes/rosters.php:3161 includes/rosters.php:3539
-#: includes/rosters.php:3700
+#: classes/woocommerce/hooks-manager.php:261
+#: includes/rosters.php:1934
+#: includes/rosters.php:2427
+#: includes/rosters.php:2998
+#: includes/rosters.php:3356
+#: includes/rosters.php:3734
+#: includes/rosters.php:3895
 msgid "View Roster"
 msgstr ""
 
@@ -1927,597 +2048,7 @@ msgstr ""
 #. translators: 1: processed orders count, 2: roster entries count, 3: completed orders count
 #: classes/woocommerce/order-processor.php:272
 #, php-format
-msgid ""
-"Processed %1$d orders, populated %2$d roster entries, completed %3$d orders."
-msgstr ""
-
-#: includes/advanced.php:39
-msgid "OOP Migrator"
-msgstr ""
-
-#: includes/advanced.php:39
-msgid "Legacy Migrator"
-msgstr ""
-
-#: includes/advanced.php:59
-msgid "General"
-msgstr ""
-
-#: includes/advanced.php:62 includes/advanced.php:170
-#: includes/advanced.php:2259 includes/advanced.php:2277
-msgid "Roster Sync Queue"
-msgstr ""
-
-#: includes/advanced.php:65
-msgid "Tools"
-msgstr ""
-
-#: includes/advanced.php:68 includes/roster-editor.php:602
-msgid "Edit Rosters"
-msgstr ""
-
-#: includes/advanced.php:71 includes/advanced.php:195
-#: includes/office365-settings.php:274
-msgid "Office 365 Sync"
-msgstr ""
-
-#: includes/advanced.php:76 includes/office365-settings.php:271
-msgid "Office 365 settings saved."
-msgstr ""
-
-#: includes/advanced.php:113
-msgid "General Settings"
-msgstr ""
-
-#: includes/advanced.php:116
-msgid "Schema Version"
-msgstr ""
-
-#: includes/advanced.php:122
-msgid "Migration Engine"
-msgstr ""
-
-#: includes/advanced.php:129
-msgid ""
-"Schema version is read-only here. Repairs run from Advanced tools. The "
-"Roster Sync Queue scan stays on its own tab."
-msgstr ""
-
-#: includes/advanced.php:139
-msgid "Export All Rosters (CSV)"
-msgstr ""
-
-#. translators: %s: Advanced tools admin URL
-#: includes/advanced.php:151
-#, php-format
-msgid ""
-"Database upgrades and roster repairs have moved to <a href=\"%s\">Advanced "
-"tools</a>."
-msgstr ""
-
-#. translators: %s: admin URL to Roster Sync Queue tab
-#: includes/advanced.php:175
-#, php-format
-msgid ""
-"Out-of-sync participant review has moved to the <a href=\"%s\">Roster Sync "
-"Queue</a> tab."
-msgstr ""
-
-#: includes/advanced.php:245 includes/roster-details.php:2408
-#: includes/roster-move-reason-messages.php:96
-msgid "Unknown error occurred."
-msgstr ""
-
-#: includes/advanced.php:249
-msgid "Request timed out. The operation may still be running on the server."
-msgstr ""
-
-#: includes/advanced.php:348
-msgid ""
-"Processed orders via OOP OrderProcessor. Check logs for per-order details."
-msgstr ""
-
-#: includes/advanced.php:349
-msgid "OOP order processing failed. Check logs for details."
-msgstr ""
-
-#: includes/advanced.php:357
-msgid "OOP processing failed: "
-msgstr ""
-
-#: includes/advanced.php:478
-msgid "Processed "
-msgstr ""
-
-#: includes/advanced.php:484
-msgid "Processing failed: "
-msgstr ""
-
-#: includes/advanced.php:982
-msgid "Invalid input."
-msgstr ""
-
-#: includes/advanced.php:991 includes/advanced.php:999
-#: includes/roster-move-reason-messages.php:56
-msgid "The destination roster no longer exists or was deleted."
-msgstr ""
-
-#: includes/advanced.php:1013
-msgid "Target variation cannot be used for this move."
-msgstr ""
-
-#: includes/advanced.php:1035 includes/roster-move-reason-messages.php:51
-msgid ""
-"This roster is a different type (Girls Only or Regular). Tick the option "
-"above to move these players."
-msgstr ""
-
-#: includes/advanced.php:1115
-msgid "Could not find the order for this player."
-msgstr ""
-
-#: includes/advanced.php:1127
-msgid "Could not load the order for this player."
-msgstr ""
-
-#: includes/advanced.php:1147
-msgid "Could not find this booking line on the order."
-msgstr ""
-
-#: includes/advanced.php:1189
-msgid ""
-"No roster row exists for this player. Create or rebuild the roster before "
-"moving."
-msgstr ""
-
-#: includes/advanced.php:1203
-msgid "Already on this roster."
-msgstr ""
-
-#: includes/advanced.php:1276 includes/advanced.php:1861
-#: includes/advanced.php:1917 includes/advanced.php:1926
-#: includes/advanced.php:1936
-msgid "This player could not be moved. Please try again."
-msgstr ""
-
-#: includes/advanced.php:1968
-msgid "Player is already in this class"
-msgstr ""
-
-#: includes/advanced.php:1989 includes/roster-move-reason-messages.php:57
-msgid "No players were moved."
-msgstr ""
-
-#: includes/advanced.php:2239
-msgid ""
-"Roster Sync Queue requires the latest plugin files "
-"(ReportsRostersDiagnosticsService). Deploy the full intersoccer-reports-"
-"rosters plugin update, including vendor/autoload, then reload this page."
-msgstr ""
-
-#: includes/advanced.php:2261
-msgid ""
-"Review WooCommerce line items that are out of sync with intersoccer_rosters."
-msgstr ""
-
-#: includes/advanced.php:2279
-msgid ""
-"Review WooCommerce line items that are out of sync with intersoccer_rosters. "
-"Filter by reason, fix items individually, or run bulk safe fixes below."
-msgstr ""
-
-#: includes/advanced.php:2283 includes/advanced.php:2368
-msgid "Run Sync Scan"
-msgstr ""
-
-#: includes/advanced.php:2288 includes/advanced-tools-admin.php:70
-#: includes/reports-ui.php:284
-msgid "Year"
-msgstr ""
-
-#: includes/advanced.php:2292 includes/advanced.php:2508
-#: includes/reports-data.php:97 includes/roster-editor-ajax.php:160
-#: includes/rosters.php:1327
-msgid "Activity Type"
-msgstr ""
-
-#: includes/advanced.php:2295 includes/player-camp-status.php:899
-#: includes/player-course-status-admin.php:552
-#: includes/player-course-status-admin.php:639 includes/reports-ui.php:299
-#: includes/reports-ui.php:309 includes/rosters.php:1099
-#: includes/rosters.php:1140 includes/rosters.php:1351
-#: includes/winback-report-admin.php:922
-msgid "All"
-msgstr ""
-
-#: includes/advanced.php:2296 includes/reports-ui.php:292
-#: includes/winback-report-admin.php:921
-msgid "Course"
-msgstr ""
-
-#: includes/advanced.php:2297 includes/reports-ui.php:291
-#: includes/winback-report-admin.php:920
-msgid "Camp"
-msgstr ""
-
-#: includes/advanced.php:2303
-msgid "Order Statuses"
-msgstr ""
-
-#: includes/advanced.php:2307
-msgid "Completed"
-msgstr ""
-
-#: includes/advanced.php:2308
-msgid "Processing"
-msgstr ""
-
-#: includes/advanced.php:2310 includes/player-course-status-admin.php:31
-#: includes/player-course-status.php:235
-msgid "On hold"
-msgstr ""
-
-#: includes/advanced.php:2319
-msgid ""
-"Defaults to completed orders only. Cancelled, refunded, and other non-"
-"completed statuses are excluded from both Woo and roster sides of the scan."
-msgstr ""
-
-#: includes/advanced.php:2323
-msgid "Sync Reason"
-msgstr ""
-
-#: includes/advanced.php:2326
-msgid "All reasons"
-msgstr ""
-
-#: includes/advanced.php:2327
-msgid "missing_in_rosters"
-msgstr ""
-
-#: includes/advanced.php:2328
-msgid "missing_in_woo"
-msgstr ""
-
-#: includes/advanced.php:2329
-msgid "incomplete_player_data"
-msgstr ""
-
-#: includes/advanced.php:2330
-msgid "fragmented_roster"
-msgstr ""
-
-#: includes/advanced.php:2331
-msgid "venue_mismatch"
-msgstr ""
-
-#: includes/advanced.php:2332
-msgid "course_day_mismatch"
-msgstr ""
-
-#: includes/advanced.php:2333
-msgid "missing_in_woo_meta"
-msgstr ""
-
-#: includes/advanced.php:2334
-msgid "missing_in_roster_venue"
-msgstr ""
-
-#: includes/advanced.php:2335
-msgid "unknown_placeholder_persisted"
-msgstr ""
-
-#: includes/advanced.php:2340 includes/advanced.php:2382
-#: includes/advanced-tools-admin.php:71 includes/reports-data.php:93
-#: includes/reports.php:659 includes/roster-editor-ajax.php:162
-#: includes/roster-editor.php:1104
-msgid "Order ID"
-msgstr ""
-
-#: includes/advanced.php:2341
-msgid "Optional"
-msgstr ""
-
-#: includes/advanced.php:2344
-msgid "Page Size"
-msgstr ""
-
-#: includes/advanced.php:2355
-msgid "Season Type"
-msgstr ""
-
-#: includes/advanced.php:2356
-msgid "Optional (e.g. Summer)"
-msgstr ""
-
-#: includes/advanced.php:2359 includes/reports-ui.php:307
-#: includes/reports-ui.php:643
-msgid "Region"
-msgstr ""
-
-#: includes/advanced.php:2360
-msgid "Optional canton/region"
-msgstr ""
-
-#: includes/advanced.php:2363 includes/reports-ui.php:324
-msgid "Exclude BuyClub"
-msgstr ""
-
-#: includes/advanced.php:2364
-msgid "Exclude zero-net BuyClub lines"
-msgstr ""
-
-#: includes/advanced.php:2377
-msgid "Trace One Order/Item"
-msgstr ""
-
-#: includes/advanced.php:2383
-msgid "Optional if order item ID set"
-msgstr ""
-
-#: includes/advanced.php:2386 includes/roster-editor.php:1108
-msgid "Order Item ID"
-msgstr ""
-
-#: includes/advanced.php:2387
-msgid "Optional if order ID set"
-msgstr ""
-
-#: includes/advanced.php:2391
-msgid "Trace Item"
-msgstr ""
-
-#: includes/advanced.php:2412
-msgid "Event Signature Verifier"
-msgstr ""
-
-#: includes/advanced.php:2417
-msgid "About Event Signatures:"
-msgstr ""
-
-#: includes/advanced.php:2418
-msgid ""
-"Event signatures ensure that the same physical event generates a unique "
-"identifier regardless of which language the customer used when purchasing. "
-"This prevents roster fragmentation across languages."
-msgstr ""
-
-#: includes/advanced.php:2421
-msgid ""
-"Technical details: see the InterSoccer workspace Cursor skill <code>reports-"
-"rosters</code> (event signatures rule) or <code>docs/README.md</code> in "
-"this plugin."
-msgstr ""
-
-#: includes/advanced.php:2427
-msgid "Test Event Data"
-msgstr ""
-
-#: includes/advanced.php:2428
-msgid ""
-"Select event data from your existing product attributes. The dropdown values "
-"show terms in the currently active WPML language."
-msgstr ""
-
-#: includes/advanced.php:2442
-msgid "Current WPML Language:"
-msgstr ""
-
-#: includes/advanced.php:2445
-msgid ""
-"Dropdown values are shown in this language. To test different languages, "
-"switch the WPML admin language and refresh this page."
-msgstr ""
-
-#: includes/advanced.php:2455
-msgid "Quick Load from Recent Order"
-msgstr ""
-
-#: includes/advanced.php:2456
-msgid "Load event data from a recent order for quick testing:"
-msgstr ""
-
-#: includes/advanced.php:2481
-msgid "-- Select a Recent Event --"
-msgstr ""
-
-#: includes/advanced.php:2498
-msgid "Load Selected Event"
-msgstr ""
-
-#: includes/advanced.php:2501
-msgid "No recent events found. Process some orders first."
-msgstr ""
-
-#: includes/advanced.php:2529
-msgid "-- Select a Venue --"
-msgstr ""
-
-#: includes/advanced.php:2538
-msgid "Select from existing venues in your system"
-msgstr ""
-
-#: includes/advanced.php:2552
-msgid "-- Select an Age Group --"
-msgstr ""
-
-#: includes/advanced.php:2561
-msgid "Select from existing age groups"
-msgstr ""
-
-#: includes/advanced.php:2567
-msgid "Camp Terms"
-msgstr ""
-
-#: includes/advanced.php:2575
-msgid "-- Select Camp Terms (for camps) --"
-msgstr ""
-
-#: includes/advanced.php:2584
-msgid "For camps only - leave empty for courses"
-msgstr ""
-
-#: includes/advanced.php:2590 includes/reports-ui.php:646
-msgid "Course Day"
-msgstr ""
-
-#: includes/advanced.php:2598
-msgid "-- Select Course Day (for courses) --"
-msgstr ""
-
-#: includes/advanced.php:2607
-msgid "For courses only - leave empty for camps"
-msgstr ""
-
-#: includes/advanced.php:2613 includes/reports-ui.php:647
-#: includes/season-rename-reconcile-admin.php:497
-msgid "Times"
-msgstr ""
-
-#: includes/advanced.php:2639
-msgid "-- Select Times --"
-msgstr ""
-
-#: includes/advanced.php:2648
-msgid "Select from existing camp/course times"
-msgstr ""
-
-#: includes/advanced.php:2662
-msgid "-- Select a Season --"
-msgstr ""
-
-#: includes/advanced.php:2671
-msgid "Select from existing seasons"
-msgstr ""
-
-#: includes/advanced.php:2677 includes/signature-drift-report.php:218
-msgid "Product ID"
-msgstr ""
-
-#: includes/advanced.php:2681
-msgid "e.g., 12345"
-msgstr ""
-
-#: includes/advanced.php:2693
-msgid "Is this a girls-only event?"
-msgstr ""
-
-#: includes/advanced.php:2700
-msgid "Test Signature Generation"
-msgstr ""
-
-#: includes/advanced.php:2709
-msgid "Test Results"
-msgstr ""
-
-#: includes/advanced.php:2713
-msgid "1. Original Input Data"
-msgstr ""
-
-#: includes/advanced.php:2719
-msgid "2. Normalized Data (English)"
-msgstr ""
-
-#: includes/advanced.php:2723
-msgid "Changed Fields:"
-msgstr ""
-
-#: includes/advanced.php:2737
-msgid "No changes needed - data was already in English!"
-msgstr ""
-
-#: includes/advanced.php:2744
-msgid "3. Generated Event Signature"
-msgstr ""
-
-#: includes/advanced.php:2749
-msgid "Important:"
-msgstr ""
-
-#: includes/advanced.php:2750
-msgid "This signature should be IDENTICAL for the same event in all languages!"
-msgstr ""
-
-#: includes/advanced.php:2756
-msgid "4. Signature Components"
-msgstr ""
-
-#: includes/advanced.php:2757
-msgid "The signature is generated from these normalized components:"
-msgstr ""
-
-#: includes/advanced.php:2764
-msgid "Testing Instructions"
-msgstr ""
-
-#: includes/advanced.php:2766
-msgid ""
-"Use the <strong>Quick Load</strong> dropdown to select a recent event, OR "
-"manually select event attributes"
-msgstr ""
-
-#: includes/advanced.php:2767
-msgid ""
-"Test in <strong>English</strong>: Switch WPML to English, refresh page, "
-"select event, and note the generated signature"
-msgstr ""
-
-#: includes/advanced.php:2768
-msgid ""
-"Test in <strong>French</strong>: Switch WPML to French, refresh page, select "
-"THE SAME event (translated terms), test again"
-msgstr ""
-
-#: includes/advanced.php:2769
-msgid ""
-"Test in <strong>German</strong>: Switch WPML to German, refresh page, select "
-"THE SAME event (translated terms), test again"
-msgstr ""
-
-#: includes/advanced.php:2770
-msgid "Verify that ALL THREE generate the <strong>IDENTICAL signature</strong>"
-msgstr ""
-
-#: includes/advanced.php:2772
-msgid "If signatures differ:"
-msgstr ""
-
-#: includes/advanced.php:2774
-msgid "Check that taxonomy terms have complete WPML translations"
-msgstr ""
-
-#: includes/advanced.php:2775
-msgid "Verify term names are consistent across languages"
-msgstr ""
-
-#: includes/advanced.php:2776
-msgid "Check debug.log for normalization warnings"
-msgstr ""
-
-#: includes/advanced.php:2791
-msgid "Please select an event from the dropdown"
-msgstr ""
-
-#: includes/advanced.php:2853
-msgid "Error loading event data. Please try again."
-msgstr ""
-
-#: includes/advanced.php:2955 includes/roster-details.php:1812
-#: includes/rosters.php:738 includes/rosters.php:760 includes/rosters.php:864
-msgid "Failed to close roster."
-msgstr ""
-
-#: includes/advanced.php:2996 includes/roster-details.php:1849
-#: includes/rosters.php:803 includes/rosters.php:825 includes/rosters.php:900
-msgid "Failed to reopen roster."
-msgstr ""
-
-#: includes/advanced.php:3039 includes/rosters.php:971
-msgid "Failed to close rosters."
-msgstr ""
-
-#: includes/advanced.php:3087 includes/rosters.php:1012
-msgid "Failed to reopen rosters."
+msgid "Processed %1$d orders, populated %2$d roster entries, completed %3$d orders."
 msgstr ""
 
 #: includes/advanced-tools-admin.php:27
@@ -2525,9 +2056,7 @@ msgid "Upgrade Database"
 msgstr ""
 
 #: includes/advanced-tools-admin.php:28
-msgid ""
-"Runs pending schema migrations. Shop-wide. No rollback. Apply is refused "
-"when no migration step is pending."
+msgid "Runs pending schema migrations. Shop-wide. No rollback. Apply is refused when no migration step is pending."
 msgstr ""
 
 #: includes/advanced-tools-admin.php:33
@@ -2535,11 +2064,7 @@ msgid "Reconcile Rosters"
 msgstr ""
 
 #: includes/advanced-tools-admin.php:34
-msgid ""
-"Syncs roster rows for the order IDs or product IDs you enter. A date range "
-"alone is shop-wide and requires GLOBAL. Dates filter that shop-wide run. "
-"Default does not delete roster rows. order-sync: no rollback. Use Season "
-"rename repair when the work is a renamed season."
+msgid "Syncs roster rows for the order IDs or product IDs you enter. A date range alone is shop-wide and requires GLOBAL. Dates filter that shop-wide run. Default does not delete roster rows. order-sync: no rollback. Use Season rename repair when the work is a renamed season."
 msgstr ""
 
 #: includes/advanced-tools-admin.php:36
@@ -2563,13 +2088,7 @@ msgid "Normalize Roster Language (EN)"
 msgstr ""
 
 #: includes/advanced-tools-admin.php:44
-msgid ""
-"Rewrites city, canton, activity type, and course day when those values are "
-"not already English. Season and event signature are never changed. Player "
-"fields are not changed. Narrow the run by season or order ID range so a "
-"batch stays at or under the backup limit. Leave those fields empty only for "
-"a shop-wide run (GLOBAL). Rollback restores the same city, canton, activity "
-"type, and course day values."
+msgid "Rewrites city, canton, activity type, and course day when those values are not already English. Season and event signature are never changed. Player fields are not changed. Narrow the run by season or order ID range so a batch stays at or under the backup limit. Leave those fields empty only for a shop-wide run (GLOBAL). Rollback restores the same city, canton, activity type, and course day values."
 msgstr ""
 
 #: includes/advanced-tools-admin.php:47
@@ -2585,9 +2104,7 @@ msgid "Sync All Placeholders"
 msgstr ""
 
 #: includes/advanced-tools-admin.php:53
-msgid ""
-"Creates or updates placeholder roster rows for published variations. Shop-"
-"wide. No rollback. This repair cannot restore the previous placeholder rows."
+msgid "Creates or updates placeholder roster rows for published variations. Shop-wide. No rollback. This repair cannot restore the previous placeholder rows."
 msgstr ""
 
 #: includes/advanced-tools-admin.php:58
@@ -2595,10 +2112,7 @@ msgid "Financial Attribution Backfill"
 msgstr ""
 
 #: includes/advanced-tools-admin.php:59
-msgid ""
-"Allocates order-level discounts and refunds onto booking lines. Leave the "
-"start date empty only for a shop-wide run (GLOBAL). No rollback. This repair "
-"cannot restore the previous allocation."
+msgid "Allocates order-level discounts and refunds onto booking lines. Leave the start date empty only for a shop-wide run (GLOBAL). No rollback. This repair cannot restore the previous allocation."
 msgstr ""
 
 #: includes/advanced-tools-admin.php:61
@@ -2614,9 +2128,23 @@ msgid "Fix Issues (Safe)"
 msgstr ""
 
 #: includes/advanced-tools-admin.php:68
-msgid ""
-"Preview lists the safe-fix counts from diagnostics for the year or order you "
-"enter. Leave both empty only for a shop-wide run (GLOBAL). No rollback."
+msgid "Preview lists the safe-fix counts from diagnostics for the year or order you enter. Leave both empty only for a shop-wide run (GLOBAL). No rollback."
+msgstr ""
+
+#: includes/advanced-tools-admin.php:70
+#: includes/advanced.php:2299
+#: includes/reports-ui.php:284
+msgid "Year"
+msgstr ""
+
+#: includes/advanced-tools-admin.php:71
+#: includes/advanced.php:2351
+#: includes/advanced.php:2393
+#: includes/reports-data.php:93
+#: includes/reports.php:659
+#: includes/roster-editor-ajax.php:162
+#: includes/roster-editor.php:1104
+msgid "Order ID"
 msgstr ""
 
 #: includes/advanced-tools-admin.php:76
@@ -2624,9 +2152,7 @@ msgid "Rebuild selected signatures"
 msgstr ""
 
 #: includes/advanced-tools-admin.php:77
-msgid ""
-"Recomputes event_signature for the roster row IDs you list. A shop-wide "
-"signature rebuild is not available."
+msgid "Recomputes event_signature for the roster row IDs you list. A shop-wide signature rebuild is not available."
 msgstr ""
 
 #: includes/advanced-tools-admin.php:79
@@ -2638,10 +2164,7 @@ msgid "Merge signatures"
 msgstr ""
 
 #: includes/advanced-tools-admin.php:84
-msgid ""
-"Rewrites event_signature from the source value to the target value. Scoped "
-"to those two signatures. Apply is refused when the source has more rows than "
-"the backup limit."
+msgid "Rewrites event_signature from the source value to the target value. Scoped to those two signatures. Apply is refused when the source has more rows than the backup limit."
 msgstr ""
 
 #: includes/advanced-tools-admin.php:86
@@ -2657,379 +2180,992 @@ msgid "Repair Day Presence"
 msgstr ""
 
 #: includes/advanced-tools-admin.php:92
-msgid ""
-"Rewrites day_presence for one event signature. Opened from a roster, the "
-"signature is filled in. The write still happens on this page."
+msgid "Rewrites day_presence for one event signature. Opened from a roster, the signature is filled in. The write still happens on this page."
 msgstr ""
 
 #: includes/advanced-tools-admin.php:94
 msgid "Event signature"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:220
+#: includes/advanced-tools-admin.php:98
+msgid "Backfill Roster Program Year"
+msgstr ""
+
+#: includes/advanced-tools-admin.php:99
+msgid "Preview writes nothing. Apply updates only the roster program year column and never replaces a stored year with an empty value. Unresolved rows stay as they are. Batch size defaults to 200 and cannot exceed 2000. The result names the next roster id and how many rows remain. This never writes WooCommerce orders and never runs on page view or cron. A blank roster id to is shop-wide (GLOBAL), including a continuation that sets only id from. Set both id from and id to to limit the run to that range. No rollback. The Other Events export and the All Rosters export ignore the Program Year filter."
+msgstr ""
+
+#: includes/advanced-tools-admin.php:101
+msgid "Only rows with no year (1, yes, or true)"
+msgstr ""
+
+#: includes/advanced-tools-admin.php:102
+msgid "Roster row id from"
+msgstr ""
+
+#: includes/advanced-tools-admin.php:103
+msgid "Roster row id to"
+msgstr ""
+
+#: includes/advanced-tools-admin.php:104
+msgid "Batch size (default 200, maximum 2000)"
+msgstr ""
+
+#: includes/advanced-tools-admin.php:238
 msgid "Season rename repair is unavailable."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:223 includes/advanced-tools-admin.php:1381
+#: includes/advanced-tools-admin.php:241
+#: includes/advanced-tools-admin.php:1710
 msgid "Unknown repair."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:249 includes/advanced-tools-admin.php:1509
+#: includes/advanced-tools-admin.php:267
+#: includes/advanced-tools-admin.php:1838
 msgid "This repair has no rollback."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:284
+#: includes/advanced-tools-admin.php:302
 msgid "Add event signature and placeholder columns."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:285
+#: includes/advanced-tools-admin.php:303
 msgid "Add the event completed column."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:286
+#: includes/advanced-tools-admin.php:304
 msgid "Set roster start and end date defaults to empty."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:287
+#: includes/advanced-tools-admin.php:305
 msgid "Clear legacy 1970-01-01 roster dates."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:288
+#: includes/advanced-tools-admin.php:306
 msgid "Widen event type and time columns."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:303 includes/advanced-tools-admin.php:990
+#: includes/advanced-tools-admin.php:307
+msgid "Add the roster program year column."
+msgstr ""
+
+#: includes/advanced-tools-admin.php:322
+#: includes/advanced-tools-admin.php:1319
 msgid "no rollback"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:306
+#: includes/advanced-tools-admin.php:325
 msgid "No database upgrades are pending. Apply was not run."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:307
+#: includes/advanced-tools-admin.php:326
 msgid "No pending migration steps. no rollback."
 msgstr ""
 
 #. translators: %s: pending migration steps
-#: includes/advanced-tools-admin.php:327
+#: includes/advanced-tools-admin.php:346
 #, php-format
 msgid "Pending migration steps: %s. no rollback. Nothing was written."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:354
+#: includes/advanced-tools-admin.php:373
 msgid "Database upgrade finished. no rollback."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:355
+#: includes/advanced-tools-admin.php:374
 msgid "Database upgrade failed. no rollback."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:405
+#: includes/advanced-tools-admin.php:424
 #: includes/season-rename-reconcile-admin.php:84
 #: includes/season-rename-reconcile-admin.php:186
 msgid "Roster reconcile could not be loaded."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:426
-msgid ""
-"Preview could not list every row that would be deleted. Apply was not run."
+#: includes/advanced-tools-admin.php:445
+msgid "Preview could not list every row that would be deleted. Apply was not run."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:427
+#: includes/advanced-tools-admin.php:446
 msgid "Deletes were not fully previewed. order-sync: no rollback."
 msgstr ""
 
 #. translators: 1: roster rows that would change, 2: deletes
-#: includes/advanced-tools-admin.php:448
+#: includes/advanced-tools-admin.php:467
 #, php-format
-msgid ""
-"Roster rows that would change: %1$d. Deletes: %2$d. order-sync: no rollback."
+msgid "Roster rows that would change: %1$d. Deletes: %2$d. order-sync: no rollback."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:454 includes/advanced-tools-admin.php:973
+#: includes/advanced-tools-admin.php:473
+#: includes/advanced-tools-admin.php:1302
 msgid "Nothing was written."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:478
+#: includes/advanced-tools-admin.php:497
 msgid "Roster reconcile failed."
 msgstr ""
 
 #. translators: 1: roster rows updated, 2: deletes
-#: includes/advanced-tools-admin.php:481
+#: includes/advanced-tools-admin.php:500
 #, php-format
 msgid "Updated %1$d roster rows. Deletes: %2$d. order-sync: no rollback."
 msgstr ""
 
 #. translators: %d: rows and order-item meta values that would change
-#: includes/advanced-tools-admin.php:751
+#: includes/advanced-tools-admin.php:770
 #, php-format
-msgid ""
-"Preview: %d roster rows or order-line values would change. Nothing was "
-"written."
+msgid "Preview: %d roster rows or order-line values would change. Nothing was written."
 msgstr ""
 
 #. translators: %d: rows updated
-#: includes/advanced-tools-admin.php:763
+#: includes/advanced-tools-admin.php:782
 #, php-format
 msgid "Normalized %d roster rows or order-line values."
 msgstr ""
 
 #. translators: %d: published variable products
-#: includes/advanced-tools-admin.php:789
+#: includes/advanced-tools-admin.php:808
 #, php-format
 msgid "Preview: %d published variable products. Nothing was written."
 msgstr ""
 
 #. translators: 1: created, 2: updated
-#: includes/advanced-tools-admin.php:813
+#: includes/advanced-tools-admin.php:832
 #, php-format
 msgid "Placeholders created: %1$d. Updated: %2$d."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:854
+#: includes/advanced-tools-admin.php:873
 msgid "Financial attribution is unavailable."
 msgstr ""
 
 #. translators: %d: orders that would be updated
-#: includes/advanced-tools-admin.php:866
+#: includes/advanced-tools-admin.php:885
 #, php-format
 msgid "Dry run: %d orders would be updated. Nothing was written."
 msgstr ""
 
 #. translators: %d: orders updated
-#: includes/advanced-tools-admin.php:879
+#: includes/advanced-tools-admin.php:898
 #, php-format
 msgid "Applied financial attribution to %d orders."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:900
+#. translators: 1: rows scanned, 2: rows that would change, 3: rows already set, 4: unresolved rows
+#: includes/advanced-tools-admin.php:1172
+#, php-format
+msgid "Preview scanned %1$d rows. %2$d would be updated, %3$d already set, %4$d unresolved. Nothing was written."
+msgstr ""
+
+#. translators: 1: rows scanned, 2: rows updated, 3: rows already set, 4: unresolved rows
+#: includes/advanced-tools-admin.php:1180
+#, php-format
+msgid "Apply scanned %1$d rows. Updated %2$d, already set %3$d, unresolved %4$d. Only the roster program year column was written."
+msgstr ""
+
+#. translators: 1: rows still to scan, 2: next roster row id
+#: includes/advanced-tools-admin.php:1189
+#, php-format
+msgid "%1$d rows remain. Continue from roster id %2$d."
+msgstr ""
+
+#: includes/advanced-tools-admin.php:1194
+msgid "No rows remain in this scope."
+msgstr ""
+
+#: includes/advanced-tools-admin.php:1229
 msgid "Enter a 4-digit year between 2001 and 2100, or leave Year blank."
 msgstr ""
 
 #. translators: 1: roster rows inserted, 2: order-line meta backfilled, 3: roster rows quarantined
-#: includes/advanced-tools-admin.php:967
+#: includes/advanced-tools-admin.php:1296
 #, php-format
-msgid ""
-"Roster rows to insert: %1$d. Order-line details to fill in: %2$d. Roster "
-"rows to set aside: %3$d. This repair has no rollback."
+msgid "Roster rows to insert: %1$d. Order-line details to fill in: %2$d. Roster rows to set aside: %3$d. This repair has no rollback."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:994
+#: includes/advanced-tools-admin.php:1323
 msgid "Safe fix is unavailable."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1091
-msgid ""
-"Enter at least one roster row ID. A shop-wide signature rebuild is not "
-"available."
+#: includes/advanced-tools-admin.php:1420
+msgid "Enter at least one roster row ID. A shop-wide signature rebuild is not available."
 msgstr ""
 
 #. translators: %d: roster rows whose signature would change
-#: includes/advanced-tools-admin.php:1102
+#: includes/advanced-tools-admin.php:1431
 #, php-format
-msgid ""
-"Preview: %d roster rows would get a new event signature. Nothing was written."
+msgid "Preview: %d roster rows would get a new event signature. Nothing was written."
 msgstr ""
 
 #. translators: %d: rows updated
-#: includes/advanced-tools-admin.php:1126
+#: includes/advanced-tools-admin.php:1455
 #, php-format
 msgid "Rebuilt signatures on %d rows."
 msgstr ""
 
 #. translators: %d: row count
-#: includes/advanced-tools-admin.php:1233
+#: includes/advanced-tools-admin.php:1562
 #, php-format
-msgid ""
-"Preview: %d rows would move to the target signature. Nothing was written."
+msgid "Preview: %d rows would move to the target signature. Nothing was written."
 msgstr ""
 
 #. translators: %d: rows updated
-#: includes/advanced-tools-admin.php:1250
+#: includes/advanced-tools-admin.php:1579
 #, php-format
 msgid "Updated %d roster rows."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1265
+#: includes/advanced-tools-admin.php:1594
 msgid "Enter an event signature."
 msgstr ""
 
 #. translators: %d: rows that would change
-#: includes/advanced-tools-admin.php:1301
+#: includes/advanced-tools-admin.php:1630
 #, php-format
 msgid "Preview: %d rows would change. Nothing was written."
 msgstr ""
 
 #. translators: %d: rows updated
-#: includes/advanced-tools-admin.php:1325
+#: includes/advanced-tools-admin.php:1654
 #, php-format
 msgid "Updated day presence on %d rows."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1370
-#: includes/roster-export-all-handler.php:233
+#: includes/advanced-tools-admin.php:1699
+#: includes/roster-export-all-handler.php:329
 #: includes/season-rename-reconcile-admin.php:302
 msgid "Security check failed."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1434
+#: includes/advanced-tools-admin.php:1763
 msgid "Preview finished. Nothing was written."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1439
+#: includes/advanced-tools-admin.php:1768
 msgid "Unknown action."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1453 includes/repair-contract.php:246
+#: includes/advanced-tools-admin.php:1782
+#: includes/repair-contract.php:246
 #: includes/season-rename-reconcile-admin.php:344
 msgid "The change set no longer matches the Preview. Run Preview again."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1486
+#: includes/advanced-tools-admin.php:1815
 #: includes/season-rename-reconcile-admin.php:362
 msgid "Apply finished."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1498 includes/repair-contract.php:253
+#: includes/advanced-tools-admin.php:1827
+#: includes/repair-contract.php:253
 msgid "Type APPLY to confirm."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1503
+#: includes/advanced-tools-admin.php:1832
 msgid "Backup file was not found."
 msgstr ""
 
 #. translators: 1: restored count, 2: conflict count
-#: includes/advanced-tools-admin.php:1528
+#: includes/advanced-tools-admin.php:1857
 #, php-format
 msgid "Rollback restored %1$d rows. Conflicts left untouched: %2$d."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1655
+#: includes/advanced-tools-admin.php:1984
 msgid "Changed"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1656
+#: includes/advanced-tools-admin.php:1985
 msgid "Added"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1657
+#: includes/advanced-tools-admin.php:1986
 msgid "Updated"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1658
+#: includes/advanced-tools-admin.php:1987
 msgid "Deleted"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1659
+#: includes/advanced-tools-admin.php:1988
 msgid "Roster rows to insert"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1660
+#: includes/advanced-tools-admin.php:1989
 msgid "Order-line details to fill in"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1661
+#: includes/advanced-tools-admin.php:1990
 msgid "Roster rows to set aside"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1683
-msgid ""
-"Repairs run here so everyday roster screens stay read-only. Preview writes "
-"nothing and expires after 30 minutes. Apply stays off until a Preview exists "
-"for that tool. Type APPLY to confirm. Shop-wide runs also require GLOBAL. A "
-"backup of every changed row is stored before Apply when the change set is "
-"within the backup limit. Rollback restores a written row from that pre-Apply "
-"snapshot. Upgrade Database, Fix Issues, Financial Attribution Backfill, and "
-"Sync All Placeholders have no rollback. Reconcile order-sync has no rollback."
+#: includes/advanced-tools-admin.php:2012
+msgid "Repairs run here so everyday roster screens stay read-only. Preview writes nothing and expires after 30 minutes. Apply stays off until a Preview exists for that tool. Type APPLY to confirm. Shop-wide runs also require GLOBAL. A backup of every changed row is stored before Apply when the change set is within the backup limit. Rollback restores a written row from that pre-Apply snapshot. Upgrade Database, Fix Issues, Financial Attribution Backfill, and Sync All Placeholders have no rollback. Reconcile order-sync has no rollback."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1688
+#: includes/advanced-tools-admin.php:2017
 msgid "InterSoccer Advanced tools: Products & orders"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1701
+#: includes/advanced-tools-admin.php:2030
 msgid "Run log"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1703
-#: includes/advanced-tools-admin.php:1838
+#: includes/advanced-tools-admin.php:2032
+#: includes/advanced-tools-admin.php:2167
 msgid "Rollback"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1739
+#: includes/advanced-tools-admin.php:2068
+#: includes/roster-details.php:1819
 msgid "Confirm"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1742
-msgid ""
-"Type APPLY to confirm Apply. Shop-wide runs also need GLOBAL in the next "
-"field. Deletes, when a tool lists them, need DELETE."
+#: includes/advanced-tools-admin.php:2071
+msgid "Type APPLY to confirm Apply. Shop-wide runs also need GLOBAL in the next field. Deletes, when a tool lists them, need DELETE."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1746
+#: includes/advanced-tools-admin.php:2075
 #: includes/season-rename-reconcile-admin.php:402
 msgid "Shop-wide confirm"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1750
+#: includes/advanced-tools-admin.php:2079
 msgid "Delete confirm"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1755
+#: includes/advanced-tools-admin.php:2084
 #: includes/season-rename-reconcile-admin.php:407
 msgid "Preview (dry run)"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1756 includes/roster-details.php:1376
+#: includes/advanced-tools-admin.php:2085
+#: includes/roster-details.php:1385
 #: includes/roster-move-reason-messages.php:50
 #: includes/season-rename-reconcile-admin.php:408
 msgid "Apply"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1770
+#: includes/advanced-tools-admin.php:2099
 msgid "No repair runs yet."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1774
+#: includes/advanced-tools-admin.php:2103
 msgid "When"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1775
+#: includes/advanced-tools-admin.php:2104
 msgid "User"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1776
+#: includes/advanced-tools-admin.php:2105
 msgid "Tool"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1777
+#: includes/advanced-tools-admin.php:2106
 msgid "Mode"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1778 includes/reports-ui.php:281
+#: includes/advanced-tools-admin.php:2107
+#: includes/reports-ui.php:281
 msgid "Scope"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1779
+#: includes/advanced-tools-admin.php:2108
 msgid "Counts"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1780
-#: includes/advanced-tools-admin.php:1827
+#: includes/advanced-tools-admin.php:2109
+#: includes/advanced-tools-admin.php:2156
 msgid "Backup"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1781
+#: includes/advanced-tools-admin.php:2110
 msgid "Peak memory (MB)"
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1804
-#: includes/advanced-tools-admin.php:1819
+#: includes/advanced-tools-admin.php:2133
+#: includes/advanced-tools-admin.php:2148
 msgid "No backups yet."
 msgstr ""
 
-#: includes/advanced-tools-admin.php:1835
+#: includes/advanced-tools-admin.php:2164
 msgid "Type APPLY to roll back"
+msgstr ""
+
+#: includes/advanced.php:39
+msgid "OOP Migrator"
+msgstr ""
+
+#: includes/advanced.php:39
+msgid "Legacy Migrator"
+msgstr ""
+
+#: includes/advanced.php:59
+msgid "General"
+msgstr ""
+
+#: includes/advanced.php:62
+#: includes/advanced.php:170
+#: includes/advanced.php:2270
+#: includes/advanced.php:2288
+msgid "Roster Sync Queue"
+msgstr ""
+
+#: includes/advanced.php:65
+msgid "Tools"
+msgstr ""
+
+#: includes/advanced.php:68
+#: includes/roster-editor.php:602
+msgid "Edit Rosters"
+msgstr ""
+
+#: includes/advanced.php:71
+#: includes/advanced.php:195
+#: includes/office365-settings.php:274
+msgid "Office 365 Sync"
+msgstr ""
+
+#: includes/advanced.php:76
+#: includes/office365-settings.php:271
+msgid "Office 365 settings saved."
+msgstr ""
+
+#: includes/advanced.php:113
+msgid "General Settings"
+msgstr ""
+
+#: includes/advanced.php:116
+msgid "Schema Version"
+msgstr ""
+
+#: includes/advanced.php:122
+msgid "Migration Engine"
+msgstr ""
+
+#: includes/advanced.php:129
+msgid "Schema version is read-only here. Repairs run from Advanced tools. The Roster Sync Queue scan stays on its own tab."
+msgstr ""
+
+#: includes/advanced.php:139
+msgid "Export All Rosters (CSV)"
+msgstr ""
+
+#. translators: %s: Advanced tools admin URL
+#: includes/advanced.php:151
+#, php-format
+msgid "Database upgrades and roster repairs have moved to <a href=\"%s\">Advanced tools</a>."
+msgstr ""
+
+#. translators: %s: admin URL to Roster Sync Queue tab
+#: includes/advanced.php:175
+#, php-format
+msgid "Out-of-sync participant review has moved to the <a href=\"%s\">Roster Sync Queue</a> tab."
+msgstr ""
+
+#: includes/advanced.php:245
+#: includes/roster-details.php:2579
+#: includes/roster-move-reason-messages.php:96
+msgid "Unknown error occurred."
+msgstr ""
+
+#: includes/advanced.php:249
+msgid "Request timed out. The operation may still be running on the server."
+msgstr ""
+
+#: includes/advanced.php:348
+msgid "Processed orders via OOP OrderProcessor. Check logs for per-order details."
+msgstr ""
+
+#: includes/advanced.php:349
+msgid "OOP order processing failed. Check logs for details."
+msgstr ""
+
+#: includes/advanced.php:357
+msgid "OOP processing failed: "
+msgstr ""
+
+#: includes/advanced.php:478
+msgid "Processed "
+msgstr ""
+
+#: includes/advanced.php:484
+msgid "Processing failed: "
+msgstr ""
+
+#: includes/advanced.php:982
+msgid "Invalid input."
+msgstr ""
+
+#: includes/advanced.php:991
+#: includes/advanced.php:999
+#: includes/roster-move-reason-messages.php:56
+msgid "The destination roster no longer exists or was deleted."
+msgstr ""
+
+#: includes/advanced.php:1013
+msgid "Target variation cannot be used for this move."
+msgstr ""
+
+#: includes/advanced.php:1035
+#: includes/roster-move-reason-messages.php:51
+msgid "This roster is a different type (Girls Only or Regular). Tick the option above to move these players."
+msgstr ""
+
+#: includes/advanced.php:1115
+msgid "Could not find the order for this player."
+msgstr ""
+
+#: includes/advanced.php:1127
+msgid "Could not load the order for this player."
+msgstr ""
+
+#: includes/advanced.php:1147
+msgid "Could not find this booking line on the order."
+msgstr ""
+
+#: includes/advanced.php:1189
+msgid "No roster row exists for this player. Create or rebuild the roster before moving."
+msgstr ""
+
+#: includes/advanced.php:1203
+msgid "Already on this roster."
+msgstr ""
+
+#: includes/advanced.php:1276
+#: includes/advanced.php:1861
+#: includes/advanced.php:1917
+#: includes/advanced.php:1926
+#: includes/advanced.php:1936
+msgid "This player could not be moved. Please try again."
+msgstr ""
+
+#: includes/advanced.php:1968
+msgid "Player is already in this class"
+msgstr ""
+
+#: includes/advanced.php:1989
+#: includes/roster-move-reason-messages.php:57
+msgid "No players were moved."
+msgstr ""
+
+#: includes/advanced.php:2249
+msgid "Roster Sync Queue requires the latest plugin files (ReportsRostersDiagnosticsService). Deploy the full intersoccer-reports-rosters plugin update, including vendor/autoload, then reload this page."
+msgstr ""
+
+#: includes/advanced.php:2272
+msgid "Review WooCommerce line items that are out of sync with intersoccer_rosters."
+msgstr ""
+
+#: includes/advanced.php:2290
+msgid "Review WooCommerce line items that are out of sync with intersoccer_rosters. Filter by reason, fix items individually, or run bulk safe fixes below."
+msgstr ""
+
+#: includes/advanced.php:2294
+#: includes/advanced.php:2379
+msgid "Run Sync Scan"
+msgstr ""
+
+#: includes/advanced.php:2303
+#: includes/advanced.php:2519
+#: includes/reports-data.php:97
+#: includes/roster-editor-ajax.php:160
+#: includes/rosters.php:1333
+msgid "Activity Type"
+msgstr ""
+
+#: includes/advanced.php:2306
+#: includes/player-camp-status.php:899
+#: includes/player-course-status-admin.php:552
+#: includes/player-course-status-admin.php:639
+#: includes/reports-ui.php:299
+#: includes/reports-ui.php:309
+#: includes/rosters.php:1105
+#: includes/rosters.php:1146
+#: includes/rosters.php:1357
+#: includes/winback-report-admin.php:922
+msgid "All"
+msgstr ""
+
+#: includes/advanced.php:2307
+#: includes/reports-ui.php:292
+#: includes/winback-report-admin.php:921
+msgid "Course"
+msgstr ""
+
+#: includes/advanced.php:2308
+#: includes/reports-ui.php:291
+#: includes/winback-report-admin.php:920
+msgid "Camp"
+msgstr ""
+
+#: includes/advanced.php:2314
+msgid "Order Statuses"
+msgstr ""
+
+#: includes/advanced.php:2318
+msgid "Completed"
+msgstr ""
+
+#: includes/advanced.php:2319
+msgid "Processing"
+msgstr ""
+
+#: includes/advanced.php:2321
+#: includes/player-course-status-admin.php:31
+#: includes/player-course-status.php:235
+msgid "On hold"
+msgstr ""
+
+#: includes/advanced.php:2330
+msgid "Defaults to completed orders only. Cancelled, refunded, and other non-completed statuses are excluded from both Woo and roster sides of the scan."
+msgstr ""
+
+#: includes/advanced.php:2334
+msgid "Sync Reason"
+msgstr ""
+
+#: includes/advanced.php:2337
+msgid "All reasons"
+msgstr ""
+
+#: includes/advanced.php:2338
+msgid "missing_in_rosters"
+msgstr ""
+
+#: includes/advanced.php:2339
+msgid "missing_in_woo"
+msgstr ""
+
+#: includes/advanced.php:2340
+msgid "incomplete_player_data"
+msgstr ""
+
+#: includes/advanced.php:2341
+msgid "fragmented_roster"
+msgstr ""
+
+#: includes/advanced.php:2342
+msgid "venue_mismatch"
+msgstr ""
+
+#: includes/advanced.php:2343
+msgid "course_day_mismatch"
+msgstr ""
+
+#: includes/advanced.php:2344
+msgid "missing_in_woo_meta"
+msgstr ""
+
+#: includes/advanced.php:2345
+msgid "missing_in_roster_venue"
+msgstr ""
+
+#: includes/advanced.php:2346
+msgid "unknown_placeholder_persisted"
+msgstr ""
+
+#: includes/advanced.php:2352
+msgid "Optional"
+msgstr ""
+
+#: includes/advanced.php:2355
+msgid "Page Size"
+msgstr ""
+
+#: includes/advanced.php:2366
+msgid "Season Type"
+msgstr ""
+
+#: includes/advanced.php:2367
+msgid "Optional (e.g. Summer)"
+msgstr ""
+
+#: includes/advanced.php:2370
+#: includes/reports-ui.php:307
+#: includes/reports-ui.php:643
+msgid "Region"
+msgstr ""
+
+#: includes/advanced.php:2371
+msgid "Optional canton/region"
+msgstr ""
+
+#: includes/advanced.php:2374
+#: includes/reports-ui.php:324
+msgid "Exclude BuyClub"
+msgstr ""
+
+#: includes/advanced.php:2375
+msgid "Exclude zero-net BuyClub lines"
+msgstr ""
+
+#: includes/advanced.php:2388
+msgid "Trace One Order/Item"
+msgstr ""
+
+#: includes/advanced.php:2394
+msgid "Optional if order item ID set"
+msgstr ""
+
+#: includes/advanced.php:2397
+#: includes/roster-editor.php:1108
+msgid "Order Item ID"
+msgstr ""
+
+#: includes/advanced.php:2398
+msgid "Optional if order ID set"
+msgstr ""
+
+#: includes/advanced.php:2402
+msgid "Trace Item"
+msgstr ""
+
+#: includes/advanced.php:2423
+msgid "Event Signature Verifier"
+msgstr ""
+
+#: includes/advanced.php:2428
+msgid "About Event Signatures:"
+msgstr ""
+
+#: includes/advanced.php:2429
+msgid "Event signatures ensure that the same physical event generates a unique identifier regardless of which language the customer used when purchasing. This prevents roster fragmentation across languages."
+msgstr ""
+
+#: includes/advanced.php:2432
+msgid "Technical details: see the InterSoccer workspace Cursor skill <code>reports-rosters</code> (event signatures rule) or <code>docs/README.md</code> in this plugin."
+msgstr ""
+
+#: includes/advanced.php:2438
+msgid "Test Event Data"
+msgstr ""
+
+#: includes/advanced.php:2439
+msgid "Select event data from your existing product attributes. The dropdown values show terms in the currently active WPML language."
+msgstr ""
+
+#: includes/advanced.php:2453
+msgid "Current WPML Language:"
+msgstr ""
+
+#: includes/advanced.php:2456
+msgid "Dropdown values are shown in this language. To test different languages, switch the WPML admin language and refresh this page."
+msgstr ""
+
+#: includes/advanced.php:2466
+msgid "Quick Load from Recent Order"
+msgstr ""
+
+#: includes/advanced.php:2467
+msgid "Load event data from a recent order for quick testing:"
+msgstr ""
+
+#: includes/advanced.php:2492
+msgid "-- Select a Recent Event --"
+msgstr ""
+
+#: includes/advanced.php:2509
+msgid "Load Selected Event"
+msgstr ""
+
+#: includes/advanced.php:2512
+msgid "No recent events found. Process some orders first."
+msgstr ""
+
+#: includes/advanced.php:2540
+msgid "-- Select a Venue --"
+msgstr ""
+
+#: includes/advanced.php:2549
+msgid "Select from existing venues in your system"
+msgstr ""
+
+#: includes/advanced.php:2563
+msgid "-- Select an Age Group --"
+msgstr ""
+
+#: includes/advanced.php:2572
+msgid "Select from existing age groups"
+msgstr ""
+
+#: includes/advanced.php:2578
+msgid "Camp Terms"
+msgstr ""
+
+#: includes/advanced.php:2586
+msgid "-- Select Camp Terms (for camps) --"
+msgstr ""
+
+#: includes/advanced.php:2595
+msgid "For camps only - leave empty for courses"
+msgstr ""
+
+#: includes/advanced.php:2601
+#: includes/reports-ui.php:646
+msgid "Course Day"
+msgstr ""
+
+#: includes/advanced.php:2609
+msgid "-- Select Course Day (for courses) --"
+msgstr ""
+
+#: includes/advanced.php:2618
+msgid "For courses only - leave empty for camps"
+msgstr ""
+
+#: includes/advanced.php:2624
+#: includes/reports-ui.php:647
+#: includes/season-rename-reconcile-admin.php:497
+msgid "Times"
+msgstr ""
+
+#: includes/advanced.php:2650
+msgid "-- Select Times --"
+msgstr ""
+
+#: includes/advanced.php:2659
+msgid "Select from existing camp/course times"
+msgstr ""
+
+#: includes/advanced.php:2673
+msgid "-- Select a Season --"
+msgstr ""
+
+#: includes/advanced.php:2682
+msgid "Select from existing seasons"
+msgstr ""
+
+#: includes/advanced.php:2688
+#: includes/signature-drift-report.php:218
+msgid "Product ID"
+msgstr ""
+
+#: includes/advanced.php:2692
+msgid "e.g., 12345"
+msgstr ""
+
+#: includes/advanced.php:2704
+msgid "Is this a girls-only event?"
+msgstr ""
+
+#: includes/advanced.php:2711
+msgid "Test Signature Generation"
+msgstr ""
+
+#: includes/advanced.php:2720
+msgid "Test Results"
+msgstr ""
+
+#: includes/advanced.php:2724
+msgid "1. Original Input Data"
+msgstr ""
+
+#: includes/advanced.php:2730
+msgid "2. Normalized Data (English)"
+msgstr ""
+
+#: includes/advanced.php:2734
+msgid "Changed Fields:"
+msgstr ""
+
+#: includes/advanced.php:2748
+msgid "No changes needed - data was already in English!"
+msgstr ""
+
+#: includes/advanced.php:2755
+msgid "3. Generated Event Signature"
+msgstr ""
+
+#: includes/advanced.php:2760
+msgid "Important:"
+msgstr ""
+
+#: includes/advanced.php:2761
+msgid "This signature should be IDENTICAL for the same event in all languages!"
+msgstr ""
+
+#: includes/advanced.php:2767
+msgid "4. Signature Components"
+msgstr ""
+
+#: includes/advanced.php:2768
+msgid "The signature is generated from these normalized components:"
+msgstr ""
+
+#: includes/advanced.php:2775
+msgid "Testing Instructions"
+msgstr ""
+
+#: includes/advanced.php:2777
+msgid "Use the <strong>Quick Load</strong> dropdown to select a recent event, OR manually select event attributes"
+msgstr ""
+
+#: includes/advanced.php:2778
+msgid "Test in <strong>English</strong>: Switch WPML to English, refresh page, select event, and note the generated signature"
+msgstr ""
+
+#: includes/advanced.php:2779
+msgid "Test in <strong>French</strong>: Switch WPML to French, refresh page, select THE SAME event (translated terms), test again"
+msgstr ""
+
+#: includes/advanced.php:2780
+msgid "Test in <strong>German</strong>: Switch WPML to German, refresh page, select THE SAME event (translated terms), test again"
+msgstr ""
+
+#: includes/advanced.php:2781
+msgid "Verify that ALL THREE generate the <strong>IDENTICAL signature</strong>"
+msgstr ""
+
+#: includes/advanced.php:2783
+msgid "If signatures differ:"
+msgstr ""
+
+#: includes/advanced.php:2785
+msgid "Check that taxonomy terms have complete WPML translations"
+msgstr ""
+
+#: includes/advanced.php:2786
+msgid "Verify term names are consistent across languages"
+msgstr ""
+
+#: includes/advanced.php:2787
+msgid "Check debug.log for normalization warnings"
+msgstr ""
+
+#: includes/advanced.php:2802
+msgid "Please select an event from the dropdown"
+msgstr ""
+
+#: includes/advanced.php:2864
+msgid "Error loading event data. Please try again."
+msgstr ""
+
+#: includes/advanced.php:2966
+#: includes/roster-details.php:1936
+#: includes/rosters.php:744
+#: includes/rosters.php:766
+#: includes/rosters.php:870
+msgid "Failed to close roster."
+msgstr ""
+
+#: includes/advanced.php:3007
+#: includes/roster-details.php:1950
+#: includes/rosters.php:809
+#: includes/rosters.php:831
+#: includes/rosters.php:906
+msgid "Failed to reopen roster."
+msgstr ""
+
+#: includes/advanced.php:3050
+#: includes/rosters.php:977
+msgid "Failed to close rosters."
+msgstr ""
+
+#: includes/advanced.php:3098
+#: includes/rosters.php:1018
+msgid "Failed to reopen rosters."
 msgstr ""
 
 #: includes/birthdays.php:51
@@ -3096,16 +3232,18 @@ msgstr ""
 msgid "Year View"
 msgstr ""
 
-#: includes/birthdays.php:383 includes/birthdays.php:393
+#: includes/birthdays.php:383
+#: includes/birthdays.php:393
 msgid "No birthdays found"
 msgstr ""
 
-#: includes/birthdays.php:384 includes/birthdays.php:394
-msgid ""
-"Birthday data will appear here when players with DOB values exist in rosters."
+#: includes/birthdays.php:384
+#: includes/birthdays.php:394
+msgid "Birthday data will appear here when players with DOB values exist in rosters."
 msgstr ""
 
-#: includes/campaign-analytics-admin.php:17 includes/office365-settings.php:268
+#: includes/campaign-analytics-admin.php:17
+#: includes/office365-settings.php:268
 #: includes/season-rename-reconcile-admin.php:288
 #: includes/signature-drift-report.php:30
 msgid "You do not have permission to access this page."
@@ -3116,8 +3254,7 @@ msgid "Campaign rebuild queued and run."
 msgstr ""
 
 #: includes/campaign-analytics-admin.php:61
-msgid ""
-"Analyse booking performance and campaign effectiveness across date windows."
+msgid "Analyse booking performance and campaign effectiveness across date windows."
 msgstr ""
 
 #: includes/campaign-analytics-admin.php:70
@@ -3177,9 +3314,7 @@ msgid "Summary missing"
 msgstr ""
 
 #: includes/campaign-analytics-admin.php:139
-msgid ""
-"Last ready payload is shown when available. Use Refresh to queue a rebuild. "
-"Exports require a stored summary."
+msgid "Last ready payload is shown when available. Use Refresh to queue a rebuild. Exports require a stored summary."
 msgstr ""
 
 #: includes/campaign-analytics-admin.php:157
@@ -3187,9 +3322,7 @@ msgid "Data quality gate blocked"
 msgstr ""
 
 #: includes/campaign-analytics-admin.php:158
-msgid ""
-"Export will download a one-page stub listing blocked reasons — not a partial "
-"report."
+msgid "Export will download a one-page stub listing blocked reasons — not a partial report."
 msgstr ""
 
 #: includes/campaign-analytics-admin.php:166
@@ -3201,9 +3334,7 @@ msgid "Rebuild failed"
 msgstr ""
 
 #: includes/campaign-analytics-admin.php:177
-msgid ""
-"Refresh again after fixing data-quality issues. No exportable stub is stored "
-"yet."
+msgid "Refresh again after fixing data-quality issues. No exportable stub is stored yet."
 msgstr ""
 
 #: includes/campaign-analytics-admin.php:186
@@ -3215,9 +3346,7 @@ msgid "No campaign selected"
 msgstr ""
 
 #: includes/campaign-analytics-admin.php:197
-msgid ""
-"Select a campaign from the dropdown above, or create a new one to start "
-"tracking."
+msgid "Select a campaign from the dropdown above, or create a new one to start tracking."
 msgstr ""
 
 #: includes/campaign-analytics-admin.php:218
@@ -3337,9 +3466,7 @@ msgid "Sales momentum"
 msgstr ""
 
 #: includes/campaign-analytics-admin.php:345
-msgid ""
-"AFTER window is incomplete — trough verdict is provisional. Wait until "
-"configured after_weeks of orders exist past campaign end."
+msgid "AFTER window is incomplete — trough verdict is provisional. Wait until configured after_weeks of orders exist past campaign end."
 msgstr ""
 
 #: includes/campaign-analytics-admin.php:348
@@ -3369,7 +3496,8 @@ msgstr ""
 msgid "Phase"
 msgstr ""
 
-#: includes/campaign-analytics-admin.php:371 includes/event-reports.php:158
+#: includes/campaign-analytics-admin.php:371
+#: includes/event-reports.php:158
 msgid "Days"
 msgstr ""
 
@@ -3427,7 +3555,8 @@ msgstr ""
 msgid "Booking mix"
 msgstr ""
 
-#: includes/campaign-analytics-admin.php:461 includes/reports-ui.php:289
+#: includes/campaign-analytics-admin.php:461
+#: includes/reports-ui.php:289
 #: includes/signature-drift-report.php:190
 #: includes/signature-drift-report.php:221
 msgid "Activity"
@@ -3468,9 +3597,7 @@ msgid "Existing family"
 msgstr ""
 
 #: includes/campaign-analytics-admin.php:544
-msgid ""
-"Cohort reliability flag is off (sparse customer IDs). Treat new/existing as "
-"approximate."
+msgid "Cohort reliability flag is off (sparse customer IDs). Treat new/existing as approximate."
 msgstr ""
 
 #. translators: 1: male count 2: female count
@@ -3502,95 +3629,88 @@ msgid "Occupancy"
 msgstr ""
 
 #: includes/campaign-analytics-admin.php:609
-msgid ""
-"No summary to export. Refresh the campaign first (exports use the cached "
-"summary, not a live recompute)."
+msgid "No summary to export. Refresh the campaign first (exports use the cached summary, not a live recompute)."
 msgstr ""
 
-#: includes/daily-bf-sales-email.php:314 includes/daily-bf-sales-email.php:315
+#: includes/daily-bf-sales-email.php:314
+#: includes/daily-bf-sales-email.php:315
 msgid "Daily sales email"
 msgstr ""
 
-#: includes/db.php:784
+#: includes/db.php:829
 msgid "Rebuilt event signatures and normalized stored values for "
 msgstr ""
 
-#: includes/db.php:792
+#: includes/db.php:837
 msgid "Rebuild failed: "
 msgstr ""
 
-#: includes/db.php:800
+#: includes/db.php:845
 msgid "Rebuild failed with fatal error: "
 msgstr ""
 
-#: includes/db.php:822
+#: includes/db.php:867
 msgid "OOP roster rebuild failed: unexpected response."
 msgstr ""
 
-#: includes/db.php:830
+#: includes/db.php:875
 msgid "Rebuild failed; no roster rows were changed."
 msgstr ""
 
-#: includes/db.php:840
+#: includes/db.php:885
 #, php-format
 msgid "Rebuild completed via OOP engine. Orders processed: %d."
 msgstr ""
 
-#: includes/db.php:841
+#: includes/db.php:886
 #, php-format
-msgid ""
-"Rebuild completed with warnings. Orders processed: %d. Check logs for "
-"details."
+msgid "Rebuild completed with warnings. Orders processed: %d. Check logs for details."
 msgstr ""
 
-#: includes/db.php:856
+#: includes/db.php:901
 msgid "OOP roster rebuild failed: "
 msgstr ""
 
-#: includes/db.php:902
+#: includes/db.php:947
 msgid "Rebuild completed. Inserted "
 msgstr ""
 
-#: includes/db.php:1347
+#: includes/db.php:1392
 #, php-format
-msgid ""
-"Reconciled rosters via OOP engine: Synced %1$d entries, deleted %2$d "
-"obsolete ones."
+msgid "Reconciled rosters via OOP engine: Synced %1$d entries, deleted %2$d obsolete ones."
 msgstr ""
 
 #. translators: 1: rows needing rename merge, 2: rows changed, 3: rows skipped (not evergreen), 4: unchanged
-#: includes/db.php:1354 includes/db.php:1495
+#: includes/db.php:1399
+#: includes/db.php:1540
 #, php-format
-msgid ""
-"Season/signature: rows needing rename merge %1$d / rows changed %2$d / rows "
-"skipped (not evergreen) %3$d / unchanged %4$d."
+msgid "Season/signature: rows needing rename merge %1$d / rows changed %2$d / rows skipped (not evergreen) %3$d / unchanged %4$d."
 msgstr ""
 
-#: includes/db.php:1363 includes/db.php:1504
+#: includes/db.php:1408
+#: includes/db.php:1549
 #, php-format
 msgid "Corrected girls-only flag on %d roster row(s)."
 msgstr ""
 
-#: includes/db.php:1369
+#: includes/db.php:1414
 msgid "Some items reported errors. Check the logs for details."
 msgstr ""
 
-#: includes/db.php:1391
+#: includes/db.php:1436
 msgid "OOP roster reconciliation failed: "
 msgstr ""
 
-#: includes/db.php:1491
+#: includes/db.php:1536
 msgid "Reconciled rosters: Synced "
 msgstr ""
 
-#: includes/db.php:1520
+#: includes/db.php:1565
 msgid "Reconciliation failed: "
 msgstr ""
 
-#: includes/db.php:2629
-msgid ""
-"InterSoccer Rosters table schema is outdated. Go to Advanced Features and "
-"click \"Upgrade Database\"."
+#: includes/db.php:2674
+msgid "InterSoccer Rosters table schema is outdated. Go to Advanced Features and click \"Upgrade Database\"."
 msgstr ""
 
 #: includes/event-reports.php:142
@@ -3605,7 +3725,8 @@ msgstr ""
 msgid "Export Report"
 msgstr ""
 
-#: includes/event-reports.php:155 includes/reports.php:673
+#: includes/event-reports.php:155
+#: includes/reports.php:673
 msgid "Attendee Name"
 msgstr ""
 
@@ -3646,12 +3767,7 @@ msgid "Optimal (30+)"
 msgstr ""
 
 #: includes/live-snapshot.php:62
-msgid ""
-"One-click live enrollment figures for the office. Live mode counts completed "
-"and processing orders (not pending/on-hold). Final Camp and Course Reports "
-"color-code headcounts (Critical ≤7 · Low ≤20 · Good ≤29 · Optimal 30+) so "
-"marketing can spot underfilled programs. Pitchside tooling is out of scope "
-"here."
+msgid "One-click live enrollment figures for the office. Live mode counts completed and processing orders (not pending/on-hold). Final Camp and Course Reports color-code headcounts (Critical ≤7 · Low ≤20 · Good ≤29 · Optimal 30+) so marketing can spot underfilled programs. Pitchside tooling is out of scope here."
 msgstr ""
 
 #: includes/live-snapshot.php:66
@@ -3661,9 +3777,7 @@ msgstr ""
 #. translators: %d: calendar year
 #: includes/live-snapshot.php:69
 #, php-format
-msgid ""
-"Open Final Camp Numbers for %d Summer with full-week and individual day (Mon–"
-"Fri) splits."
+msgid "Open Final Camp Numbers for %d Summer with full-week and individual day (Mon–Fri) splits."
 msgstr ""
 
 #: includes/live-snapshot.php:74
@@ -3689,10 +3803,7 @@ msgid "Marketing focus — Critical + Low only"
 msgstr ""
 
 #: includes/live-snapshot.php:95
-msgid ""
-"Same Live Final Numbers views, filtered to programs whose peak headcount is "
-"Critical (≤7) or Low (≤20). Camp heatmaps use the max of each Total min–max "
-"cell."
+msgid "Same Live Final Numbers views, filtered to programs whose peak headcount is Critical (≤7) or Low (≤20). Camp heatmaps use the max of each Total min–max cell."
 msgstr ""
 
 #: includes/live-snapshot.php:98
@@ -3703,11 +3814,13 @@ msgstr ""
 msgid "Courses — Critical + Low"
 msgstr ""
 
-#: includes/medical-access.php:144 includes/player-course-status-admin.php:169
+#: includes/medical-access.php:144
+#: includes/player-course-status-admin.php:169
 msgid "Restricted"
 msgstr ""
 
-#: includes/medical-access.php:150 includes/roster-editor.php:455
+#: includes/medical-access.php:150
+#: includes/roster-editor.php:455
 #: includes/roster-editor.php:829
 msgid "N/A"
 msgstr ""
@@ -3730,10 +3843,7 @@ msgid "Errors:"
 msgstr ""
 
 #: includes/office365-settings.php:42
-msgid ""
-"Automatically upload roster and report Excel files to OneDrive or SharePoint "
-"when you export, or on a schedule. Follow the steps below to connect your "
-"Microsoft 365 account."
+msgid "Automatically upload roster and report Excel files to OneDrive or SharePoint when you export, or on a schedule. Follow the steps below to connect your Microsoft 365 account."
 msgstr ""
 
 #: includes/office365-settings.php:48
@@ -3769,11 +3879,7 @@ msgid "Client secret"
 msgstr ""
 
 #: includes/office365-settings.php:77
-msgid ""
-"Leave blank to keep existing secret. Under Certificates & secrets → New "
-"client secret; copy the Value immediately (it's only shown once). Required: "
-"Files.ReadWrite.All and Sites.ReadWrite.All (application permissions) with "
-"admin consent."
+msgid "Leave blank to keep existing secret. Under Certificates & secrets → New client secret; copy the Value immediately (it's only shown once). Required: Files.ReadWrite.All and Sites.ReadWrite.All (application permissions) with admin consent."
 msgstr ""
 
 #: includes/office365-settings.php:82
@@ -3781,9 +3887,7 @@ msgid "Step 2: Choose where to sync"
 msgstr ""
 
 #: includes/office365-settings.php:83
-msgid ""
-"Use OneDrive for a user's personal folder; use SharePoint for a team site "
-"document library."
+msgid "Use OneDrive for a user's personal folder; use SharePoint for a team site document library."
 msgstr ""
 
 #: includes/office365-settings.php:87
@@ -3803,8 +3907,7 @@ msgid "OneDrive: User ID or UPN"
 msgstr ""
 
 #: includes/office365-settings.php:98
-msgid ""
-"User whose OneDrive to use (e.g. user@tenant.onmicrosoft.com or object ID)"
+msgid "User whose OneDrive to use (e.g. user@tenant.onmicrosoft.com or object ID)"
 msgstr ""
 
 #: includes/office365-settings.php:102
@@ -3840,9 +3943,7 @@ msgid "Run scheduled sync"
 msgstr ""
 
 #: includes/office365-settings.php:133
-msgid ""
-"Export and upload configured reports/rosters on a schedule. You can still "
-"use Export and sync on each report/roster page without enabling this."
+msgid "Export and upload configured reports/rosters on a schedule. You can still use Export and sync on each report/roster page without enabling this."
 msgstr ""
 
 #: includes/office365-settings.php:137
@@ -3878,9 +3979,7 @@ msgid "Master roster (all activities)"
 msgstr ""
 
 #: includes/office365-settings.php:167
-msgid ""
-"When automatic sync runs, selected exports are generated and uploaded to the "
-"destination."
+msgid "When automatic sync runs, selected exports are generated and uploaded to the destination."
 msgstr ""
 
 #: includes/office365-settings.php:175
@@ -3892,18 +3991,24 @@ msgstr ""
 msgid "Run at %s. Success: %s. %s"
 msgstr ""
 
-#: includes/office365-settings.php:180 includes/player-camp-status.php:960
+#: includes/office365-settings.php:180
+#: includes/player-camp-status.php:960
 #: includes/player-course-status-admin.php:53
-#: includes/player-course-status-admin.php:316 includes/rosters.php:1136
-#: includes/rosters.php:1352 includes/signature-drift-report.php:152
+#: includes/player-course-status-admin.php:316
+#: includes/rosters.php:1142
+#: includes/rosters.php:1358
+#: includes/signature-drift-report.php:152
 #: includes/winback-report-admin.php:284
 msgid "Yes"
 msgstr ""
 
-#: includes/office365-settings.php:180 includes/player-camp-status.php:962
+#: includes/office365-settings.php:180
+#: includes/player-camp-status.php:962
 #: includes/player-course-status-admin.php:54
-#: includes/player-course-status-admin.php:317 includes/rosters.php:1138
-#: includes/rosters.php:1353 includes/signature-drift-report.php:153
+#: includes/player-course-status-admin.php:317
+#: includes/rosters.php:1144
+#: includes/rosters.php:1359
+#: includes/signature-drift-report.php:153
 msgid "No"
 msgstr ""
 
@@ -3928,10 +4033,7 @@ msgid "Create an app in Azure"
 msgstr ""
 
 #: includes/office365-settings.php:202
-msgid ""
-"Go to Azure Portal → Microsoft Entra ID (or Azure Active Directory) → App "
-"registrations → New registration. Name it (e.g. \"InterSoccer Reports "
-"Sync\"), leave defaults, Register."
+msgid "Go to Azure Portal → Microsoft Entra ID (or Azure Active Directory) → App registrations → New registration. Name it (e.g. \"InterSoccer Reports Sync\"), leave defaults, Register."
 msgstr ""
 
 #: includes/office365-settings.php:204
@@ -3939,9 +4041,7 @@ msgid "Note the IDs"
 msgstr ""
 
 #: includes/office365-settings.php:205
-msgid ""
-"On the app's Overview: copy Directory (tenant) ID and Application (client) "
-"ID into the form (Step 1)."
+msgid "On the app's Overview: copy Directory (tenant) ID and Application (client) ID into the form (Step 1)."
 msgstr ""
 
 #: includes/office365-settings.php:207
@@ -3949,9 +4049,7 @@ msgid "Create a client secret"
 msgstr ""
 
 #: includes/office365-settings.php:208
-msgid ""
-"Certificates & secrets → New client secret → add description, expiry, Add → "
-"copy the Value once (it's hidden later) into Client secret."
+msgid "Certificates & secrets → New client secret → add description, expiry, Add → copy the Value once (it's hidden later) into Client secret."
 msgstr ""
 
 #: includes/office365-settings.php:210
@@ -3959,10 +4057,7 @@ msgid "Grant permissions"
 msgstr ""
 
 #: includes/office365-settings.php:211
-msgid ""
-"API permissions → Add permission → Microsoft Graph → Application permissions "
-"→ add Files.ReadWrite.All and Sites.ReadWrite.All → Grant admin consent for "
-"your organisation."
+msgid "API permissions → Add permission → Microsoft Graph → Application permissions → add Files.ReadWrite.All and Sites.ReadWrite.All → Grant admin consent for your organisation."
 msgstr ""
 
 #: includes/office365-settings.php:213
@@ -3970,10 +4065,7 @@ msgid "Choose destination"
 msgstr ""
 
 #: includes/office365-settings.php:214
-msgid ""
-"OneDrive: use the user's email (UPN) or Object ID whose OneDrive should "
-"receive files. SharePoint: use the site's full URL (e.g. https://"
-"tenant.sharepoint.com/sites/YourSite)."
+msgid "OneDrive: use the user's email (UPN) or Object ID whose OneDrive should receive files. SharePoint: use the site's full URL (e.g. https://tenant.sharepoint.com/sites/YourSite)."
 msgstr ""
 
 #. translators: %s: URL to Microsoft docs
@@ -3987,33 +4079,28 @@ msgid "Register an application with the Microsoft identity platform"
 msgstr ""
 
 #: includes/office365-settings.php:247
-msgid ""
-"Connection successful. You can now use Export and sync (or Also sync to "
-"Office 365) when exporting rosters and reports."
+msgid "Connection successful. You can now use Export and sync (or Also sync to Office 365) when exporting rosters and reports."
 msgstr ""
 
-#: includes/partials/empty-state.php:28 includes/reports-ui.php:372
+#: includes/partials/empty-state.php:28
+#: includes/reports-ui.php:372
 msgid "No data found"
 msgstr ""
 
-#: includes/player-camp-status.php:749 includes/player-course-status.php:2276
+#: includes/player-camp-status.php:749
+#: includes/player-course-status.php:2276
 #: includes/winback-report-admin.php:753
 msgid "Excel export is unavailable (PhpSpreadsheet missing)."
 msgstr ""
 
 #: includes/player-camp-status.php:861
-msgid ""
-"All players from Player Management, with whether each has a camp roster "
-"booking for the selected year/season. Bookings use the same roster table as "
-"Camps (placeholders excluded)."
+msgid "All players from Player Management, with whether each has a camp roster booking for the selected year/season. Bookings use the same roster table as Camps (placeholders excluded)."
 msgstr ""
 
 #. translators: 1: total players, 2: booked count, 3: not booked count, 4: filtered count
 #: includes/player-camp-status.php:867
 #, php-format
-msgid ""
-"All players: %1$d · Booked: %2$d · Not booked: %3$d · Showing (filtered): "
-"%4$d"
+msgid "All players: %1$d · Booked: %2$d · Not booked: %3$d · Showing (filtered): %4$d"
 msgstr ""
 
 #: includes/player-camp-status.php:878
@@ -4084,7 +4171,8 @@ msgid "Not booked only"
 msgstr ""
 
 #: includes/player-camp-status.php:904
-#: includes/player-course-status-admin.php:652 includes/roster-editor.php:240
+#: includes/player-course-status-admin.php:652
+#: includes/roster-editor.php:240
 #: includes/roster-editor.php:614
 msgid "Search:"
 msgstr ""
@@ -4112,7 +4200,8 @@ msgstr ""
 #: includes/player-camp-status.php:940
 #: includes/player-course-status-admin.php:27
 #: includes/player-course-status-admin.php:815
-#: includes/player-course-status.php:231 includes/reports-ajax.php:145
+#: includes/player-course-status.php:231
+#: includes/reports-ajax.php:145
 msgid "Booked"
 msgstr ""
 
@@ -4169,9 +4258,7 @@ msgstr ""
 #. translators: 1: player count, 2: booked count, 3: not-booked phrase, 4: unmatched count, 5: showing count
 #: includes/player-course-status-admin.php:246
 #, php-format
-msgid ""
-"Players: %1$d · Booked: %2$d · %3$s · Unmatched bookings: %4$d · Showing: "
-"%5$d"
+msgid "Players: %1$d · Booked: %2$d · %3$s · Unmatched bookings: %4$d · Showing: %5$d"
 msgstr ""
 
 #: includes/player-course-status-admin.php:284
@@ -4186,7 +4273,8 @@ msgstr ""
 msgid "Order status"
 msgstr ""
 
-#: includes/player-course-status-admin.php:579 includes/roster-editor.php:263
+#: includes/player-course-status-admin.php:579
+#: includes/roster-editor.php:263
 #: includes/roster-editor.php:637
 msgid "Season:"
 msgstr ""
@@ -4233,9 +4321,7 @@ msgid "Refresh data"
 msgstr ""
 
 #: includes/player-course-status-admin.php:769
-msgid ""
-"All players from Player Management, with course roster bookings for the "
-"selected filters. Pending payment and on-hold orders count as not booked."
+msgid "All players from Player Management, with course roster bookings for the selected filters. Pending payment and on-hold orders count as not booked."
 msgstr ""
 
 #: includes/player-course-status-admin.php:817
@@ -4246,17 +4332,16 @@ msgstr ""
 msgid "Match tier"
 msgstr ""
 
-#: includes/player-course-status.php:945
-msgid ""
-"The course roster query failed, so booked counts may be wrong. Check the PHP "
-"error log."
+#: includes/player-course-status.php:944
+msgid "The course roster query failed, so booked counts may be wrong. Check the PHP error log."
 msgstr ""
 
 #: includes/player-course-status.php:2343
 msgid "Export blocked"
 msgstr ""
 
-#: includes/repair-contract.php:66 includes/repair-contract.php:680
+#: includes/repair-contract.php:66
+#: includes/repair-contract.php:680
 msgid "You do not have permission to run repairs."
 msgstr ""
 
@@ -4285,11 +4370,9 @@ msgid "This repair runs only from Advanced tools."
 msgstr ""
 
 #. translators: 1: row count, 2: backup row cap
-#: includes/repair-contract.php:766
+#: includes/repair-contract.php:769
 #, php-format
-msgid ""
-"This change set has %1$d rows, above the backup limit of %2$d. Narrow the "
-"scope and run Preview again. Apply was not run."
+msgid "This change set has %1$d rows, above the backup limit of %2$d. Narrow the scope and run Preview again. Apply was not run."
 msgstr ""
 
 #: includes/reporting-discounts.php:642
@@ -4307,7 +4390,8 @@ msgstr ""
 msgid "You do not have sufficient permissions to access this report."
 msgstr ""
 
-#: includes/reports-ajax.php:119 includes/reports-ajax.php:347
+#: includes/reports-ajax.php:119
+#: includes/reports-ajax.php:347
 msgid "No data available for the selected filters."
 msgstr ""
 
@@ -4323,7 +4407,8 @@ msgstr ""
 msgid "Discount"
 msgstr ""
 
-#: includes/reports-ajax.php:148 includes/reports.php:468
+#: includes/reports-ajax.php:148
+#: includes/reports.php:468
 #: includes/reports.php:663
 msgid "Discounts Applied"
 msgstr ""
@@ -4340,16 +4425,19 @@ msgstr ""
 msgid "Discount Codes"
 msgstr ""
 
-#: includes/reports-ajax.php:152 includes/rosters.php:3423
+#: includes/reports-ajax.php:152
+#: includes/rosters.php:3618
 msgid "Event"
 msgstr ""
 
-#: includes/reports-ajax.php:154 includes/roster-details.php:1171
+#: includes/reports-ajax.php:154
+#: includes/roster-details.php:1171
 #: includes/winback-report-admin.php:1047
 msgid "Email"
 msgstr ""
 
-#: includes/reports-ajax.php:155 includes/reports.php:477
+#: includes/reports-ajax.php:155
+#: includes/reports.php:477
 #: includes/reports.php:672
 msgid "Customer Phone"
 msgstr ""
@@ -4358,8 +4446,10 @@ msgstr ""
 msgid "Total Bookings:"
 msgstr ""
 
-#: includes/reports-ajax.php:314 includes/reports-ajax.php:427
-#: includes/roster-editor-ajax.php:21 includes/roster-editor-ajax.php:255
+#: includes/reports-ajax.php:314
+#: includes/reports-ajax.php:427
+#: includes/roster-editor-ajax.php:21
+#: includes/roster-editor-ajax.php:255
 #: includes/roster-editor-ajax.php:389
 msgid "You do not have sufficient permissions."
 msgstr ""
@@ -4369,9 +4459,7 @@ msgid "Revenue Breakdown"
 msgstr ""
 
 #: includes/reports-ajax.php:358
-msgid ""
-"Gross = line subtotal (pre-discount). Final = Gross − discounts. Net = Final "
-"− refunds."
+msgid "Gross = line subtotal (pre-discount). Final = Gross − discounts. Net = Final − refunds."
 msgstr ""
 
 #: includes/reports-ajax.php:363
@@ -4391,7 +4479,6 @@ msgid "Net (CHF)"
 msgstr ""
 
 #: includes/reports-ajax.php:367
-#, php-format
 msgid "% of Net"
 msgstr ""
 
@@ -4399,7 +4486,8 @@ msgstr ""
 msgid "Bookings"
 msgstr ""
 
-#: includes/reports-ajax.php:387 includes/reports-ui.php:993
+#: includes/reports-ajax.php:387
+#: includes/reports-ui.php:993
 msgid "TOTAL"
 msgstr ""
 
@@ -4419,14 +4507,16 @@ msgstr ""
 msgid "No bookings found for the selected criteria."
 msgstr ""
 
-#: includes/reports-data.php:96 includes/season-rename-reconcile-admin.php:445
+#: includes/reports-data.php:96
+#: includes/season-rename-reconcile-admin.php:445
 #: includes/season-rename-reconcile-admin.php:468
 #: includes/season-rename-reconcile-admin.php:493
 #: includes/winback-report-admin.php:685
 msgid "Product"
 msgstr ""
 
-#: includes/reports-data.php:98 includes/reports-ui.php:443
+#: includes/reports-data.php:98
+#: includes/reports-ui.php:443
 #: includes/reports-ui.php:538
 msgid "Canton"
 msgstr ""
@@ -4457,157 +4547,6 @@ msgstr ""
 msgid "Failed to generate report."
 msgstr ""
 
-#: includes/reports.php:464 includes/reports.php:658
-msgid "Reference"
-msgstr ""
-
-#: includes/reports.php:465 includes/reports.php:660
-msgid "Booking Date"
-msgstr ""
-
-#: includes/reports.php:466 includes/reports.php:661
-msgid "Base Price (CHF)"
-msgstr ""
-
-#: includes/reports.php:467
-msgid "Discount (CHF)"
-msgstr ""
-
-#: includes/reports.php:469 includes/reports.php:664
-msgid "Reimbursement (CHF)"
-msgstr ""
-
-#: includes/reports.php:470 includes/reports.php:665
-msgid "Stripe Fee (CHF)"
-msgstr ""
-
-#: includes/reports.php:471 includes/reports.php:666
-msgid "Final Price (CHF)"
-msgstr ""
-
-#: includes/reports.php:472
-msgid "Discount Codes Used"
-msgstr ""
-
-#: includes/reports.php:473 includes/reports.php:668
-msgid "Event/Class Name"
-msgstr ""
-
-#: includes/reports.php:474 includes/reports.php:669
-msgid "Event Start Date"
-msgstr ""
-
-#: includes/reports.php:476 includes/reports.php:671
-msgid "Booker Email"
-msgstr ""
-
-#: includes/reports.php:478
-msgid "Child/Attendee Name"
-msgstr ""
-
-#: includes/reports.php:479
-msgid "Attendee Age"
-msgstr ""
-
-#: includes/reports.php:480
-msgid "Attendee Gender"
-msgstr ""
-
-#: includes/reports.php:481 includes/reports.php:676
-msgid "Emergency Phone"
-msgstr ""
-
-#: includes/reports.php:485
-msgid "Booking Report Dashboard"
-msgstr ""
-
-#: includes/reports.php:486
-msgid "Filter and export detailed booking data with revenue analysis."
-msgstr ""
-
-#: includes/reports.php:490
-msgid "Filter Options"
-msgstr ""
-
-#: includes/reports.php:495 includes/reports-ui.php:1110
-#: includes/roster-editor.php:291 includes/roster-editor.php:665
-msgid "Start Date:"
-msgstr ""
-
-#: includes/reports.php:500 includes/reports-ui.php:1115
-#: includes/roster-editor.php:299 includes/roster-editor.php:673
-msgid "End Date:"
-msgstr ""
-
-#: includes/reports.php:505 includes/reports-ui.php:1120
-msgid "Year (if no dates):"
-msgstr ""
-
-#: includes/reports.php:513 includes/reports-ui.php:1129
-msgid "Quick Ranges:"
-msgstr ""
-
-#: includes/reports.php:515 includes/reports-ui.php:1131
-msgid "Today"
-msgstr ""
-
-#: includes/reports.php:516 includes/reports-ui.php:1132
-msgid "Last 7 Days"
-msgstr ""
-
-#: includes/reports.php:517 includes/reports-ui.php:1133
-msgid "Last 30 Days"
-msgstr ""
-
-#: includes/reports.php:518 includes/reports-ui.php:1134
-msgid "Last 3 Months"
-msgstr ""
-
-#: includes/reports.php:519 includes/reports-ui.php:1135
-msgid "Last Year"
-msgstr ""
-
-#: includes/reports.php:520 includes/reports-ui.php:1136
-msgid "Clear Dates"
-msgstr ""
-
-#: includes/reports.php:529
-msgid "Columns to Display"
-msgstr ""
-
-#: includes/reports.php:531
-msgid "Show/Hide Columns"
-msgstr ""
-
-#: includes/reports.php:554
-msgid "Note: All columns available in Excel export"
-msgstr ""
-
-#: includes/reports.php:559 includes/reports-ui.php:360
-#: includes/reports-ui.php:1151 includes/roster-details.php:1563
-msgid "Also sync to Office 365"
-msgstr ""
-
-#: includes/reports.php:662
-msgid "Total Discount (CHF)"
-msgstr ""
-
-#: includes/reports.php:667
-msgid "Discount Details"
-msgstr ""
-
-#: includes/reports.php:1062
-msgid "You do not have sufficient permissions to export this report."
-msgstr ""
-
-#: includes/reports.php:1087
-msgid "No data available for export with current filters."
-msgstr ""
-
-#: includes/reports.php:1112
-msgid "Enhanced export failed: "
-msgstr ""
-
 #: includes/reports-ui.php:86
 msgid "InterSoccer Reports & Rosters"
 msgstr ""
@@ -4633,14 +4572,11 @@ msgid "Live figures (completed + processing)"
 msgstr ""
 
 #: includes/reports-ui.php:268
-msgid ""
-"Includes processing orders so enrollment reflects current bookings. Classic "
-"Final Reports remain completed-only for historical comparisons."
+msgid "Includes processing orders so enrollment reflects current bookings. Classic Final Reports remain completed-only for historical comparisons."
 msgstr ""
 
 #: includes/reports-ui.php:271
-msgid ""
-"Aggregated booking numbers for camps and courses by week, canton, and venue."
+msgid "Aggregated booking numbers for camps and courses by week, canton, and venue."
 msgstr ""
 
 #: includes/reports-ui.php:320
@@ -4648,10 +4584,7 @@ msgid "Display"
 msgstr ""
 
 #: includes/reports-ui.php:325
-#, php-format
-msgid ""
-"BuyClub orders have a 100% coupon because they were already paid via "
-"buyclub.ch. Exclude them to see only direct WooCommerce payments."
+msgid "BuyClub orders have a 100% coupon because they were already paid via buyclub.ch. Exclude them to see only direct WooCommerce payments."
 msgstr ""
 
 #: includes/reports-ui.php:329
@@ -4682,6 +4615,13 @@ msgstr ""
 msgid "Optimal 30+"
 msgstr ""
 
+#: includes/reports-ui.php:360
+#: includes/reports-ui.php:1151
+#: includes/reports.php:559
+#: includes/roster-details.php:1572
+msgid "Also sync to Office 365"
+msgstr ""
+
 #: includes/reports-ui.php:361
 msgid "No data to export"
 msgstr ""
@@ -4695,9 +4635,7 @@ msgid "Exporting…"
 msgstr ""
 
 #: includes/reports-ui.php:373
-msgid ""
-"No bookings match the selected filters. Try adjusting your filter criteria "
-"or selecting a different year."
+msgid "No bookings match the selected filters. Try adjusting your filter criteria or selecting a different year."
 msgstr ""
 
 #: includes/reports-ui.php:378
@@ -4714,11 +4652,7 @@ msgid "How to read this table"
 msgstr ""
 
 #: includes/reports-ui.php:400
-#, php-format
-msgid ""
-"Full Week + BuyClub = All registrations. BuyClub rows are WooCommerce "
-"registrations with a 100% coupon (already paid via buyclub.ch)—use \"Exclude "
-"BuyClub\" to omit them."
+msgid "Full Week + BuyClub = All registrations. BuyClub rows are WooCommerce registrations with a 100% coupon (already paid via buyclub.ch)—use \"Exclude BuyClub\" to omit them."
 msgstr ""
 
 #: includes/reports-ui.php:401
@@ -4726,9 +4660,7 @@ msgid "Individual days (Mon–Fri) are summed separately across the week."
 msgstr ""
 
 #: includes/reports-ui.php:402
-msgid ""
-"Total min–max: min = Full Week + BuyClub; max = that base plus the weekday "
-"with the most single-day bookings."
+msgid "Total min–max: min = Full Week + BuyClub; max = that base plus the weekday with the most single-day bookings."
 msgstr ""
 
 #: includes/reports-ui.php:408
@@ -4747,64 +4679,78 @@ msgstr ""
 msgid "Print report"
 msgstr ""
 
-#: includes/reports-ui.php:444 includes/reports-ui.php:539
+#: includes/reports-ui.php:444
+#: includes/reports-ui.php:539
 msgid "Venue / Week"
 msgstr ""
 
-#: includes/reports-ui.php:445 includes/reports-ui.php:540
+#: includes/reports-ui.php:445
+#: includes/reports-ui.php:540
 msgid "Full Week"
 msgstr ""
 
-#: includes/reports-ui.php:446 includes/reports-ui.php:541
+#: includes/reports-ui.php:446
+#: includes/reports-ui.php:541
 msgid "BuyClub"
 msgstr ""
 
-#: includes/reports-ui.php:447 includes/reports-ui.php:542
+#: includes/reports-ui.php:447
+#: includes/reports-ui.php:542
 msgid "Unknown type"
 msgstr ""
 
-#: includes/reports-ui.php:448 includes/reports-ui.php:543
-#: includes/utils.php:9573
+#: includes/reports-ui.php:448
+#: includes/reports-ui.php:543
+#: includes/utils.php:9882
 msgid "Days unknown"
 msgstr ""
 
-#: includes/reports-ui.php:449 includes/reports-ui.php:544
+#: includes/reports-ui.php:449
+#: includes/reports-ui.php:544
 msgid "Single-day places"
 msgstr ""
 
-#: includes/reports-ui.php:450 includes/reports-ui.php:545
+#: includes/reports-ui.php:450
+#: includes/reports-ui.php:545
 msgid "Day slots (not summed)"
 msgstr ""
 
-#: includes/reports-ui.php:451 includes/reports-ui.php:546
+#: includes/reports-ui.php:451
+#: includes/reports-ui.php:546
 msgid "Total min-max"
 msgstr ""
 
-#: includes/reports-ui.php:455 includes/reports-ui.php:550
+#: includes/reports-ui.php:455
+#: includes/reports-ui.php:550
 msgid "Monday day slot"
 msgstr ""
 
-#: includes/reports-ui.php:456 includes/reports-ui.php:551
+#: includes/reports-ui.php:456
+#: includes/reports-ui.php:551
 #: includes/roster-details.php:1182
 msgid "Tuesday"
 msgstr ""
 
-#: includes/reports-ui.php:457 includes/reports-ui.php:552
+#: includes/reports-ui.php:457
+#: includes/reports-ui.php:552
 #: includes/roster-details.php:1183
 msgid "Wednesday"
 msgstr ""
 
-#: includes/reports-ui.php:458 includes/reports-ui.php:553
+#: includes/reports-ui.php:458
+#: includes/reports-ui.php:553
 #: includes/roster-details.php:1184
 msgid "Thursday"
 msgstr ""
 
-#: includes/reports-ui.php:459 includes/reports-ui.php:554
+#: includes/reports-ui.php:459
+#: includes/reports-ui.php:554
 #: includes/roster-details.php:1185
 msgid "Friday"
 msgstr ""
 
-#: includes/reports-ui.php:631 includes/reports-ui.php:768
+#: includes/reports-ui.php:631
+#: includes/reports-ui.php:768
 msgid "Not on roster"
 msgstr ""
 
@@ -4813,36 +4759,41 @@ msgid "Overall Totals"
 msgstr ""
 
 #: includes/reports-ui.php:743
-msgid ""
-"Grid and footer both count one completed registration per roster row after "
-"all filters (same basis as Courses Rosters)."
+msgid "Grid and footer both count one completed registration per roster row after all filters (same basis as Courses Rosters)."
 msgstr ""
 
 #: includes/reports-ui.php:747
 msgid "Category"
 msgstr ""
 
-#: includes/reports-ui.php:839 includes/roster-details.php:2394
+#: includes/reports-ui.php:839
+#: includes/roster-details.php:2565
 msgid "Export completed successfully!"
 msgstr ""
 
-#: includes/reports-ui.php:841 includes/reports-ui.php:1320
-#: includes/roster-details.php:2396
+#: includes/reports-ui.php:841
+#: includes/reports-ui.php:1320
+#: includes/roster-details.php:2567
 msgid "Export completed and synced to Office 365."
 msgstr ""
 
-#: includes/reports-ui.php:843 includes/roster-details.php:2398
+#: includes/reports-ui.php:843
+#: includes/roster-details.php:2569
 msgid "Export completed. Sync to Office 365 failed:"
 msgstr ""
 
-#: includes/reports-ui.php:847 includes/reports-ui.php:1272
-#: includes/reports-ui.php:1324 includes/reports-ui.php:1329
-#: includes/roster-editor.php:523 includes/roster-editor.php:897
+#: includes/reports-ui.php:847
+#: includes/reports-ui.php:1272
+#: includes/reports-ui.php:1324
+#: includes/reports-ui.php:1329
+#: includes/roster-editor.php:523
+#: includes/roster-editor.php:897
 #: includes/roster-editor.php:1191
 msgid "Unknown error"
 msgstr ""
 
-#: includes/reports-ui.php:853 includes/reports-ui.php:1325
+#: includes/reports-ui.php:853
+#: includes/reports-ui.php:1325
 #: includes/reports-ui.php:1330
 msgid "Export failed:"
 msgstr ""
@@ -4851,7 +4802,8 @@ msgstr ""
 msgid "Export timeout. Please try again."
 msgstr ""
 
-#: includes/reports-ui.php:861 includes/roster-details.php:2414
+#: includes/reports-ui.php:861
+#: includes/roster-details.php:2585
 msgid "Export failed: Connection error"
 msgstr ""
 
@@ -4864,23 +4816,73 @@ msgid "Revenue by Product Type"
 msgstr ""
 
 #: includes/reports-ui.php:1099
-msgid ""
-"Breakdown of revenue by activity type: Course, Camp, Birthday, Tournament, "
-"Other/Unmapped."
+msgid "Breakdown of revenue by activity type: Course, Camp, Birthday, Tournament, Other/Unmapped."
 msgstr ""
 
 #: includes/reports-ui.php:1101
-msgid ""
-"CHF only. BuyClub orders excluded. Net = Final − Refunds. Commissions not "
-"included."
+msgid "CHF only. BuyClub orders excluded. Net = Final − Refunds. Commissions not included."
 msgstr ""
 
 #: includes/reports-ui.php:1106
 msgid "Filter by Order Date"
 msgstr ""
 
+#: includes/reports-ui.php:1110
+#: includes/reports.php:495
+#: includes/roster-editor.php:291
+#: includes/roster-editor.php:665
+msgid "Start Date:"
+msgstr ""
+
+#: includes/reports-ui.php:1115
+#: includes/reports.php:500
+#: includes/roster-editor.php:299
+#: includes/roster-editor.php:673
+msgid "End Date:"
+msgstr ""
+
+#: includes/reports-ui.php:1120
+#: includes/reports.php:505
+msgid "Year (if no dates):"
+msgstr ""
+
 #: includes/reports-ui.php:1124
 msgid "Apply Filter"
+msgstr ""
+
+#: includes/reports-ui.php:1129
+#: includes/reports.php:513
+msgid "Quick Ranges:"
+msgstr ""
+
+#: includes/reports-ui.php:1131
+#: includes/reports.php:515
+msgid "Today"
+msgstr ""
+
+#: includes/reports-ui.php:1132
+#: includes/reports.php:516
+msgid "Last 7 Days"
+msgstr ""
+
+#: includes/reports-ui.php:1133
+#: includes/reports.php:517
+msgid "Last 30 Days"
+msgstr ""
+
+#: includes/reports-ui.php:1134
+#: includes/reports.php:518
+msgid "Last 3 Months"
+msgstr ""
+
+#: includes/reports-ui.php:1135
+#: includes/reports.php:519
+msgid "Last Year"
+msgstr ""
+
+#: includes/reports-ui.php:1136
+#: includes/reports.php:520
+msgid "Clear Dates"
 msgstr ""
 
 #: includes/reports-ui.php:1157
@@ -4907,7 +4909,8 @@ msgstr ""
 msgid "AJAX configuration error: nonce not available."
 msgstr ""
 
-#: includes/reports-ui.php:1288 includes/roster-details.php:2365
+#: includes/reports-ui.php:1288
+#: includes/roster-details.php:2536
 msgid "Exporting..."
 msgstr ""
 
@@ -4915,18 +4918,132 @@ msgstr ""
 msgid "Export completed!"
 msgstr ""
 
+#: includes/reports.php:464
+#: includes/reports.php:658
+msgid "Reference"
+msgstr ""
+
+#: includes/reports.php:465
+#: includes/reports.php:660
+msgid "Booking Date"
+msgstr ""
+
+#: includes/reports.php:466
+#: includes/reports.php:661
+msgid "Base Price (CHF)"
+msgstr ""
+
+#: includes/reports.php:467
+msgid "Discount (CHF)"
+msgstr ""
+
+#: includes/reports.php:469
+#: includes/reports.php:664
+msgid "Reimbursement (CHF)"
+msgstr ""
+
+#: includes/reports.php:470
+#: includes/reports.php:665
+msgid "Stripe Fee (CHF)"
+msgstr ""
+
+#: includes/reports.php:471
+#: includes/reports.php:666
+msgid "Final Price (CHF)"
+msgstr ""
+
+#: includes/reports.php:472
+msgid "Discount Codes Used"
+msgstr ""
+
+#: includes/reports.php:473
+#: includes/reports.php:668
+msgid "Event/Class Name"
+msgstr ""
+
+#: includes/reports.php:474
+#: includes/reports.php:669
+msgid "Event Start Date"
+msgstr ""
+
+#: includes/reports.php:476
+#: includes/reports.php:671
+msgid "Booker Email"
+msgstr ""
+
+#: includes/reports.php:478
+msgid "Child/Attendee Name"
+msgstr ""
+
+#: includes/reports.php:479
+msgid "Attendee Age"
+msgstr ""
+
+#: includes/reports.php:480
+msgid "Attendee Gender"
+msgstr ""
+
+#: includes/reports.php:481
+#: includes/reports.php:676
+msgid "Emergency Phone"
+msgstr ""
+
+#: includes/reports.php:485
+msgid "Booking Report Dashboard"
+msgstr ""
+
+#: includes/reports.php:486
+msgid "Filter and export detailed booking data with revenue analysis."
+msgstr ""
+
+#: includes/reports.php:490
+msgid "Filter Options"
+msgstr ""
+
+#: includes/reports.php:529
+msgid "Columns to Display"
+msgstr ""
+
+#: includes/reports.php:531
+msgid "Show/Hide Columns"
+msgstr ""
+
+#: includes/reports.php:554
+msgid "Note: All columns available in Excel export"
+msgstr ""
+
+#: includes/reports.php:662
+msgid "Total Discount (CHF)"
+msgstr ""
+
+#: includes/reports.php:667
+msgid "Discount Details"
+msgstr ""
+
+#: includes/reports.php:1062
+msgid "You do not have sufficient permissions to export this report."
+msgstr ""
+
+#: includes/reports.php:1087
+msgid "No data available for export with current filters."
+msgstr ""
+
+#: includes/reports.php:1112
+msgid "Enhanced export failed: "
+msgstr ""
+
 #: includes/roster-details.php:53
 msgid "Age outside group"
 msgstr ""
 
 #: includes/roster-details.php:650
-msgid ""
-"A variation, event signature, or order line is required to open roster "
-"details."
+msgid "A variation, event signature, or order line is required to open roster details."
 msgstr ""
 
-#: includes/roster-details.php:713 includes/roster-details.php:805
-#: includes/roster-details.php:971 includes/roster-details.php:1006
+#: includes/roster-details.php:713
+#: includes/roster-details.php:805
+#: includes/roster-details.php:971
+#: includes/roster-details.php:1006
 msgid "Roster Details"
 msgstr ""
 
@@ -4944,12 +5061,8 @@ msgstr ""
 
 #: includes/roster-details.php:1159
 #, php-format
-msgid ""
-"%d Unknown Attendee entry found. Please update player assignments in the "
-"Player Management UI."
-msgid_plural ""
-"%d Unknown Attendee entries found. Please update player assignments in the "
-"Player Management UI."
+msgid "%d Unknown Attendee entry found. Please update player assignments in the Player Management UI."
+msgid_plural "%d Unknown Attendee entries found. Please update player assignments in the Player Management UI."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -4965,7 +5078,8 @@ msgstr ""
 msgid "Surname"
 msgstr ""
 
-#: includes/roster-details.php:1170 includes/winback-report-admin.php:1048
+#: includes/roster-details.php:1170
+#: includes/winback-report-admin.php:1048
 msgid "Phone"
 msgstr ""
 
@@ -4989,291 +5103,368 @@ msgstr ""
 msgid "Tournament Date (pa_date)"
 msgstr ""
 
-#: includes/roster-details.php:1196 includes/roster-export.php:715
+#: includes/roster-details.php:1196
+#: includes/roster-export.php:715
 msgid "Shirt Size"
 msgstr ""
 
-#: includes/roster-details.php:1197 includes/roster-export.php:716
+#: includes/roster-details.php:1197
+#: includes/roster-export.php:716
 msgid "Shorts Size"
 msgstr ""
 
-#: includes/roster-details.php:1342 includes/roster-details.php:1946
-#: includes/roster-details.php:2007
+#: includes/roster-details.php:1341
+msgid "Show empty rosters"
+msgstr ""
+
+#: includes/roster-details.php:1343
+#: includes/roster-details.php:2001
+msgid "Pick a season first to see empty rosters."
+msgstr ""
+
+#: includes/roster-details.php:1351
+#: includes/roster-details.php:2090
+#: includes/roster-details.php:2172
 msgid "Select season..."
 msgstr ""
 
-#: includes/roster-details.php:1346
+#: includes/roster-details.php:1355
 msgid "Day / Term"
 msgstr ""
 
-#: includes/roster-details.php:1348 includes/roster-details.php:1900
+#: includes/roster-details.php:1357
+#: includes/roster-details.php:1995
 msgid "Select season first..."
 msgstr ""
 
-#: includes/roster-details.php:1354 includes/roster-details.php:1901
+#: includes/roster-details.php:1363
+#: includes/roster-details.php:1996
 msgid "Select day or term first..."
 msgstr ""
 
-#: includes/roster-details.php:1360 includes/roster-details.php:1902
+#: includes/roster-details.php:1369
+#: includes/roster-details.php:1997
 msgid "Select venue first..."
 msgstr ""
 
-#: includes/roster-details.php:1364 includes/rosters.php:3027
-#: includes/rosters.php:3124
+#: includes/roster-details.php:1373
+#: includes/rosters.php:3222
+#: includes/rosters.php:3319
 msgid "Time"
 msgstr ""
 
-#: includes/roster-details.php:1366 includes/roster-details.php:1903
+#: includes/roster-details.php:1375
+#: includes/roster-details.php:1998
 msgid "Select age group first..."
 msgstr ""
 
-#: includes/roster-details.php:1370
+#: includes/roster-details.php:1379
 msgid "Destination Roster"
 msgstr ""
 
-#: includes/roster-details.php:1372 includes/roster-details.php:1904
+#: includes/roster-details.php:1381
+#: includes/roster-details.php:1999
 msgid "Select time first..."
 msgstr ""
 
-#: includes/roster-details.php:1380
+#: includes/roster-details.php:1389
 msgid "Use each filter in order to narrow destination rosters."
 msgstr ""
 
-#: includes/roster-details.php:1382 includes/roster-details.php:1899
+#: includes/roster-details.php:1391
+#: includes/roster-details.php:1994
 msgid "Select a destination roster..."
 msgstr ""
 
-#: includes/roster-details.php:1425
+#: includes/roster-details.php:1434
 #: includes/roster-move-reason-messages.php:436
 #: includes/roster-move-reason-messages.php:501
 msgid "Untitled roster"
 msgstr ""
 
-#: includes/roster-details.php:1441
+#: includes/roster-details.php:1450
 #, php-format
 msgid "%d player"
 msgid_plural "%d players"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/roster-details.php:1476 includes/roster-details.php:1482
-#: includes/roster-details.php:1486 includes/roster-details.php:1490
-#: includes/roster-details.php:1494
+#: includes/roster-details.php:1485
+#: includes/roster-details.php:1491
+#: includes/roster-details.php:1495
+#: includes/roster-details.php:1499
+#: includes/roster-details.php:1503
 #: includes/roster-move-reason-messages.php:372
 #: includes/roster-move-reason-messages.php:509
 msgid "Not set"
 msgstr ""
 
-#: includes/roster-details.php:1512
+#: includes/roster-details.php:1521
 msgid "No other rosters available"
 msgstr ""
 
-#: includes/roster-details.php:1518
+#: includes/roster-details.php:1527
 msgid "Instructions:"
 msgstr ""
 
-#: includes/roster-details.php:1519
+#: includes/roster-details.php:1528
 msgid "1) Select players using checkboxes"
 msgstr ""
 
-#: includes/roster-details.php:1520
+#: includes/roster-details.php:1529
 msgid "2) Choose \"Move to Another Roster\""
 msgstr ""
 
-#: includes/roster-details.php:1521
-msgid ""
-"3) Choose season, day/term, venue, age group, and time to reveal destination "
-"roster options"
+#: includes/roster-details.php:1530
+msgid "3) Choose season, day/term, venue, age group, and time to reveal destination roster options"
 msgstr ""
 
-#: includes/roster-details.php:1522
+#: includes/roster-details.php:1531
 msgid "4) Select destination roster and click Apply"
 msgstr ""
 
-#: includes/roster-details.php:1524
+#: includes/roster-details.php:1533
 msgid "Note:"
 msgstr ""
 
-#: includes/roster-details.php:1524
-msgid ""
-"This will update order items and preserve original pricing. Changes cannot "
-"be undone."
+#: includes/roster-details.php:1533
+msgid "This will update order items and preserve original pricing. Changes cannot be undone."
 msgstr ""
 
-#: includes/roster-details.php:1564
+#: includes/roster-details.php:1573
 msgid "Export Roster"
 msgstr ""
 
-#: includes/roster-details.php:1567 includes/roster-editor.php:1048
+#: includes/roster-details.php:1576
+#: includes/roster-editor.php:1048
 msgid "Event Details"
 msgstr ""
 
-#: includes/roster-details.php:1568
+#: includes/roster-details.php:1577
 msgid "Product Name: "
 msgstr ""
 
-#: includes/roster-details.php:1570
+#: includes/roster-details.php:1579
 msgid "Venue: "
 msgstr ""
 
-#: includes/roster-details.php:1571
+#: includes/roster-details.php:1580
 msgid "Age Group: "
 msgstr ""
 
-#: includes/roster-details.php:1574
+#: includes/roster-details.php:1583
 msgid "Tournament Day: "
 msgstr ""
 
-#: includes/roster-details.php:1576
+#: includes/roster-details.php:1585
 msgid "Course Day: "
 msgstr ""
 
-#: includes/roster-details.php:1578
+#: includes/roster-details.php:1587
 msgid "Camp Terms: "
 msgstr ""
 
-#: includes/roster-details.php:1583
+#: includes/roster-details.php:1592
 msgid "Tournament Time: "
 msgstr ""
 
-#: includes/roster-details.php:1586
+#: includes/roster-details.php:1595
 msgid "Camp Times: "
 msgstr ""
 
-#: includes/roster-details.php:1589
+#: includes/roster-details.php:1598
 msgid "Course Times: "
 msgstr ""
 
-#: includes/roster-details.php:1593
+#: includes/roster-details.php:1602
 msgid "Girls Only: "
 msgstr ""
 
-#: includes/roster-details.php:1598
+#: includes/roster-details.php:1607
 msgid "Status: "
 msgstr ""
 
-#: includes/roster-details.php:1598
+#: includes/roster-details.php:1607
 msgid "Closed"
 msgstr ""
 
-#: includes/roster-details.php:1601 includes/rosters.php:3677
+#: includes/roster-details.php:1610
+#: includes/rosters.php:3872
 msgid "Total Players"
 msgstr ""
 
-#: includes/roster-details.php:1609 includes/rosters.php:721
-#: includes/rosters.php:1841 includes/rosters.php:2324
+#: includes/roster-details.php:1618
+#: includes/rosters.php:727
+#: includes/rosters.php:1940
+#: includes/rosters.php:2433
 msgid "Reopen Roster"
 msgstr ""
 
-#: includes/roster-details.php:1610 includes/rosters.php:804
-#: includes/rosters.php:809 includes/rosters.php:826 includes/rosters.php:831
-#: includes/rosters.php:901 includes/rosters.php:906 includes/rosters.php:1842
-#: includes/rosters.php:2325
+#: includes/roster-details.php:1619
+#: includes/rosters.php:810
+#: includes/rosters.php:815
+#: includes/rosters.php:832
+#: includes/rosters.php:837
+#: includes/rosters.php:907
+#: includes/rosters.php:912
+#: includes/rosters.php:1941
+#: includes/rosters.php:2434
 msgid "Reopen"
 msgstr ""
 
-#: includes/roster-details.php:1615 includes/rosters.php:1848
-#: includes/rosters.php:2331
+#: includes/roster-details.php:1624
+#: includes/rosters.php:1947
+#: includes/rosters.php:2440
 msgid "Close Out Roster"
 msgstr ""
 
-#: includes/roster-details.php:1616 includes/rosters.php:786
-#: includes/rosters.php:865 includes/rosters.php:870 includes/rosters.php:1849
-#: includes/rosters.php:2332
+#: includes/roster-details.php:1625
+#: includes/rosters.php:792
+#: includes/rosters.php:871
+#: includes/rosters.php:876
+#: includes/rosters.php:1948
+#: includes/rosters.php:2441
 msgid "Close Out"
 msgstr ""
 
-#: includes/roster-details.php:1638
+#: includes/roster-details.php:1650
 msgid "Day presence repairs run from Advanced tools."
 msgstr ""
 
-#: includes/roster-details.php:1640
+#: includes/roster-details.php:1652
 msgid "Open Advanced tools"
 msgstr ""
 
-#: includes/roster-details.php:1792 includes/rosters.php:715
-#: includes/rosters.php:847
-msgid ""
-"Are you sure you want to close out this roster? This will mark the event as "
-"completed."
+#: includes/roster-details.php:1816
+msgid "Confirm roster status change"
 msgstr ""
 
-#: includes/roster-details.php:1796 includes/rosters.php:850
-#: includes/rosters.php:957 includes/rosters.php:1041
-msgid "Closing..."
+#: includes/roster-details.php:1820
+#: includes/roster-editor.php:331
+#: includes/roster-editor.php:705
+#: includes/roster-editor.php:1124
+#: includes/roster-move-reason-messages.php:48
+msgid "Cancel"
 msgstr ""
 
-#: includes/roster-details.php:1809
-msgid "Roster closed successfully."
+#: includes/roster-details.php:1852
+msgid "Missing event signature."
 msgstr ""
 
-#: includes/roster-details.php:1817 includes/roster-details.php:1854
-#: includes/roster-move-reason-messages.php:94 includes/rosters.php:743
-#: includes/rosters.php:765 includes/rosters.php:808 includes/rosters.php:830
-#: includes/rosters.php:869 includes/rosters.php:905 includes/rosters.php:976
-#: includes/rosters.php:1017 includes/rosters.php:1062
+#: includes/roster-details.php:1857
+msgid "Repairing..."
+msgstr ""
+
+#: includes/roster-details.php:1870
+msgid "Repair completed."
+msgstr ""
+
+#: includes/roster-details.php:1872
+msgid "Repair failed."
+msgstr ""
+
+#: includes/roster-details.php:1877
+msgid "Repair failed (network/server error)."
+msgstr ""
+
+#: includes/roster-details.php:1915
+#: includes/roster-move-reason-messages.php:94
+#: includes/rosters.php:749
+#: includes/rosters.php:771
+#: includes/rosters.php:814
+#: includes/rosters.php:836
+#: includes/rosters.php:875
+#: includes/rosters.php:911
+#: includes/rosters.php:982
+#: includes/rosters.php:1023
+#: includes/rosters.php:1068
 msgid "An error occurred. Please try again."
 msgstr ""
 
-#: includes/roster-details.php:1829 includes/rosters.php:780
-#: includes/rosters.php:883
-msgid "Are you sure you want to reopen this roster?"
+#: includes/roster-details.php:1933
+#: includes/rosters.php:856
+#: includes/rosters.php:963
+#: includes/rosters.php:1047
+msgid "Closing..."
 msgstr ""
 
-#: includes/roster-details.php:1833 includes/rosters.php:783
-#: includes/rosters.php:886 includes/rosters.php:998
+#: includes/roster-details.php:1934
+#: includes/rosters.php:721
+#: includes/rosters.php:853
+msgid "Are you sure you want to close out this roster? This will mark the event as completed."
+msgstr ""
+
+#: includes/roster-details.php:1935
+msgid "Roster closed successfully."
+msgstr ""
+
+#: includes/roster-details.php:1947
+#: includes/rosters.php:789
+#: includes/rosters.php:892
+#: includes/rosters.php:1004
 msgid "Reopening..."
 msgstr ""
 
-#: includes/roster-details.php:1846
+#: includes/roster-details.php:1948
+#: includes/rosters.php:786
+#: includes/rosters.php:889
+msgid "Are you sure you want to reopen this roster?"
+msgstr ""
+
+#: includes/roster-details.php:1949
 msgid "Roster reopened successfully."
 msgstr ""
 
-#: includes/roster-details.php:1905
+#: includes/roster-details.php:2000
 msgid "No destination rosters match current filters"
 msgstr ""
 
-#: includes/roster-details.php:2364
+#: includes/roster-details.php:2535
 msgid "Exporting roster..."
 msgstr ""
 
-#: includes/roster-details.php:2403
+#: includes/roster-details.php:2574
 msgid "Export generated but download failed. Please try again."
 msgstr ""
 
-#: includes/roster-details.php:2409 includes/roster-details.php:2419
-#: includes/roster-details.php:2424
+#: includes/roster-details.php:2580
+#: includes/roster-details.php:2590
+#: includes/roster-details.php:2595
 msgid "Export failed: "
 msgstr ""
 
-#: includes/roster-details.php:2417
-msgid ""
-"Export timeout. The roster may be too large. Please try again or contact "
-"support."
+#: includes/roster-details.php:2588
+msgid "Export timeout. The roster may be too large. Please try again or contact support."
 msgstr ""
 
-#: includes/roster-editor-ajax.php:121 includes/roster-editor-ajax.php:211
+#: includes/roster-editor-ajax.php:121
+#: includes/roster-editor-ajax.php:211
 msgid "First page"
 msgstr ""
 
-#: includes/roster-editor-ajax.php:122 includes/roster-editor-ajax.php:212
+#: includes/roster-editor-ajax.php:122
+#: includes/roster-editor-ajax.php:212
 msgid "Previous page"
 msgstr ""
 
-#: includes/roster-editor-ajax.php:129 includes/roster-editor-ajax.php:219
+#: includes/roster-editor-ajax.php:129
+#: includes/roster-editor-ajax.php:219
 msgid "Current Page"
 msgstr ""
 
-#: includes/roster-editor-ajax.php:132 includes/roster-editor-ajax.php:222
+#: includes/roster-editor-ajax.php:132
+#: includes/roster-editor-ajax.php:222
 #, php-format
 msgid "of %s"
 msgstr ""
 
-#: includes/roster-editor-ajax.php:137 includes/roster-editor-ajax.php:227
+#: includes/roster-editor-ajax.php:137
+#: includes/roster-editor-ajax.php:227
 msgid "Next page"
 msgstr ""
 
-#: includes/roster-editor-ajax.php:138 includes/roster-editor-ajax.php:228
+#: includes/roster-editor-ajax.php:138
+#: includes/roster-editor-ajax.php:228
 msgid "Last page"
 msgstr ""
 
@@ -5284,7 +5475,8 @@ msgid_plural "%s items"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/roster-editor-ajax.php:153 includes/roster-editor.php:1100
+#: includes/roster-editor-ajax.php:153
+#: includes/roster-editor.php:1100
 #: includes/signature-drift-report.php:187
 msgid "ID"
 msgstr ""
@@ -5301,7 +5493,8 @@ msgstr ""
 msgid "Last Name"
 msgstr ""
 
-#: includes/roster-editor-ajax.php:163 includes/rosters.php:3678
+#: includes/roster-editor-ajax.php:163
+#: includes/rosters.php:3873
 msgid "Actions"
 msgstr ""
 
@@ -5309,21 +5502,26 @@ msgstr ""
 msgid "No roster entries found."
 msgstr ""
 
-#: includes/roster-editor-ajax.php:197 includes/roster-editor.php:444
+#: includes/roster-editor-ajax.php:197
+#: includes/roster-editor.php:444
 #: includes/roster-editor.php:818
 msgid "Edit"
 msgstr ""
 
-#: includes/roster-editor-ajax.php:264 includes/roster-editor-ajax.php:398
+#: includes/roster-editor-ajax.php:264
+#: includes/roster-editor-ajax.php:398
 msgid "Invalid roster ID."
 msgstr ""
 
-#: includes/roster-editor-ajax.php:270 includes/roster-editor-ajax.php:404
+#: includes/roster-editor-ajax.php:270
+#: includes/roster-editor-ajax.php:404
 msgid "Roster entry not found."
 msgstr ""
 
-#: includes/roster-editor-ajax.php:293 includes/roster-editor-ajax.php:298
-#: includes/roster-editor-ajax.php:302 includes/roster-editor-ajax.php:317
+#: includes/roster-editor-ajax.php:293
+#: includes/roster-editor-ajax.php:298
+#: includes/roster-editor-ajax.php:302
+#: includes/roster-editor-ajax.php:317
 msgid "This field cannot be edited."
 msgstr ""
 
@@ -5331,7 +5529,8 @@ msgstr ""
 msgid "Invalid field or value."
 msgstr ""
 
-#: includes/roster-editor-ajax.php:324 includes/roster-editor-ajax.php:372
+#: includes/roster-editor-ajax.php:324
+#: includes/roster-editor-ajax.php:372
 msgid "Update failed."
 msgstr ""
 
@@ -5347,61 +5546,66 @@ msgstr ""
 msgid "Roster entry updated successfully."
 msgstr ""
 
-#: includes/roster-editor.php:229 includes/roster-editor.php:603
-msgid ""
-"Search, filter, and edit roster entries. Click on a row to edit inline, or "
-"use the Edit button for full editing."
+#: includes/roster-editor.php:229
+#: includes/roster-editor.php:603
+msgid "Search, filter, and edit roster entries. Click on a row to edit inline, or use the Edit button for full editing."
 msgstr ""
 
-#: includes/roster-editor.php:243 includes/roster-editor.php:617
+#: includes/roster-editor.php:243
+#: includes/roster-editor.php:617
 msgid "Player name, Order ID, Venue..."
 msgstr ""
 
-#: includes/roster-editor.php:249 includes/roster-editor.php:623
+#: includes/roster-editor.php:249
+#: includes/roster-editor.php:623
 msgid "Activity Type:"
 msgstr ""
 
-#: includes/roster-editor.php:277 includes/roster-editor.php:651
+#: includes/roster-editor.php:277
+#: includes/roster-editor.php:651
 msgid "Canton/Region:"
 msgstr ""
 
-#: includes/roster-editor.php:280 includes/roster-editor.php:654
+#: includes/roster-editor.php:280
+#: includes/roster-editor.php:654
 msgid "All Regions"
 msgstr ""
 
-#: includes/roster-editor.php:328 includes/roster-editor.php:702
+#: includes/roster-editor.php:328
+#: includes/roster-editor.php:702
 msgid "Edit Field"
 msgstr ""
 
-#: includes/roster-editor.php:331 includes/roster-editor.php:705
-#: includes/roster-editor.php:1124 includes/roster-move-reason-messages.php:48
-msgid "Cancel"
-msgstr ""
-
-#: includes/roster-editor.php:332 includes/roster-editor.php:706
+#: includes/roster-editor.php:332
+#: includes/roster-editor.php:706
 msgid "Save"
 msgstr ""
 
-#: includes/roster-editor.php:422 includes/roster-editor.php:796
+#: includes/roster-editor.php:422
+#: includes/roster-editor.php:796
 #: includes/roster-editor.php:1196
 msgid "Connection error. Please try again."
 msgstr ""
 
-#: includes/roster-editor.php:494 includes/roster-editor.php:868
+#: includes/roster-editor.php:494
+#: includes/roster-editor.php:868
 #: includes/roster-editor.php:1152
 msgid "Saving..."
 msgstr ""
 
-#: includes/roster-editor.php:521 includes/roster-editor.php:895
+#: includes/roster-editor.php:521
+#: includes/roster-editor.php:895
 msgid "Updated successfully"
 msgstr ""
 
-#: includes/roster-editor.php:523 includes/roster-editor.php:897
+#: includes/roster-editor.php:523
+#: includes/roster-editor.php:897
 #: includes/roster-editor.php:1191
 msgid "Update failed:"
 msgstr ""
 
-#: includes/roster-editor.php:528 includes/roster-editor.php:902
+#: includes/roster-editor.php:528
+#: includes/roster-editor.php:902
 msgid "Connection error"
 msgstr ""
 
@@ -5410,9 +5614,7 @@ msgid "Invalid roster ID or Order Item ID."
 msgstr ""
 
 #: includes/roster-editor.php:970
-msgid ""
-"Roster entry not found. The roster may have been updated or deleted. Please "
-"refresh the roster list and try again."
+msgid "Roster entry not found. The roster may have been updated or deleted. Please refresh the roster list and try again."
 msgstr ""
 
 #: includes/roster-editor.php:985
@@ -5479,24 +5681,25 @@ msgstr ""
 msgid "Unexpected error while preparing save request."
 msgstr ""
 
-#: includes/roster-export-all-handler.php:109 includes/roster-export.php:645
+#: includes/roster-export-all-handler.php:149
+#: includes/roster-export.php:645
 msgid "No roster data found for export."
 msgstr ""
 
-#: includes/roster-export-all-handler.php:112
-#: includes/roster-export-all-handler.php:247
+#: includes/roster-export-all-handler.php:152
+#: includes/roster-export-all-handler.php:343
 msgid "Export services are not available."
 msgstr ""
 
-#: includes/roster-export-all-handler.php:130
+#: includes/roster-export-all-handler.php:167
 msgid "No roster rows found for export."
 msgstr ""
 
-#: includes/roster-export-all-handler.php:318
+#: includes/roster-export-all-handler.php:379
 msgid "Unsupported export type."
 msgstr ""
 
-#: includes/roster-export-all-handler.php:323
+#: includes/roster-export-all-handler.php:384
 msgid "No roster groups match the current filters for export."
 msgstr ""
 
@@ -5504,21 +5707,18 @@ msgstr ""
 msgid "You do not have permission to export rosters."
 msgstr ""
 
-#: includes/roster-export.php:286 includes/roster-export.php:297
+#: includes/roster-export.php:286
+#: includes/roster-export.php:297
 #: includes/roster-export.php:319
 msgid "You do not have permission to export rosters for this venue."
 msgstr ""
 
 #: includes/roster-export.php:343
-msgid ""
-"No variation IDs, order item IDs, event signature, or fields provided for "
-"export."
+msgid "No variation IDs, order item IDs, event signature, or fields provided for export."
 msgstr ""
 
 #: includes/roster-export.php:350
-msgid ""
-"No variation ID, variation IDs, order item IDs, or activity types provided "
-"for field-based export."
+msgid "No variation ID, variation IDs, order item IDs, or activity types provided for field-based export."
 msgstr ""
 
 #: includes/roster-export.php:927
@@ -5531,9 +5731,7 @@ msgid "Could not verify activity type for source and target."
 msgstr ""
 
 #: includes/roster-move-admin-target.php:785
-msgid ""
-"Target variation must be the same activity type as the source (e.g. course "
-"to course)."
+msgid "Target variation must be the same activity type as the source (e.g. course to course)."
 msgstr ""
 
 #: includes/roster-move-reason-messages.php:35
@@ -5577,9 +5775,7 @@ msgid "This roster can't be bought right now."
 msgstr ""
 
 #: includes/roster-move-reason-messages.php:46
-msgid ""
-"Moving still works. The players keep their details and orders. Customers "
-"still can't buy this roster."
+msgid "Moving still works. The players keep their details and orders. Customers still can't buy this roster."
 msgstr ""
 
 #: includes/roster-move-reason-messages.php:47
@@ -5602,24 +5798,24 @@ msgstr ""
 msgid "No players selected."
 msgstr ""
 
-#: includes/roster-move-reason-messages.php:69
-#: includes/roster-move-reason-messages.php:75
-#: includes/roster-move-reason-messages.php:541
+#: includes/roster-move-reason-messages.php:68
+#: includes/roster-move-reason-messages.php:74
+#: includes/roster-move-reason-messages.php:540
 #, php-format
 msgid "Moved %1$s player to %2$s."
 msgid_plural "Moved %1$s players to %2$s."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/roster-move-reason-messages.php:81
-#: includes/roster-move-reason-messages.php:557
+#: includes/roster-move-reason-messages.php:80
+#: includes/roster-move-reason-messages.php:556
 #, php-format
 msgid "%1$s of %2$s player moved. These couldn't be moved:"
 msgid_plural "%1$s of %2$s players moved. These couldn't be moved:"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/roster-move-reason-messages.php:88
+#: includes/roster-move-reason-messages.php:87
 #, php-format
 msgid "%1$s of %2$s players moved. These couldn't be moved:"
 msgid_plural "%1$s of %2$s players moved. These couldn't be moved:"
@@ -5635,330 +5831,393 @@ msgstr ""
 msgid "Permission denied. Please refresh the page and try again."
 msgstr ""
 
-#: includes/roster-move-reason-messages.php:579
+#: includes/roster-move-reason-messages.php:578
 #, php-format
 msgid "This roster is full: %1$d of %2$d place taken."
 msgid_plural "This roster is full: %1$d of %2$d places taken."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/roster-move-reason-messages.php:593
+#: includes/roster-move-reason-messages.php:592
 #, php-format
 msgid "Moving will put it over capacity by %d place."
 msgid_plural "Moving will put it over capacity by %d places."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/rosters.php:922
+#: includes/roster-times-facet.php:138
+msgid "This roster details tab may be out of date after a player was moved to a different times slot. Reopen this roster from the course listing to see the current players. You do not need to move the player again."
+msgstr ""
+
+#: includes/rosters.php:928
 msgid "selected"
 msgstr ""
 
-#: includes/rosters.php:945
+#: includes/rosters.php:951
 msgid "Please select at least one open roster to close."
 msgstr ""
 
-#: includes/rosters.php:948
+#: includes/rosters.php:954
 msgid "Are you sure you want to close"
 msgstr ""
 
-#: includes/rosters.php:948 includes/rosters.php:989
+#: includes/rosters.php:954
+#: includes/rosters.php:995
 msgid "roster(s)?"
 msgstr ""
 
-#: includes/rosters.php:968
+#: includes/rosters.php:974
 msgid "Rosters closed successfully."
 msgstr ""
 
-#: includes/rosters.php:972 includes/rosters.php:977 includes/rosters.php:2156
-#: includes/rosters.php:2601
+#: includes/rosters.php:978
+#: includes/rosters.php:983
+#: includes/rosters.php:2265
+#: includes/rosters.php:2761
 msgid "Close Selected Rosters"
 msgstr ""
 
-#: includes/rosters.php:986
+#: includes/rosters.php:992
 msgid "Please select at least one closed roster to reopen."
 msgstr ""
 
-#: includes/rosters.php:989
+#: includes/rosters.php:995
 msgid "Are you sure you want to reopen"
 msgstr ""
 
-#: includes/rosters.php:1009
+#: includes/rosters.php:1015
 msgid "Rosters reopened successfully."
 msgstr ""
 
-#: includes/rosters.php:1013 includes/rosters.php:1018
-#: includes/rosters.php:2159 includes/rosters.php:2604
+#: includes/rosters.php:1019
+#: includes/rosters.php:1024
+#: includes/rosters.php:2268
+#: includes/rosters.php:2764
 msgid "Reopen Selected Rosters"
 msgstr ""
 
-#: includes/rosters.php:1035
-msgid ""
-"Year is required to close a season. Filter or label the season with a year "
-"(e.g. Autumn 2026) before closing."
+#: includes/rosters.php:1041
+msgid "Year is required to close a season. Filter or label the season with a year (e.g. Autumn 2026) before closing."
 msgstr ""
 
-#: includes/rosters.php:1038
-msgid ""
-"Are you sure you want to close ALL active rosters in this season for the "
-"selected year? This action cannot be undone."
+#: includes/rosters.php:1044
+msgid "Are you sure you want to close ALL active rosters in this season for the selected year? This action cannot be undone."
 msgstr ""
 
-#: includes/rosters.php:1054
+#: includes/rosters.php:1060
 msgid "All rosters in season closed successfully."
 msgstr ""
 
-#: includes/rosters.php:1058 includes/rosters.php:1063
-#: includes/rosters.php:1771 includes/rosters.php:2241
+#: includes/rosters.php:1064
+#: includes/rosters.php:1069
+#: includes/rosters.php:1870
+#: includes/rosters.php:2350
 msgid "Close All in Season"
 msgstr ""
 
-#: includes/rosters.php:1097
+#: includes/rosters.php:1103
 msgid "Closed Only"
 msgstr ""
 
-#: includes/rosters.php:1101
+#: includes/rosters.php:1107
 msgid "Active Only"
 msgstr ""
 
-#. translators: 1: number of table rows, 2: total event groups for this load
-#: includes/rosters.php:1404
-#, php-format
-msgid ""
-"Showing %1$d event row(s) out of %2$d for the current camp/course load. Some "
-"rows are hidden by the filters below."
+#: includes/rosters.php:1396
+msgid "No Year"
 msgstr ""
 
-#: includes/rosters.php:1410
+#. translators: %s: calendar year or No Year
+#: includes/rosters.php:1401
+#, php-format
+msgid "Program Year: %s"
+msgstr ""
+
+#: includes/rosters.php:1444
+msgid "The Other Events export and the All Rosters export ignore the Program Year filter."
+msgstr ""
+
+#. translators: 1: number of table rows, 2: total event groups for this load
+#: includes/rosters.php:1493
+#, php-format
+msgid "Showing %1$d event row(s) out of %2$d for the current camp/course load. Some rows are hidden by the filters below."
+msgstr ""
+
+#: includes/rosters.php:1499
 msgid "Active filters:"
 msgstr ""
 
-#: includes/rosters.php:1414
+#: includes/rosters.php:1503
 msgid "Clear all filters"
 msgstr ""
 
 #. translators: %s: season slug
-#: includes/rosters.php:1512 includes/rosters.php:1963
+#: includes/rosters.php:1605
+#: includes/rosters.php:2066
+#: includes/rosters.php:2580
+#: includes/rosters.php:3124
 #, php-format
 msgid "Season: %s"
 msgstr ""
 
-#: includes/rosters.php:1518 includes/rosters.php:1969
+#: includes/rosters.php:1615
+#: includes/rosters.php:2076
+#: includes/rosters.php:2596
+#: includes/rosters.php:3134
 #, php-format
 msgid "Venue: %s"
 msgstr ""
 
-#: includes/rosters.php:1522
+#: includes/rosters.php:1619
+#: includes/rosters.php:2600
 #, php-format
 msgid "Camp term: %s"
 msgstr ""
 
-#: includes/rosters.php:1526 includes/rosters.php:1976
+#: includes/rosters.php:1623
+#: includes/rosters.php:2083
+#: includes/rosters.php:2607
+#: includes/rosters.php:3138
 #, php-format
 msgid "Age group: %s"
 msgstr ""
 
-#: includes/rosters.php:1529 includes/rosters.php:1979
+#: includes/rosters.php:1626
+#: includes/rosters.php:2086
+#: includes/rosters.php:2610
+#: includes/rosters.php:3144
 #, php-format
 msgid "City: %s"
 msgstr ""
 
-#: includes/rosters.php:1533 includes/rosters.php:1983
+#: includes/rosters.php:1630
+#: includes/rosters.php:2090
+#: includes/rosters.php:2614
 #, php-format
 msgid "Status: %s"
 msgstr ""
 
 #. translators: %s: activity type label
-#: includes/rosters.php:1540 includes/rosters.php:1989
+#: includes/rosters.php:1637
+#: includes/rosters.php:2096
 #, php-format
 msgid "Activity Type: %s"
 msgstr ""
 
 #. translators: %s: All, Yes, or No
-#: includes/rosters.php:1547 includes/rosters.php:1996
+#: includes/rosters.php:1644
+#: includes/rosters.php:2103
 #, php-format
 msgid "Girls Only: %s"
 msgstr ""
 
-#: includes/rosters.php:1584
+#: includes/rosters.php:1682
 msgid "↓ Export All Camps"
 msgstr ""
 
-#: includes/rosters.php:1690 includes/rosters.php:2139
+#: includes/rosters.php:1789
+#: includes/rosters.php:2248
 msgid "Consolidated (all languages)"
 msgstr ""
 
-#: includes/rosters.php:1709
+#: includes/rosters.php:1808
 msgid "No camps match these filters"
 msgstr ""
 
-#: includes/rosters.php:1710
+#: includes/rosters.php:1809
 msgid "Try adjusting your filters or clear them to see all camps."
 msgstr ""
 
-#: includes/rosters.php:1718
+#: includes/rosters.php:1817
 msgid "No camps found"
 msgstr ""
 
-#: includes/rosters.php:1719 includes/rosters.php:2182
-#: includes/rosters.php:2630 includes/rosters.php:3074
-#: includes/rosters.php:3460 includes/rosters.php:3610
+#: includes/rosters.php:1818
+#: includes/rosters.php:2291
+#: includes/rosters.php:2790
+#: includes/rosters.php:3269
+#: includes/rosters.php:3655
+#: includes/rosters.php:3805
 msgid "No roster rows are listed for this view yet."
 msgstr ""
 
-#: includes/rosters.php:1739 includes/rosters.php:1820
-#: includes/rosters.php:2207 includes/rosters.php:2303
-#: includes/rosters.php:2652 includes/rosters.php:2690
-#: includes/rosters.php:2768 includes/rosters.php:2818
-#: includes/rosters.php:3093 includes/rosters.php:3154
-#: includes/rosters.php:3479 includes/rosters.php:3526
-#: includes/rosters.php:3666
+#: includes/rosters.php:1838
+#: includes/rosters.php:1919
+#: includes/rosters.php:2316
+#: includes/rosters.php:2412
+#: includes/rosters.php:2812
+#: includes/rosters.php:2850
+#: includes/rosters.php:2928
+#: includes/rosters.php:2978
+#: includes/rosters.php:3288
+#: includes/rosters.php:3349
+#: includes/rosters.php:3674
+#: includes/rosters.php:3721
+#: includes/rosters.php:3861
 msgid "players"
 msgstr ""
 
-#: includes/rosters.php:1742 includes/rosters.php:2655
+#: includes/rosters.php:1841
+#: includes/rosters.php:2815
 msgid "camps"
 msgstr ""
 
-#: includes/rosters.php:1770 includes/rosters.php:2240
+#: includes/rosters.php:1869
+#: includes/rosters.php:2349
 msgid "Close all active rosters in this season"
 msgstr ""
 
-#: includes/rosters.php:1972
+#: includes/rosters.php:2079
+#: includes/rosters.php:2603
 #, php-format
 msgid "Course day: %s"
 msgstr ""
 
-#: includes/rosters.php:2033
+#: includes/rosters.php:2141
 msgid "↓ Export All Courses"
 msgstr ""
 
-#: includes/rosters.php:2162 includes/rosters.php:2607
+#: includes/rosters.php:2271
+#: includes/rosters.php:2767
 msgid "Clear Selection"
 msgstr ""
 
-#: includes/rosters.php:2172
+#: includes/rosters.php:2281
 msgid "No courses match these filters"
 msgstr ""
 
-#: includes/rosters.php:2173
+#: includes/rosters.php:2282
 msgid "Try adjusting your filters or clear them to see all courses."
 msgstr ""
 
-#: includes/rosters.php:2181
+#: includes/rosters.php:2290
 msgid "No courses found"
 msgstr ""
 
-#: includes/rosters.php:2210
+#: includes/rosters.php:2319
 #, php-format
 msgid "Courses: %d"
 msgstr ""
 
-#: includes/rosters.php:2466
+#: includes/rosters.php:2590
+msgid "Courses Only"
+msgstr ""
+
+#: includes/rosters.php:2591
+msgid "Camps Only"
+msgstr ""
+
+#: includes/rosters.php:2592
+#, php-format
+msgid "Type: %s"
+msgstr ""
+
+#: includes/rosters.php:2623
 msgid "Girls Only Events"
 msgstr ""
 
-#: includes/rosters.php:2489
+#: includes/rosters.php:2648
 msgid "Export Girls Only"
 msgstr ""
 
-#: includes/rosters.php:2620
+#: includes/rosters.php:2780
 msgid "No girls only events match these filters"
 msgstr ""
 
-#: includes/rosters.php:2621 includes/rosters.php:3451
+#: includes/rosters.php:2781
+#: includes/rosters.php:3646
 msgid "Try adjusting your filters or clear them to see all events."
 msgstr ""
 
-#: includes/rosters.php:2629
+#: includes/rosters.php:2789
 msgid "No girls only events found"
 msgstr ""
 
-#: includes/rosters.php:2771
+#: includes/rosters.php:2931
 msgid "courses"
 msgstr ""
 
-#: includes/rosters.php:2981
+#: includes/rosters.php:3141
+#, php-format
+msgid "Time: %s"
+msgstr ""
+
+#: includes/rosters.php:3175
 msgid "↓ Export Tournaments (CSV)"
 msgstr ""
 
-#: includes/rosters.php:3029
+#: includes/rosters.php:3224
 msgid "All Times"
 msgstr ""
 
-#: includes/rosters.php:3038 includes/rosters.php:3147
+#: includes/rosters.php:3233
+#: includes/rosters.php:3342
 msgid "City"
 msgstr ""
 
-#: includes/rosters.php:3040
+#: includes/rosters.php:3235
 msgid "All Cities"
 msgstr ""
 
-#: includes/rosters.php:3064
+#: includes/rosters.php:3259
 msgid "No tournaments match these filters"
 msgstr ""
 
-#: includes/rosters.php:3065
+#: includes/rosters.php:3260
 msgid "Try adjusting your filters or clear them to see all tournaments."
 msgstr ""
 
-#: includes/rosters.php:3073
+#: includes/rosters.php:3268
 msgid "No tournaments found"
 msgstr ""
 
-#: includes/rosters.php:3096 includes/rosters.php:3482
+#: includes/rosters.php:3291
+#: includes/rosters.php:3677
 msgid "events"
 msgstr ""
 
-#: includes/rosters.php:3139
+#: includes/rosters.php:3334
 msgid "TBD"
 msgstr ""
 
-#: includes/rosters.php:3404
+#: includes/rosters.php:3599
 msgid "↓ Export Other Events"
 msgstr ""
 
-#: includes/rosters.php:3450
+#: includes/rosters.php:3645
 msgid "No events match these filters"
 msgstr ""
 
-#: includes/rosters.php:3459
+#: includes/rosters.php:3654
 msgid "No events found"
 msgstr ""
 
-#: includes/rosters.php:3546
+#: includes/rosters.php:3741
 msgid "No events available for this season."
 msgstr ""
 
-#: includes/rosters.php:3603
+#: includes/rosters.php:3798
 msgid "All Rosters"
 msgstr ""
 
-#: includes/rosters.php:3609
+#: includes/rosters.php:3804
 msgid "No rosters available"
 msgstr ""
 
-#: includes/rosters.php:3621
+#: includes/rosters.php:3816
 msgid "↓ Export All Rosters"
 msgstr ""
 
-#: includes/rosters.php:3667
+#: includes/rosters.php:3862
 msgid "variations"
 msgstr ""
 
-#: includes/rosters.php:3674
+#: includes/rosters.php:3869
 msgid "Product Name"
 msgstr ""
 
-#: includes/roster-times-facet.php:139
-msgid ""
-"This roster details tab may be out of date after a player was moved to a "
-"different times slot. Reopen this roster from the course listing to see the "
-"current players. You do not need to move the player again."
-msgstr ""
-
 #: includes/season-rename-reconcile-admin.php:95
-msgid ""
-"No roster products have a program-season term without a year. Nothing to do."
+msgid "No roster products have a program-season term without a year. Nothing to do."
 msgstr ""
 
 #: includes/season-rename-reconcile-admin.php:181
@@ -5984,20 +6243,11 @@ msgid "Season rename repair"
 msgstr ""
 
 #: includes/season-rename-reconcile-admin.php:378
-msgid ""
-"Merges duplicate rosters caused by renamed program seasons (for example "
-"\"Winter 2027\" renamed to \"Winter Courses\"). Only products whose current "
-"season term has no year are touched. Rows are never deleted. Run the Product "
-"Variations \"Season labels\" repair first."
+msgid "Merges duplicate rosters caused by renamed program seasons (for example \"Winter 2027\" renamed to \"Winter Courses\"). Only products whose current season term has no year are touched. Rows are never deleted. Run the Product Variations \"Season labels\" repair first."
 msgstr ""
 
 #: includes/season-rename-reconcile-admin.php:379
-msgid ""
-"To repair French or German weekdays in one named season (for example Autumn "
-"2026), choose that season below. That mode only rewrites those weekdays to "
-"English and re-signs those rows. It does not re-sync orders, does not change "
-"session times, and does not touch other seasons. Never use Reconcile Rosters "
-"or Rebuild Event Signatures."
+msgid "To repair French or German weekdays in one named season (for example Autumn 2026), choose that season below. That mode only rewrites those weekdays to English and re-signs those rows. It does not re-sync orders, does not change session times, and does not touch other seasons. Never use Reconcile Rosters or Rebuild Event Signatures."
 msgstr ""
 
 #: includes/season-rename-reconcile-admin.php:391
@@ -6009,9 +6259,7 @@ msgid "Type APPLY to confirm Apply"
 msgstr ""
 
 #: includes/season-rename-reconcile-admin.php:404
-msgid ""
-"Renamed-seasons mode, with no single season selected, is shop-wide. Type "
-"GLOBAL as well as APPLY."
+msgid "Renamed-seasons mode, with no single season selected, is shop-wide. Type GLOBAL as well as APPLY."
 msgstr ""
 
 #: includes/season-rename-reconcile-admin.php:412
@@ -6021,10 +6269,7 @@ msgstr ""
 #. translators: 1: preview or apply, 2: season name, 3: rows examined, 4: rows needing weekday repair, 5: rows changed, 6: rows unchanged, 7: peak memory MB
 #: includes/season-rename-reconcile-admin.php:417
 #, php-format
-msgid ""
-"Mode: %1$s | Season: %2$s | Rows examined: %3$d | Rows needing weekday "
-"repair: %4$d | Rows changed: %5$d | Rows unchanged: %6$d | Peak memory: %7$s "
-"MB"
+msgid "Mode: %1$s | Season: %2$s | Rows examined: %3$d | Rows needing weekday repair: %4$d | Rows changed: %5$d | Rows unchanged: %6$d | Peak memory: %7$s MB"
 msgstr ""
 
 #: includes/season-rename-reconcile-admin.php:418
@@ -6040,10 +6285,7 @@ msgstr ""
 #. translators: 1: preview or apply, 2: product count, 3: re-synced order lines, 4: rows needing merge, 5: rows changed, 6: rows unchanged, 7: peak memory MB
 #: includes/season-rename-reconcile-admin.php:429
 #, php-format
-msgid ""
-"Mode: %1$s | Products: %2$d | Order lines re-synced: %3$d | Rows needing "
-"rename merge: %4$d | Rows changed: %5$d | Rows unchanged: %6$d | Peak "
-"memory: %7$s MB"
+msgid "Mode: %1$s | Products: %2$d | Order lines re-synced: %3$d | Rows needing rename merge: %4$d | Rows changed: %5$d | Rows unchanged: %6$d | Peak memory: %7$s MB"
 msgstr ""
 
 #: includes/season-rename-reconcile-admin.php:442
@@ -6094,9 +6336,7 @@ msgid "Day after"
 msgstr ""
 
 #: includes/season-rename-reconcile-admin.php:490
-msgid ""
-"Variations that stay split after this pass (session times or other fields, "
-"not weekdays)"
+msgid "Variations that stay split after this pass (session times or other fields, not weekdays)"
 msgstr ""
 
 #: includes/season-rename-reconcile-admin.php:494
@@ -6112,11 +6352,7 @@ msgid "Signature drift & roster maintenance"
 msgstr ""
 
 #: includes/signature-drift-report.php:120
-msgid ""
-"Drift compares each roster row’s stored event_signature to the value "
-"produced today by the canonical generator (same rules as signature rebuild). "
-"Split groups lists product/variation combinations that currently have more "
-"than one distinct signature."
+msgid "Drift compares each roster row’s stored event_signature to the value produced today by the canonical generator (same rules as signature rebuild). Split groups lists product/variation combinations that currently have more than one distinct signature."
 msgstr ""
 
 #: includes/signature-drift-report.php:124
@@ -6144,9 +6380,7 @@ msgstr ""
 #. translators: 1: number of rows scanned in this batch
 #: includes/signature-drift-report.php:163
 #, php-format
-msgid ""
-"This batch scanned up to 800 rows starting after ID %1$d. Drift rows shown "
-"below (max 100)."
+msgid "This batch scanned up to 800 rows starting after ID %1$d. Drift rows shown below (max 100)."
 msgstr ""
 
 #: includes/signature-drift-report.php:170
@@ -6190,9 +6424,7 @@ msgid "Signatures"
 msgstr ""
 
 #: includes/signature-drift-report.php:229
-msgid ""
-"No split groups found (same product/variation/season/activity/girls_only "
-"with multiple signatures)."
+msgid "No split groups found (same product/variation/season/activity/girls_only with multiple signatures)."
 msgstr ""
 
 #: includes/signature-drift-report.php:248
@@ -6268,9 +6500,7 @@ msgid "Dates switched off in English but on sale in FR/DE"
 msgstr ""
 
 #: includes/winback-report-admin.php:927
-msgid ""
-"Players with a camp or course in the lookback window. Filters are applied by "
-"the report engine. Tabs split the result by status."
+msgid "Players with a camp or course in the lookback window. Filters are applied by the report engine. Tabs split the result by status."
 msgstr ""
 
 #: includes/winback-report-admin.php:933
@@ -6355,11 +6585,10 @@ msgstr ""
 msgid "Match tier: %s"
 msgstr ""
 
-#: intersoccer-reports-rosters.php:61 intersoccer-reports-rosters.php:75
+#: intersoccer-reports-rosters.php:61
+#: intersoccer-reports-rosters.php:75
 #, php-format
-msgid ""
-"InterSoccer Reports & Rosters is missing its Composer autoloader at %s. "
-"Please deploy the plugin with vendor/ included."
+msgid "InterSoccer Reports & Rosters is missing its Composer autoloader at %s. Please deploy the plugin with vendor/ included."
 msgstr ""
 
 #: intersoccer-reports-rosters.php:126
