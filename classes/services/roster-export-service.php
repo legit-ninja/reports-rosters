@@ -178,6 +178,8 @@ class RosterExportService {
             }
         }
 
+        $this->applyProgramYearFilter($where, $params, $filters);
+
         if (!$this->applyCoachVenueScope($where, $params, $filters)) {
             return [];
         }
@@ -262,6 +264,8 @@ class RosterExportService {
             $params[] = '%' . $this->wpdb->esc_like($age_group) . '%';
         }
 
+        $this->applyProgramYearFilter($where, $params, $filters);
+
         if (!$this->applyCoachVenueScope($where, $params, $filters)) {
             return [];
         }
@@ -301,6 +305,33 @@ class RosterExportService {
 
         return is_array($rows) ? $rows : [];
     }
+
+    /**
+     * Row-level Program Year predicate for a signature (or variation) reload.
+     * Empty and "all" add nothing. Unknown is NULL. A calendar year is %d.
+     * The column guard matches roster lists: a missing column is not named.
+     *
+     * @param string[]            $where
+     * @param array<int,mixed>    $params
+     * @param array<string,mixed> $filters
+     */
+    private function applyProgramYearFilter(array &$where, array &$params, array $filters): void {
+        if (!array_key_exists('program_year', $filters)) {
+            return;
+        }
+        if (!function_exists('intersoccer_roster_program_year_filter_clause')) {
+            return;
+        }
+        $clause = intersoccer_roster_program_year_filter_clause($filters['program_year']);
+        if (!is_array($clause) || empty($clause['sql'])) {
+            return;
+        }
+        $where[] = (string) $clause['sql'];
+        if (array_key_exists('value', $clause)) {
+            $params[] = (int) $clause['value'];
+        }
+    }
+
     /**
      * Exact venue IN filter for coaches (empty/NULL venue never matches).
      *
