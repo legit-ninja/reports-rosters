@@ -1679,6 +1679,11 @@ if (!class_exists('WC_Order_Item_Product')) {
             $this->rebuildFlatMetaFromRows();
         }
         public function save() {
+            global $intersoccer_test_wc_order_item_save_count;
+            if (!isset($intersoccer_test_wc_order_item_save_count)) {
+                $intersoccer_test_wc_order_item_save_count = 0;
+            }
+            $intersoccer_test_wc_order_item_save_count++;
             $this->persistMetaToTestStore();
             return (int) $this->id;
         }
