@@ -85,6 +85,7 @@
             <file>tests/Reports/SeasonRenameReconcileAdminTest.php</file>
             <file>tests/Reports/AdvancedToolsContractTest.php</file>
             <file>tests/Reports/AdvancedToolsRepairTest.php</file>
+            <file>tests/Reports/FixIssuesSafeScopeTest.php</file>
             <file>tests/Reports/CanonicalOrderMetaPreferenceTest.php</file>
             <file>tests/Reports/DistressedVariationIdsTest.php</file>
             <file>tests/Reports/PlayerCampStatusTest.php</file>

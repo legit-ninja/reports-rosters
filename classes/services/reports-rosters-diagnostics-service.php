@@ -9,6 +9,8 @@
 
 namespace InterSoccer\ReportsRosters\Services;
 
+use InterSoccer\ReportsRosters\Core\Logger;
+
 defined('ABSPATH') or die('Restricted access');
 
 class ReportsRostersDiagnosticsService {
@@ -31,6 +33,35 @@ class ReportsRostersDiagnosticsService {
      * @var array<string,array<int,int>>
      */
     private $resolved_order_ids_cache = [];
+
+    /**
+     * @var Logger|null
+     */
+    private $logger = null;
+
+    /**
+     * Order scope for Fix Issues writes. Null means a shop-wide or year-only run.
+     *
+     * @var array{order_id:int,order_item_id:int}|null
+     */
+    private $safe_fix_order_scope = null;
+
+    /**
+     * @var array<int,string>
+     */
+    private $safe_fix_messages = [];
+
+    /**
+     * Year-filter decisions for the current order-scoped pass.
+     *
+     * @var int
+     */
+    private $year_filter_kept = 0;
+
+    /**
+     * @var int
+     */
+    private $year_filter_dropped = 0;
 
     /**
      * Sync queue compares only completed orders by default (matches roster build scope).
@@ -72,10 +103,12 @@ class ReportsRostersDiagnosticsService {
      */
     public function runDiagnostics(array $filters): array {
         $filters = $this->sanitizeFilters($filters);
+        $this->resetYearFilterStats();
         $started = microtime(true);
 
         $woo_rows = $this->fetchWooRows($filters);
         $roster_rows = $this->fetchRosterRows($filters);
+        $year_scope_note = $this->yearScopeMismatchNote($filters);
 
         $woo_map = [];
         foreach ($woo_rows as $row) {
@@ -109,6 +142,7 @@ class ReportsRostersDiagnosticsService {
         }
 
         $this->supplementDiagnosticsMaps($woo_map, $roster_map, $roster_rows_by_item, $filters);
+        $this->restrictMapsToOrderScope($woo_map, $roster_map, $roster_rows_by_item, $filters);
 
         $all_ids = array_values(array_unique(array_merge(array_keys($woo_map), array_keys($roster_map))));
         sort($all_ids, SORT_NUMERIC);
@@ -150,6 +184,7 @@ class ReportsRostersDiagnosticsService {
 
         return [
             'filters' => $filters,
+            'year_scope_note' => $year_scope_note,
             'summary' => [
                 'woo_rows' => count($woo_map),
                 'roster_rows' => count($roster_map),
@@ -182,11 +217,26 @@ class ReportsRostersDiagnosticsService {
      */
     public function runSafeFix(array $filters): array {
         $filters = $this->sanitizeFilters($filters);
+        $this->beginSafeFixWriteScope($filters);
+        try {
+            return $this->executeSafeFix($filters);
+        } finally {
+            $this->clearSafeFixWriteScope();
+        }
+    }
+
+    /**
+     * @param array<string,mixed> $filters Sanitized filters.
+     * @return array<string,mixed>
+     */
+    private function executeSafeFix(array $filters): array {
+        $this->resetYearFilterStats();
         $started = microtime(true);
         $run_id = 'safefix_' . gmdate('Ymd_His') . '_' . wp_generate_password(6, false, false);
 
         $woo_rows = $this->fetchWooRows($filters);
         $roster_rows = $this->fetchRosterRows($filters);
+        $year_scope_note = $this->yearScopeMismatchNote($filters);
 
         $woo_map = [];
         foreach ($woo_rows as $row) {
@@ -210,6 +260,7 @@ class ReportsRostersDiagnosticsService {
         }
 
         $this->supplementDiagnosticsMaps($woo_map, $roster_map, $roster_rows_by_item, $filters);
+        $this->restrictMapsToOrderScope($woo_map, $roster_map, $roster_rows_by_item, $filters);
 
         $all_ids = array_values(array_unique(array_merge(array_keys($woo_map), array_keys($roster_map))));
         sort($all_ids, SORT_NUMERIC);
@@ -217,12 +268,21 @@ class ReportsRostersDiagnosticsService {
         $results = [
             'run_id' => $run_id,
             'filters' => $filters,
+            'year_scope_note' => $year_scope_note,
             'fixed_missing_in_rosters' => 0,
             'fixed_missing_in_woo_meta' => 0,
             'quarantined_missing_in_woo' => 0,
             'skipped_non_activity_type' => 0,
             'errors' => [],
+            'fallback_reasons' => [],
+            'scope_refusals' => [],
         ];
+
+        if ($year_scope_note !== '') {
+            $results['message'] = $year_scope_note;
+            $results['elapsed_ms'] = (int) round((microtime(true) - $started) * 1000);
+            return $results;
+        }
 
         foreach ($all_ids as $order_item_id) {
             $woo = $woo_map[$order_item_id] ?? null;
@@ -248,7 +308,25 @@ class ReportsRostersDiagnosticsService {
             }
 
             if (in_array('missing_in_rosters', $reasons, true) && $woo !== null) {
-                if ($this->insertRosterPlaceholderFromWooRow($woo)) {
+                $item_order_id = (int) ($woo['order_id'] ?? 0);
+                if ($this->refuseOutOfScopeWrite((int) $order_item_id, $item_order_id, 'roster insert')) {
+                    $results['scope_refusals'][] = 'Fix Issues (Safe) refused a roster insert because the order is outside the entered scope.';
+                } elseif ($this->safeFixScopeHasOrder()) {
+                    $attempt = $this->syncMissingRosterFromOrderBuild($woo);
+                    if (!empty($attempt['ok'])) {
+                        $results['fixed_missing_in_rosters']++;
+                    } elseif (!empty($attempt['refused'])) {
+                        $results['scope_refusals'][] = (string) ($attempt['reason'] ?? 'Fix Issues (Safe) refused a full roster build because the order is outside the entered scope.');
+                    } else {
+                        $reason = (string) ($attempt['reason'] ?? 'Full roster build could not run.');
+                        $results['fallback_reasons'][] = $reason;
+                        if ($this->insertRosterPlaceholderFromWooRow($woo)) {
+                            $results['fixed_missing_in_rosters']++;
+                        } else {
+                            $results['errors'][] = sprintf('Failed inserting roster for order_item_id=%d', $order_item_id);
+                        }
+                    }
+                } elseif ($this->insertRosterPlaceholderFromWooRow($woo)) {
                     $results['fixed_missing_in_rosters']++;
                 } else {
                     $results['errors'][] = sprintf('Failed inserting roster for order_item_id=%d', $order_item_id);
@@ -256,7 +334,10 @@ class ReportsRostersDiagnosticsService {
             }
 
             if ($woo !== null && $roster !== null && in_array('missing_in_woo_meta', $reasons, true)) {
-                if ($this->backfillMissingWooMetaFromRoster((int) $order_item_id, $roster)) {
+                $meta_order_id = (int) (($woo['order_id'] ?? 0) ?: ($roster['order_id'] ?? 0));
+                if ($this->refuseOutOfScopeWrite((int) $order_item_id, $meta_order_id, 'order-item meta backfill')) {
+                    $results['scope_refusals'][] = 'Fix Issues (Safe) refused order-item meta backfill because the order is outside the entered scope.';
+                } elseif ($this->backfillMissingWooMetaFromRoster((int) $order_item_id, $roster)) {
                     $results['fixed_missing_in_woo_meta']++;
                 } else {
                     $results['errors'][] = sprintf('Failed backfilling Woo meta for order_item_id=%d', $order_item_id);
@@ -264,7 +345,10 @@ class ReportsRostersDiagnosticsService {
             }
 
             if (in_array('missing_in_woo', $reasons, true) && $roster !== null) {
-                if (!$this->woocommerceLineItemExists((int) $order_item_id)) {
+                $quarantine_order_id = (int) ($roster['order_id'] ?? 0);
+                if ($this->refuseOutOfScopeWrite((int) $order_item_id, $quarantine_order_id, 'roster quarantine')) {
+                    $results['scope_refusals'][] = 'Fix Issues (Safe) refused roster quarantine because the order is outside the entered scope.';
+                } elseif (!$this->woocommerceLineItemExists((int) $order_item_id)) {
                     if ($this->quarantineRosterOrderItem((int) $order_item_id, $run_id)) {
                         $results['quarantined_missing_in_woo']++;
                     } else {
@@ -276,6 +360,10 @@ class ReportsRostersDiagnosticsService {
 
         $results['elapsed_ms'] = (int) round((microtime(true) - $started) * 1000);
         $results['message'] = __('Safe fix completed. Rerun diagnostics to verify counts.', 'intersoccer-reports-rosters');
+        $notes = array_merge($results['fallback_reasons'], $results['scope_refusals']);
+        if ($notes !== []) {
+            $results['message'] .= ' ' . implode(' ', $notes);
+        }
 
         return $results;
     }
@@ -866,14 +954,105 @@ class ReportsRostersDiagnosticsService {
     }
 
     /**
+     * @param mixed $year
+     */
+    private function yearValueIsBlank($year): bool {
+        if ($year === null || $year === false) {
+            return true;
+        }
+        if (is_string($year)) {
+            $trimmed = trim($year);
+            return $trimmed === '' || $trimmed === '0';
+        }
+        if (is_int($year) || is_float($year)) {
+            return (int) $year === 0;
+        }
+        return false;
+    }
+
+    /**
+     * @param array<string,mixed> $filters
+     */
+    private function shouldSkipYearFilter(array $filters): bool {
+        return !empty($filters['skip_year_filter']);
+    }
+
+    private function resetYearFilterStats(): void {
+        $this->year_filter_kept = 0;
+        $this->year_filter_dropped = 0;
+    }
+
+    private function recordYearFilterDecision(bool $matches): bool {
+        if ($matches) {
+            $this->year_filter_kept++;
+        } else {
+            $this->year_filter_dropped++;
+        }
+        return $matches;
+    }
+
+    /**
+     * Order-scoped run with a real year that kept no rows.
+     *
+     * @param array<string,mixed> $filters
+     */
+    private function yearScopeMismatchNote(array $filters): string {
+        if ($this->shouldSkipYearFilter($filters)) {
+            return '';
+        }
+        $order_id = (int) ($filters['order_id'] ?? 0);
+        $year = (int) ($filters['year'] ?? 0);
+        if ($order_id <= 0 || $year <= 2000 || $year > 2100) {
+            return '';
+        }
+        if ($this->year_filter_kept > 0) {
+            return '';
+        }
+        if ($this->year_filter_dropped <= 0 && !$this->orderDateOutsideSelectedYear($order_id, $year)) {
+            return '';
+        }
+
+        return sprintf(
+            /* translators: 1: order ID, 2: selected year */
+            __('Order %1$d does not match the selected year (%2$d); nothing was changed.', 'intersoccer-reports-rosters'),
+            $order_id,
+            $year
+        );
+    }
+
+    private function orderDateOutsideSelectedYear(int $order_id, int $year): bool {
+        if ($order_id <= 0 || $year <= 0 || !function_exists('wc_get_order')) {
+            return false;
+        }
+        $order = wc_get_order($order_id);
+        if (!$order || !is_object($order) || !method_exists($order, 'get_date_created')) {
+            return false;
+        }
+        $created = $order->get_date_created();
+        if (!$created || !is_object($created) || !method_exists($created, 'date')) {
+            return false;
+        }
+        $parsed = strtotime((string) $created->date('Y-m-d H:i:s'));
+        if ($parsed === false) {
+            return false;
+        }
+        return (int) date('Y', $parsed) !== $year;
+    }
+
+    /**
      * @param array $filters
      * @return array
      */
     private function sanitizeFilters(array $filters): array {
-        $year = isset($filters['year']) ? (int) $filters['year'] : (int) date('Y');
+        $order_id = isset($filters['order_id']) ? (int) $filters['order_id'] : 0;
+        $year_was_blank = !empty($filters['skip_year_filter'])
+            || !array_key_exists('year', $filters)
+            || $this->yearValueIsBlank($filters['year']);
+        $year = array_key_exists('year', $filters) ? (int) $filters['year'] : (int) date('Y');
         if ($year <= 2000 || $year > 2100) {
             $year = (int) date('Y');
         }
+        $skip_year_filter = $order_id > 0 && $year_was_blank;
 
         $activity_raw = isset($filters['activity_type']) ? sanitize_text_field((string) $filters['activity_type']) : 'All';
         $activity_lower = strtolower($activity_raw);
@@ -911,7 +1090,8 @@ class ReportsRostersDiagnosticsService {
             'exclude_buyclub' => !empty($filters['exclude_buyclub']),
             'limit' => $limit,
             'offset' => $offset,
-            'order_id' => isset($filters['order_id']) ? (int) $filters['order_id'] : 0,
+            'order_id' => $order_id,
+            'skip_year_filter' => $skip_year_filter,
             'order_item_id' => isset($filters['order_item_id']) ? (int) $filters['order_item_id'] : 0,
             'order_statuses' => $this->sanitizeOrderStatuses($filters['order_statuses'] ?? null),
             'reason_filter' => $reason_filter,
@@ -999,6 +1179,9 @@ class ReportsRostersDiagnosticsService {
             if (!empty($filters['order_id']) && $order_id !== (int) $filters['order_id']) {
                 continue;
             }
+            if (!empty($filters['order_item_id']) && (int) ($row['order_item_id'] ?? 0) !== (int) $filters['order_item_id']) {
+                continue;
+            }
 
             $product_id = (int) ($row['product_id'] ?? 0);
             $variation_id = (int) ($row['variation_id'] ?? 0);
@@ -1014,7 +1197,8 @@ class ReportsRostersDiagnosticsService {
             $row['order_status'] = (string) ($meta['status'] ?? '');
             $row['order_date'] = (string) ($meta['date'] ?? '');
 
-            if (!$this->wooRowMatchesYear($row, (int) $filters['year'], $meta['date'] ?? '')) {
+            if (!$this->shouldSkipYearFilter($filters)
+                && !$this->recordYearFilterDecision($this->wooRowMatchesYear($row, (int) $filters['year'], (string) ($meta['date'] ?? '')))) {
                 continue;
             }
 
@@ -1658,6 +1842,10 @@ class ReportsRostersDiagnosticsService {
         if ($order_item_id <= 0) {
             return false;
         }
+        $order_id = (int) ($woo_row['order_id'] ?? 0);
+        if ($this->refuseOutOfScopeWrite($order_item_id, $order_id, 'roster placeholder insert')) {
+            return false;
+        }
 
         $exists = (int) $wpdb->get_var($wpdb->prepare(
             "SELECT COUNT(*) FROM {$table} WHERE order_item_id = %d",
@@ -1796,6 +1984,13 @@ class ReportsRostersDiagnosticsService {
         if ($order_item_id <= 0) {
             return false;
         }
+        $order_id = (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT order_id FROM {$source} WHERE order_item_id = %d LIMIT 1",
+            $order_item_id
+        ));
+        if ($this->refuseOutOfScopeWrite($order_item_id, $order_id, 'roster quarantine')) {
+            return false;
+        }
 
         $this->ensureQuarantineTable();
 
@@ -1903,8 +2098,9 @@ class ReportsRostersDiagnosticsService {
                 WHERE order_item_id > 0";
 
         $date_created = $this->dateCreatedQueryFromFilters($filters);
+        $scoped_order_id = (int) ($filters['order_id'] ?? 0);
         $rows = [];
-        if ($date_created !== '') {
+        if ($date_created !== '' || $scoped_order_id > 0) {
             $scoped_ids = $this->resolveOrderIdsForFilters($filters);
             if ($scoped_ids === []) {
                 return [];
@@ -1954,6 +2150,13 @@ class ReportsRostersDiagnosticsService {
             if ($order_id <= 0) {
                 continue;
             }
+            if ($scoped_order_id > 0 && $order_id !== $scoped_order_id) {
+                continue;
+            }
+            $scoped_item_id = (int) ($filters['order_item_id'] ?? 0);
+            if ($scoped_item_id > 0 && (int) ($row['order_item_id'] ?? 0) !== $scoped_item_id) {
+                continue;
+            }
             $order_status = (string) ($order_meta[$order_id]['status'] ?? '');
             if (!$this->orderStatusAllowed($order_status, $allowed_statuses)) {
                 continue;
@@ -1961,7 +2164,8 @@ class ReportsRostersDiagnosticsService {
             if (!$this->matchesRosterActivityTypeFilter($row, (string) $filters['activity_type'])) {
                 continue;
             }
-            if (!$this->rosterMatchesYear($row, $year)) {
+            if (!$this->shouldSkipYearFilter($filters)
+                && !$this->recordYearFilterDecision($this->rosterMatchesYear($row, $year))) {
                 continue;
             }
             if (!empty($filters['season_type']) && function_exists('intersoccer_extract_season_type')) {
@@ -2706,6 +2910,9 @@ class ReportsRostersDiagnosticsService {
         if ($order_id <= 0) {
             return null;
         }
+        if (!$this->diagnosticsRowInScope($order_id, $order_item_id, $filters)) {
+            return null;
+        }
 
         $allowed_statuses = is_array($filters['order_statuses'] ?? null)
             ? $filters['order_statuses']
@@ -2721,9 +2928,12 @@ class ReportsRostersDiagnosticsService {
         if (is_array($roster_row) && !empty($roster_row['season'])) {
             $woo['season'] = (string) $roster_row['season'];
         }
-        $year_ok = $this->wooRowMatchesYear($woo, $year, $order_date);
-        if (!$year_ok && is_array($roster_row) && $this->rosterMatchesYear($roster_row, $year)) {
-            $year_ok = true;
+        $year_ok = $this->shouldSkipYearFilter($filters);
+        if (!$year_ok) {
+            $year_ok = $this->wooRowMatchesYear($woo, $year, $order_date);
+            if (!$year_ok && is_array($roster_row) && $this->rosterMatchesYear($roster_row, $year)) {
+                $year_ok = true;
+            }
         }
         if (!$year_ok) {
             return null;
@@ -2757,6 +2967,9 @@ class ReportsRostersDiagnosticsService {
         if ($order_id <= 0) {
             return null;
         }
+        if (!$this->diagnosticsRowInScope($order_id, $order_item_id, $filters)) {
+            return null;
+        }
 
         $allowed_statuses = is_array($filters['order_statuses'] ?? null)
             ? $filters['order_statuses']
@@ -2769,9 +2982,12 @@ class ReportsRostersDiagnosticsService {
 
         $order_date = (string) ($order_meta[$order_id]['date'] ?? '');
         $year = (int) ($filters['year'] ?? (int) date('Y'));
-        $year_ok = $this->rosterMatchesYear($row, $year);
-        if (!$year_ok && is_array($woo_row)) {
-            $year_ok = $this->wooRowMatchesYear($woo_row, $year, $order_date);
+        $year_ok = $this->shouldSkipYearFilter($filters);
+        if (!$year_ok) {
+            $year_ok = $this->rosterMatchesYear($row, $year);
+            if (!$year_ok && is_array($woo_row)) {
+                $year_ok = $this->wooRowMatchesYear($woo_row, $year, $order_date);
+            }
         }
         if (!$year_ok) {
             return null;
@@ -2873,6 +3089,10 @@ class ReportsRostersDiagnosticsService {
     private function backfillMissingWooMetaFromRoster(int $order_item_id, array $roster): bool {
         $order_item_id = (int) $order_item_id;
         if ($order_item_id <= 0) {
+            return false;
+        }
+        $order_id = (int) ($roster['order_id'] ?? 0);
+        if ($this->refuseOutOfScopeWrite($order_item_id, $order_id, 'order-item meta backfill')) {
             return false;
         }
 
@@ -3036,7 +3256,8 @@ class ReportsRostersDiagnosticsService {
         }
 
         $order_date = (string) ($order_meta[$order_id]['date'] ?? '');
-        if (!$this->wooRowMatchesYear($woo_row, (int) ($filters['year'] ?? (int) date('Y')), $order_date)) {
+        if (!$this->shouldSkipYearFilter($filters)
+            && !$this->wooRowMatchesYear($woo_row, (int) ($filters['year'] ?? (int) date('Y')), $order_date)) {
             return [
                 'cause' => 'woo_year_scope_miss',
                 'order_date' => $order_date,
@@ -3216,6 +3437,213 @@ class ReportsRostersDiagnosticsService {
             ];
         }
         return $out;
+    }
+
+    /**
+     * @param array<string,mixed> $filters
+     */
+    private function beginSafeFixWriteScope(array $filters): void {
+        $order_id = (int) ($filters['order_id'] ?? 0);
+        $order_item_id = (int) ($filters['order_item_id'] ?? 0);
+        if ($order_id <= 0 && $order_item_id <= 0) {
+            $this->safe_fix_order_scope = null;
+            return;
+        }
+        $this->safe_fix_order_scope = [
+            'order_id' => $order_id,
+            'order_item_id' => $order_item_id,
+        ];
+    }
+
+    private function clearSafeFixWriteScope(): void {
+        $this->safe_fix_order_scope = null;
+    }
+
+    private function safeFixScopeHasOrder(): bool {
+        return is_array($this->safe_fix_order_scope) && (int) ($this->safe_fix_order_scope['order_id'] ?? 0) > 0;
+    }
+
+    /**
+     * @param array<string,mixed> $filters
+     */
+    private function diagnosticsRowInScope(int $order_id, int $order_item_id, array $filters): bool {
+        $scoped_order = (int) ($filters['order_id'] ?? 0);
+        $scoped_item = (int) ($filters['order_item_id'] ?? 0);
+        if ($scoped_item > 0 && $order_item_id !== $scoped_item) {
+            return false;
+        }
+        if ($scoped_order > 0 && $order_id !== $scoped_order) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Drop Woo and roster rows that are outside an entered order or order item.
+     *
+     * @param array<int,array<string,mixed>> $woo_map
+     * @param array<int,array<string,mixed>> $roster_map
+     * @param array<int,array<int,array<string,mixed>>> $roster_rows_by_item
+     * @param array<string,mixed> $filters
+     */
+    private function restrictMapsToOrderScope(
+        array &$woo_map,
+        array &$roster_map,
+        array &$roster_rows_by_item,
+        array $filters
+    ): void {
+        $scoped_order = (int) ($filters['order_id'] ?? 0);
+        $scoped_item = (int) ($filters['order_item_id'] ?? 0);
+        if ($scoped_order <= 0 && $scoped_item <= 0) {
+            return;
+        }
+        foreach (array_keys($woo_map) as $item_id) {
+            $row = $woo_map[$item_id] ?? null;
+            $order_id = is_array($row) ? (int) ($row['order_id'] ?? 0) : 0;
+            if (!$this->diagnosticsRowInScope($order_id, (int) $item_id, $filters)) {
+                unset($woo_map[$item_id]);
+            }
+        }
+        foreach (array_keys($roster_map) as $item_id) {
+            $row = $roster_map[$item_id] ?? null;
+            $order_id = is_array($row) ? (int) ($row['order_id'] ?? 0) : 0;
+            if (!$this->diagnosticsRowInScope($order_id, (int) $item_id, $filters)) {
+                unset($roster_map[$item_id], $roster_rows_by_item[$item_id]);
+            }
+        }
+    }
+
+    private function writeIsOutsideSafeFixScope(int $order_item_id, int $order_id): bool {
+        if (!is_array($this->safe_fix_order_scope)) {
+            return false;
+        }
+        $scoped_item = (int) ($this->safe_fix_order_scope['order_item_id'] ?? 0);
+        $scoped_order = (int) ($this->safe_fix_order_scope['order_id'] ?? 0);
+        if ($scoped_item > 0 && $order_item_id !== $scoped_item) {
+            return true;
+        }
+        if ($scoped_order > 0 && $order_id !== $scoped_order) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Refuse a write that is outside the order scope of this Fix Issues run.
+     */
+    private function refuseOutOfScopeWrite(int $order_item_id, int $order_id, string $action): bool {
+        if (!$this->writeIsOutsideSafeFixScope($order_item_id, $order_id)) {
+            return false;
+        }
+        $message = 'Fix Issues (Safe) refused ' . $action . ' because the order is outside the entered scope.';
+        $this->logSafeFix($message, [
+            'action' => $action,
+            'order_item_id' => $order_item_id,
+            'order_id' => $order_id,
+        ]);
+        return true;
+    }
+
+    /**
+     * @param array<string,mixed> $context
+     */
+    private function logSafeFix(string $message, array $context = []): void {
+        $this->safe_fix_messages[] = $message;
+        $this->safeFixLogger()->warning($message, $context);
+    }
+
+    private function safeFixLogger(): Logger {
+        if (!$this->logger instanceof Logger) {
+            $this->logger = new Logger(['log_to_db' => false]);
+        }
+        return $this->logger;
+    }
+
+    /**
+     * @return object|null
+     */
+    private function rosterBuilderForOrderSync() {
+        if (isset($GLOBALS['intersoccer_rr_test_roster_builder'])
+            && is_object($GLOBALS['intersoccer_rr_test_roster_builder'])
+            && method_exists($GLOBALS['intersoccer_rr_test_roster_builder'], 'buildRosterFromOrder')) {
+            return $GLOBALS['intersoccer_rr_test_roster_builder'];
+        }
+        if (!function_exists('intersoccer_oop_get_roster_builder')) {
+            return null;
+        }
+        $builder = intersoccer_oop_get_roster_builder();
+        if (!is_object($builder) || !method_exists($builder, 'buildRosterFromOrder')) {
+            return null;
+        }
+        return $builder;
+    }
+
+    /**
+     * Build a complete roster row for one line of the entered order.
+     *
+     * @param array<string,mixed> $woo_row
+     * @return array{ok:bool,reason:string,refused?:bool}
+     */
+    private function syncMissingRosterFromOrderBuild(array $woo_row): array {
+        $order_item_id = (int) ($woo_row['order_item_id'] ?? 0);
+        $order_id = (int) ($woo_row['order_id'] ?? 0);
+        if ($this->refuseOutOfScopeWrite($order_item_id, $order_id, 'full roster build')) {
+            return [
+                'ok' => false,
+                'refused' => true,
+                'reason' => 'Fix Issues (Safe) refused a full roster build because the order is outside the entered scope.',
+            ];
+        }
+
+        $product_id = (int) ($woo_row['product_id'] ?? 0);
+        $variation_id = (int) ($woo_row['variation_id'] ?? 0);
+        if (!$this->isRowRosterEligible($product_id, $variation_id, $woo_row)) {
+            $reason = 'Item is not an activity line.';
+            $this->logSafeFix($reason, [
+                'order_item_id' => $order_item_id,
+                'order_id' => $order_id,
+            ]);
+            return ['ok' => false, 'reason' => $reason];
+        }
+
+        $builder = $this->rosterBuilderForOrderSync();
+        if ($builder === null) {
+            $reason = 'Full roster build is unavailable.';
+            $this->logSafeFix($reason, [
+                'order_item_id' => $order_item_id,
+                'order_id' => $order_id,
+            ]);
+            return ['ok' => false, 'reason' => $reason];
+        }
+
+        try {
+            $builder->buildRosterFromOrder($order_id, [
+                'validate_data' => false,
+                'skip_duplicates' => true,
+                'update_existing' => true,
+                'update_past_events' => true,
+                'skip_age_group_validation' => true,
+            ]);
+        } catch (\Throwable $e) {
+            $reason = 'Full roster build failed.';
+            $this->logSafeFix($reason, [
+                'order_item_id' => $order_item_id,
+                'order_id' => $order_id,
+                'error' => $e->getMessage(),
+            ]);
+            return ['ok' => false, 'reason' => $reason];
+        }
+
+        if ($this->countRosterRowsForOrderItem($order_item_id) < 1) {
+            $reason = 'Full roster build returned no roster row.';
+            $this->logSafeFix($reason, [
+                'order_item_id' => $order_item_id,
+                'order_id' => $order_id,
+            ]);
+            return ['ok' => false, 'reason' => $reason];
+        }
+
+        return ['ok' => true, 'reason' => ''];
     }
 }
 
