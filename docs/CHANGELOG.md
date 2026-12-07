@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.12.7 — 2026-12-07
+
+### Added
+- The roster move screen shows a progress button while a move is saving (#169).
+
+### Fixed
+- Roster move now updates order line meta in place, adds the destination session attribute keys, and stores canonical slugs on those keys (#193).
+- Roster move saves complete faster (#169).
+- Repair messages in admin stay in English (#170).
+- The live completed-order hook now adds under-age lines to the roster and flags them the same way Reconcile does (#258).
+- The reconcile-orders command's --no-product-siblings flag now turns product sibling expansion off (#259).
+- Fix Issues (Safe) only changes the entered order, builds a full roster row, and skips the year filter when an order is entered and Year is left blank (#260).
+
+### Notes
+- The translation template was regenerated from source. No schema change.
+
 ## 2.12.5 — 2026-12-05
 
 ### Fixed
