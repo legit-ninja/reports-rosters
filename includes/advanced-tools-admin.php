@@ -1305,6 +1305,32 @@ if (!function_exists('intersoccer_rr_tool_fix_issues_summary')) {
     }
 }
 
+if (!function_exists('intersoccer_rr_tool_fix_issues_append_notes')) {
+    /**
+     * Append order-scoped fallback and refusal notes. Shop-wide runs have none.
+     *
+     * @param array<string,mixed> $raw
+     */
+    function intersoccer_rr_tool_fix_issues_append_notes(string $summary, array $raw): string {
+        $notes = [];
+        foreach (['fallback_reasons', 'scope_refusals'] as $key) {
+            if (!is_array($raw[$key] ?? null)) {
+                continue;
+            }
+            foreach ($raw[$key] as $note) {
+                $note = trim((string) $note);
+                if ($note !== '') {
+                    $notes[] = $note;
+                }
+            }
+        }
+        if ($notes === []) {
+            return $summary;
+        }
+        return trim($summary . ' ' . implode(' ', $notes));
+    }
+}
+
 if (!function_exists('intersoccer_rr_tool_fix_issues')) {
     function intersoccer_rr_tool_fix_issues(bool $dry_run, array $scope): array {
         $year_error = intersoccer_rr_tool_fix_issues_year_error($scope);
@@ -1393,7 +1419,10 @@ if (!function_exists('intersoccer_rr_tool_fix_issues')) {
         ];
         $applied_total = $applied['fixed_missing_in_rosters'] + $applied['fixed_missing_in_woo_meta'] + $applied['quarantined_missing_in_woo'];
         return [
-            'summary' => intersoccer_rr_tool_fix_issues_summary($applied, false),
+            'summary' => intersoccer_rr_tool_fix_issues_append_notes(
+                intersoccer_rr_tool_fix_issues_summary($applied, false),
+                $raw
+            ),
             'counts' => [
                 'changed' => $applied_total,
                 'added' => 0,
