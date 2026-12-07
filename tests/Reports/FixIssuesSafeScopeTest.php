@@ -179,6 +179,127 @@ class FixIssuesSafeScopeTest extends TestCase {
         }
     }
 
+    /**
+     * Blank Year with an order id must still find and fix a past-season order.
+     *
+     * @dataProvider blankYearOrderScopeProvider
+     * @param mixed $year
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('blankYearOrderScopeProvider')]
+    public function test_blank_year_order_scope_fixes_past_season_order($year, bool $omit_year): void {
+        $db = $this->installPastSeasonMissingRoster();
+        $builder = new FixIssuesSafeScopeBuilder($db, 3303);
+        $GLOBALS['intersoccer_rr_test_roster_builder'] = $builder;
+
+        $filters = ['order_id' => 3003];
+        if (!$omit_year) {
+            $filters['year'] = $year;
+        }
+        $service = $this->serviceWithLogger();
+        $diag = $service->runDiagnostics($filters);
+        $item_ids = [];
+        foreach (is_array($diag['mismatches'] ?? null) ? $diag['mismatches'] : [] as $row) {
+            if (is_array($row)) {
+                $item_ids[] = (int) ($row['order_item_id'] ?? 0);
+            }
+        }
+        $this->assertContains(3303, $item_ids);
+        $this->assertSame('', (string) ($diag['year_scope_note'] ?? ''));
+
+        $applied = $service->runSafeFix($filters);
+        $this->assertSame(1, (int) ($applied['fixed_missing_in_rosters'] ?? 0));
+        $this->assertSame('', (string) ($applied['year_scope_note'] ?? ''));
+        $this->assertNotEmpty($builder->calls);
+        $this->assertSame(3003, (int) $builder->calls[0][0]);
+        $this->assertNotEmpty($db->rosterInsertsForOrder(3003));
+        $this->assertSame([], $db->rosterInsertsForOrder(2002));
+        $this->assertSame([], $db->metaItemIds());
+        $this->assertFalse($db->hasPlaceholderRosterInsert());
+
+        $this->installPastSeasonMissingRoster();
+        $builder = new FixIssuesSafeScopeBuilder($GLOBALS['wpdb'], 3303);
+        $GLOBALS['intersoccer_rr_test_roster_builder'] = $builder;
+        $scope = ['order_id' => '3003'];
+        if (!$omit_year) {
+            $scope['year'] = $year;
+        }
+        $preview = intersoccer_rr_tool_fix_issues(true, $scope);
+        $this->assertStringContainsString('Roster rows to insert: 1', (string) ($preview['summary'] ?? ''));
+        $this->assertStringNotContainsString('does not match the selected year', (string) ($preview['summary'] ?? ''));
+        $this->assertContains('diag:3303', $this->rowIds($preview));
+        $this->assertNotContains('diag:502', $this->rowIds($preview));
+        $this->assertSame([], $GLOBALS['wpdb']->rosterInsertsForOrder(3003));
+
+        $tool = intersoccer_rr_tool_fix_issues(false, $scope);
+        $this->assertStringContainsString('Roster rows to insert: 1', (string) ($tool['summary'] ?? ''));
+        $this->assertSame(1, (int) ($tool['counts']['fixed_missing_in_rosters'] ?? 0));
+        $this->assertNotEmpty($GLOBALS['wpdb']->rosterInsertsForOrder(3003));
+        $this->assertSame([], $GLOBALS['wpdb']->rosterInsertsForOrder(2002));
+        $this->assertSame([], $GLOBALS['wpdb']->metaItemIds());
+    }
+
+    /**
+     * A selected year that misses the order must be explained, and Apply must not write.
+     *
+     * @dataProvider mismatchedYearProvider
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('mismatchedYearProvider')]
+    public function test_selected_year_mismatch_is_explained_and_writes_nothing(string $year): void {
+        $db = $this->installPastSeasonMissingRoster();
+        $builder = new FixIssuesSafeScopeBuilder($db, 3303);
+        $GLOBALS['intersoccer_rr_test_roster_builder'] = $builder;
+        $expected = sprintf(
+            'Order 3003 does not match the selected year (%d); nothing was changed.',
+            (int) $year
+        );
+        $scope = ['year' => $year, 'order_id' => '3003'];
+
+        $preview = intersoccer_rr_tool_fix_issues(true, $scope);
+        $preview_summary = (string) ($preview['summary'] ?? '');
+        $this->assertStringContainsString($expected, $preview_summary);
+        $this->assertNotSame(
+            'Roster rows to insert: 0. Order-line details to fill in: 0. Roster rows to set aside: 0. This repair has no rollback. Nothing was written.',
+            $preview_summary
+        );
+        $this->assertSame([], $db->rosterInsertsForOrder(3003));
+        $this->assertSame([], $db->metaItemIds());
+
+        $applied = intersoccer_rr_tool_fix_issues(false, $scope);
+        $applied_summary = (string) ($applied['summary'] ?? '');
+        $this->assertStringContainsString($expected, $applied_summary);
+        $this->assertNotSame(
+            'Roster rows to insert: 0. Order-line details to fill in: 0. Roster rows to set aside: 0. This repair has no rollback.',
+            $applied_summary
+        );
+        $this->assertSame([], $builder->calls);
+        $this->assertSame([], $db->rosterInsertsForOrder(3003));
+        $this->assertSame([], $db->rosterInsertsForOrder(2002));
+        $this->assertSame([], $db->metaItemIds());
+        $this->assertSame(0, (int) ($applied['counts']['changed'] ?? -1));
+    }
+
+    /**
+     * @return array<string,array{0:mixed,1:bool}>
+     */
+    public static function blankYearOrderScopeProvider(): array {
+        return [
+            'empty string' => ['', false],
+            'integer zero' => [0, false],
+            'string zero' => ['0', false],
+            'missing year' => [null, true],
+        ];
+    }
+
+    /**
+     * @return array<string,array{0:string}>
+     */
+    public static function mismatchedYearProvider(): array {
+        return [
+            'current year' => [(string) date('Y')],
+            'other year' => ['2001'],
+        ];
+    }
+
     private function serviceWithLogger(): ReportsRostersDiagnosticsService {
         $service = new ReportsRostersDiagnosticsService();
         if (!class_exists(Logger::class)) {
@@ -248,16 +369,37 @@ class FixIssuesSafeScopeTest extends TestCase {
         return $db;
     }
 
-    private function bootOrders(FixIssuesSafeScopeWpdb $db): void {
+    /**
+     * @param array<int,string> $dates_by_order
+     */
+    private function bootOrders(FixIssuesSafeScopeWpdb $db, array $dates_by_order = []): void {
         $GLOBALS['wpdb'] = $db;
-        $year = (string) date('Y');
-        $GLOBALS['intersoccer_test_wc_get_order_callback'] = static function ($order_id) use ($year) {
+        $default = date('Y') . '-06-01 10:00:00';
+        $GLOBALS['intersoccer_test_wc_get_order_callback'] = static function ($order_id) use ($dates_by_order, $default) {
             $order_id = (int) $order_id;
+            if (isset($dates_by_order[$order_id])) {
+                return new FixIssuesSafeScopeOrder('completed', $dates_by_order[$order_id]);
+            }
             if (!in_array($order_id, [1001, 2002], true)) {
                 return false;
             }
-            return new FixIssuesSafeScopeOrder('completed', $year . '-06-01 10:00:00');
+            return new FixIssuesSafeScopeOrder('completed', $default);
         };
+    }
+
+    private function installPastSeasonMissingRoster(): FixIssuesSafeScopeWpdb {
+        $db = new FixIssuesSafeScopeWpdb();
+        $past = (string) ((int) date('Y') - 1);
+        $past_order = $this->wooRow(3303, 3003);
+        $past_order['season'] = 'Summer ' . $past;
+        $db->wooByItem[3303] = $past_order;
+        $db->wooByItem[502] = $this->wooRow(502, 2002);
+        $db->rosterRows[] = $this->rosterRow(502, 2002);
+        $this->bootOrders($db, [
+            3003 => $past . '-06-01 10:00:00',
+            2002 => date('Y') . '-06-01 10:00:00',
+        ]);
+        return $db;
     }
 
     /**

@@ -52,6 +52,18 @@ class ReportsRostersDiagnosticsService {
     private $safe_fix_messages = [];
 
     /**
+     * Year-filter decisions for the current order-scoped pass.
+     *
+     * @var int
+     */
+    private $year_filter_kept = 0;
+
+    /**
+     * @var int
+     */
+    private $year_filter_dropped = 0;
+
+    /**
      * Sync queue compares only completed orders by default (matches roster build scope).
      */
     private const DEFAULT_ORDER_STATUSES = [
@@ -91,10 +103,12 @@ class ReportsRostersDiagnosticsService {
      */
     public function runDiagnostics(array $filters): array {
         $filters = $this->sanitizeFilters($filters);
+        $this->resetYearFilterStats();
         $started = microtime(true);
 
         $woo_rows = $this->fetchWooRows($filters);
         $roster_rows = $this->fetchRosterRows($filters);
+        $year_scope_note = $this->yearScopeMismatchNote($filters);
 
         $woo_map = [];
         foreach ($woo_rows as $row) {
@@ -170,6 +184,7 @@ class ReportsRostersDiagnosticsService {
 
         return [
             'filters' => $filters,
+            'year_scope_note' => $year_scope_note,
             'summary' => [
                 'woo_rows' => count($woo_map),
                 'roster_rows' => count($roster_map),
@@ -215,11 +230,13 @@ class ReportsRostersDiagnosticsService {
      * @return array<string,mixed>
      */
     private function executeSafeFix(array $filters): array {
+        $this->resetYearFilterStats();
         $started = microtime(true);
         $run_id = 'safefix_' . gmdate('Ymd_His') . '_' . wp_generate_password(6, false, false);
 
         $woo_rows = $this->fetchWooRows($filters);
         $roster_rows = $this->fetchRosterRows($filters);
+        $year_scope_note = $this->yearScopeMismatchNote($filters);
 
         $woo_map = [];
         foreach ($woo_rows as $row) {
@@ -251,6 +268,7 @@ class ReportsRostersDiagnosticsService {
         $results = [
             'run_id' => $run_id,
             'filters' => $filters,
+            'year_scope_note' => $year_scope_note,
             'fixed_missing_in_rosters' => 0,
             'fixed_missing_in_woo_meta' => 0,
             'quarantined_missing_in_woo' => 0,
@@ -259,6 +277,12 @@ class ReportsRostersDiagnosticsService {
             'fallback_reasons' => [],
             'scope_refusals' => [],
         ];
+
+        if ($year_scope_note !== '') {
+            $results['message'] = $year_scope_note;
+            $results['elapsed_ms'] = (int) round((microtime(true) - $started) * 1000);
+            return $results;
+        }
 
         foreach ($all_ids as $order_item_id) {
             $woo = $woo_map[$order_item_id] ?? null;
@@ -930,14 +954,105 @@ class ReportsRostersDiagnosticsService {
     }
 
     /**
+     * @param mixed $year
+     */
+    private function yearValueIsBlank($year): bool {
+        if ($year === null || $year === false) {
+            return true;
+        }
+        if (is_string($year)) {
+            $trimmed = trim($year);
+            return $trimmed === '' || $trimmed === '0';
+        }
+        if (is_int($year) || is_float($year)) {
+            return (int) $year === 0;
+        }
+        return false;
+    }
+
+    /**
+     * @param array<string,mixed> $filters
+     */
+    private function shouldSkipYearFilter(array $filters): bool {
+        return !empty($filters['skip_year_filter']);
+    }
+
+    private function resetYearFilterStats(): void {
+        $this->year_filter_kept = 0;
+        $this->year_filter_dropped = 0;
+    }
+
+    private function recordYearFilterDecision(bool $matches): bool {
+        if ($matches) {
+            $this->year_filter_kept++;
+        } else {
+            $this->year_filter_dropped++;
+        }
+        return $matches;
+    }
+
+    /**
+     * Order-scoped run with a real year that kept no rows.
+     *
+     * @param array<string,mixed> $filters
+     */
+    private function yearScopeMismatchNote(array $filters): string {
+        if ($this->shouldSkipYearFilter($filters)) {
+            return '';
+        }
+        $order_id = (int) ($filters['order_id'] ?? 0);
+        $year = (int) ($filters['year'] ?? 0);
+        if ($order_id <= 0 || $year <= 2000 || $year > 2100) {
+            return '';
+        }
+        if ($this->year_filter_kept > 0) {
+            return '';
+        }
+        if ($this->year_filter_dropped <= 0 && !$this->orderDateOutsideSelectedYear($order_id, $year)) {
+            return '';
+        }
+
+        return sprintf(
+            /* translators: 1: order ID, 2: selected year */
+            __('Order %1$d does not match the selected year (%2$d); nothing was changed.', 'intersoccer-reports-rosters'),
+            $order_id,
+            $year
+        );
+    }
+
+    private function orderDateOutsideSelectedYear(int $order_id, int $year): bool {
+        if ($order_id <= 0 || $year <= 0 || !function_exists('wc_get_order')) {
+            return false;
+        }
+        $order = wc_get_order($order_id);
+        if (!$order || !is_object($order) || !method_exists($order, 'get_date_created')) {
+            return false;
+        }
+        $created = $order->get_date_created();
+        if (!$created || !is_object($created) || !method_exists($created, 'date')) {
+            return false;
+        }
+        $parsed = strtotime((string) $created->date('Y-m-d H:i:s'));
+        if ($parsed === false) {
+            return false;
+        }
+        return (int) date('Y', $parsed) !== $year;
+    }
+
+    /**
      * @param array $filters
      * @return array
      */
     private function sanitizeFilters(array $filters): array {
-        $year = isset($filters['year']) ? (int) $filters['year'] : (int) date('Y');
+        $order_id = isset($filters['order_id']) ? (int) $filters['order_id'] : 0;
+        $year_was_blank = !empty($filters['skip_year_filter'])
+            || !array_key_exists('year', $filters)
+            || $this->yearValueIsBlank($filters['year']);
+        $year = array_key_exists('year', $filters) ? (int) $filters['year'] : (int) date('Y');
         if ($year <= 2000 || $year > 2100) {
             $year = (int) date('Y');
         }
+        $skip_year_filter = $order_id > 0 && $year_was_blank;
 
         $activity_raw = isset($filters['activity_type']) ? sanitize_text_field((string) $filters['activity_type']) : 'All';
         $activity_lower = strtolower($activity_raw);
@@ -975,7 +1090,8 @@ class ReportsRostersDiagnosticsService {
             'exclude_buyclub' => !empty($filters['exclude_buyclub']),
             'limit' => $limit,
             'offset' => $offset,
-            'order_id' => isset($filters['order_id']) ? (int) $filters['order_id'] : 0,
+            'order_id' => $order_id,
+            'skip_year_filter' => $skip_year_filter,
             'order_item_id' => isset($filters['order_item_id']) ? (int) $filters['order_item_id'] : 0,
             'order_statuses' => $this->sanitizeOrderStatuses($filters['order_statuses'] ?? null),
             'reason_filter' => $reason_filter,
@@ -1081,7 +1197,8 @@ class ReportsRostersDiagnosticsService {
             $row['order_status'] = (string) ($meta['status'] ?? '');
             $row['order_date'] = (string) ($meta['date'] ?? '');
 
-            if (!$this->wooRowMatchesYear($row, (int) $filters['year'], $meta['date'] ?? '')) {
+            if (!$this->shouldSkipYearFilter($filters)
+                && !$this->recordYearFilterDecision($this->wooRowMatchesYear($row, (int) $filters['year'], (string) ($meta['date'] ?? '')))) {
                 continue;
             }
 
@@ -2047,7 +2164,8 @@ class ReportsRostersDiagnosticsService {
             if (!$this->matchesRosterActivityTypeFilter($row, (string) $filters['activity_type'])) {
                 continue;
             }
-            if (!$this->rosterMatchesYear($row, $year)) {
+            if (!$this->shouldSkipYearFilter($filters)
+                && !$this->recordYearFilterDecision($this->rosterMatchesYear($row, $year))) {
                 continue;
             }
             if (!empty($filters['season_type']) && function_exists('intersoccer_extract_season_type')) {
@@ -2810,9 +2928,12 @@ class ReportsRostersDiagnosticsService {
         if (is_array($roster_row) && !empty($roster_row['season'])) {
             $woo['season'] = (string) $roster_row['season'];
         }
-        $year_ok = $this->wooRowMatchesYear($woo, $year, $order_date);
-        if (!$year_ok && is_array($roster_row) && $this->rosterMatchesYear($roster_row, $year)) {
-            $year_ok = true;
+        $year_ok = $this->shouldSkipYearFilter($filters);
+        if (!$year_ok) {
+            $year_ok = $this->wooRowMatchesYear($woo, $year, $order_date);
+            if (!$year_ok && is_array($roster_row) && $this->rosterMatchesYear($roster_row, $year)) {
+                $year_ok = true;
+            }
         }
         if (!$year_ok) {
             return null;
@@ -2861,9 +2982,12 @@ class ReportsRostersDiagnosticsService {
 
         $order_date = (string) ($order_meta[$order_id]['date'] ?? '');
         $year = (int) ($filters['year'] ?? (int) date('Y'));
-        $year_ok = $this->rosterMatchesYear($row, $year);
-        if (!$year_ok && is_array($woo_row)) {
-            $year_ok = $this->wooRowMatchesYear($woo_row, $year, $order_date);
+        $year_ok = $this->shouldSkipYearFilter($filters);
+        if (!$year_ok) {
+            $year_ok = $this->rosterMatchesYear($row, $year);
+            if (!$year_ok && is_array($woo_row)) {
+                $year_ok = $this->wooRowMatchesYear($woo_row, $year, $order_date);
+            }
         }
         if (!$year_ok) {
             return null;
@@ -3132,7 +3256,8 @@ class ReportsRostersDiagnosticsService {
         }
 
         $order_date = (string) ($order_meta[$order_id]['date'] ?? '');
-        if (!$this->wooRowMatchesYear($woo_row, (int) ($filters['year'] ?? (int) date('Y')), $order_date)) {
+        if (!$this->shouldSkipYearFilter($filters)
+            && !$this->wooRowMatchesYear($woo_row, (int) ($filters['year'] ?? (int) date('Y')), $order_date)) {
             return [
                 'cause' => 'woo_year_scope_miss',
                 'order_date' => $order_date,

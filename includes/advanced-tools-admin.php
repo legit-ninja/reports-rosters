@@ -1331,6 +1331,19 @@ if (!function_exists('intersoccer_rr_tool_fix_issues_append_notes')) {
     }
 }
 
+if (!function_exists('intersoccer_rr_tool_fix_issues_append_year_note')) {
+    /**
+     * @param string $year_note Admin sentence when the order is outside the selected year.
+     */
+    function intersoccer_rr_tool_fix_issues_append_year_note(string $summary, string $year_note): string {
+        $year_note = trim($year_note);
+        if ($year_note === '' || strpos($summary, $year_note) !== false) {
+            return $summary;
+        }
+        return trim($summary . ' ' . $year_note);
+    }
+}
+
 if (!function_exists('intersoccer_rr_tool_fix_issues')) {
     function intersoccer_rr_tool_fix_issues(bool $dry_run, array $scope): array {
         $year_error = intersoccer_rr_tool_fix_issues_year_error($scope);
@@ -1353,6 +1366,7 @@ if (!function_exists('intersoccer_rr_tool_fix_issues')) {
         }
         $diagnostics = $service->runDiagnostics($filters);
         $diagnostics = is_array($diagnostics) ? $diagnostics : [];
+        $year_note = trim((string) ($diagnostics['year_scope_note'] ?? ''));
         $projected = intersoccer_rr_tool_fix_issues_counts_from_diagnostics($diagnostics);
         $projected_total = (int) $projected['fixed_missing_in_rosters'] + (int) $projected['fixed_missing_in_woo_meta'] + (int) $projected['quarantined_missing_in_woo'];
         if ($projected_total > (int) INTERSOCCER_RR_REPAIR_BACKUP_ROW_CAP) {
@@ -1394,7 +1408,10 @@ if (!function_exists('intersoccer_rr_tool_fix_issues')) {
         }
         if ($dry_run) {
             return [
-                'summary' => intersoccer_rr_tool_fix_issues_summary($projected, true),
+                'summary' => intersoccer_rr_tool_fix_issues_append_year_note(
+                    intersoccer_rr_tool_fix_issues_summary($projected, true),
+                    $year_note
+                ),
                 'counts' => [
                     'changed' => $projected_total,
                     'added' => 0,
@@ -1412,6 +1429,10 @@ if (!function_exists('intersoccer_rr_tool_fix_issues')) {
         }
         $raw = $service->runSafeFix($filters);
         $raw = is_array($raw) ? $raw : [];
+        $apply_note = trim((string) ($raw['year_scope_note'] ?? ''));
+        if ($apply_note === '') {
+            $apply_note = $year_note;
+        }
         $applied = [
             'fixed_missing_in_rosters' => (int) ($raw['fixed_missing_in_rosters'] ?? 0),
             'fixed_missing_in_woo_meta' => (int) ($raw['fixed_missing_in_woo_meta'] ?? 0),
@@ -1419,9 +1440,12 @@ if (!function_exists('intersoccer_rr_tool_fix_issues')) {
         ];
         $applied_total = $applied['fixed_missing_in_rosters'] + $applied['fixed_missing_in_woo_meta'] + $applied['quarantined_missing_in_woo'];
         return [
-            'summary' => intersoccer_rr_tool_fix_issues_append_notes(
-                intersoccer_rr_tool_fix_issues_summary($applied, false),
-                $raw
+            'summary' => intersoccer_rr_tool_fix_issues_append_year_note(
+                intersoccer_rr_tool_fix_issues_append_notes(
+                    intersoccer_rr_tool_fix_issues_summary($applied, false),
+                    $raw
+                ),
+                $apply_note
             ),
             'counts' => [
                 'changed' => $applied_total,
