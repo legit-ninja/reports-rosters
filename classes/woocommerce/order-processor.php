@@ -122,6 +122,9 @@ class OrderProcessor {
                     'validate_data'  => true,
                     'skip_duplicates' => true,
                     'update_existing' => true,
+                    // Paid lines are always rostered. Age-group rejection is skipped the same
+                    // way Reconcile skips it; buildRosterData flags under-min rows.
+                    'skip_age_group_validation' => true,
                 ]
             );
 
