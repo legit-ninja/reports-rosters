@@ -32,6 +32,8 @@ trait MovePlayersTestIsolationTrait {
         $intersoccer_test_wc_get_product_callback = null;
         $intersoccer_test_product_type_safe_callback = null;
         $intersoccer_test_get_product_type_callback = null;
+        global $intersoccer_test_get_product_season_callback;
+        $intersoccer_test_get_product_season_callback = null;
         $intersoccer_test_post_status_map = [];
         $intersoccer_test_wc_get_order_callback = null;
         $intersoccer_test_order_notes = [];
@@ -59,7 +61,8 @@ trait MovePlayersTestIsolationTrait {
             $GLOBALS['intersoccer_test_simulate_wc_order_save_moved_item_id'],
             $GLOBALS['intersoccer_test_simulate_wc_order_save_add_sibling_meta'],
             $GLOBALS['intersoccer_test_wc_update_order_item_meta_call_counts'],
-            $GLOBALS['intersoccer_test_wc_delete_order_item_meta_call_counts']
+            $GLOBALS['intersoccer_test_wc_delete_order_item_meta_call_counts'],
+            $GLOBALS['intersoccer_rr_test_log_order_item_meta_writes']
         );
         $GLOBALS['intersoccer_test_term_def_request_cache'] = [];
         if (function_exists('intersoccer_reset_term_def_request_cache')) {

@@ -7,6 +7,8 @@
 
 defined('ABSPATH') or die('Restricted access');
 
+require_once __DIR__ . '/reconcile-orders-flags.php';
+
 if (!defined('WP_CLI') || !WP_CLI) {
     return;
 }
@@ -86,12 +88,19 @@ final class Intersoccer_Rr_Wp_Cli {
      * [--dry-run]
      * : List rows whose season/signature would change; zero writes.
      *
-     * [--no-product-siblings]
-     * : With --orders, do not also update other roster rows of the same products.
+     * [--product-siblings]
+     * : With --orders, also update other roster rows of the same products. On by default.
+     * Turn off with --no-product-siblings.
+     *
+     * [--no-product-siblings[=<value>]]
+     * : Opt out of product siblings. The bare flag is the form to use.
+     * =1, =true, =yes, and =on also turn siblings off.
+     * =0, =false, =no, and =off leave them on. Any other value turns them off.
      *
      * ## EXAMPLES
      *
      *     wp intersoccer-rr reconcile-orders --orders=101,102 --dry-run
+     *     wp intersoccer-rr reconcile-orders --orders=101 --no-product-siblings
      *     wp intersoccer-rr reconcile-orders --products=4242
      *     wp intersoccer-rr reconcile-orders --all-season-renames --dry-run
      *
@@ -116,7 +125,6 @@ final class Intersoccer_Rr_Wp_Cli {
         $order_ids = isset($assoc_args['orders']) ? (string) $assoc_args['orders'] : '';
         $product_ids = isset($assoc_args['products']) ? (string) $assoc_args['products'] : '';
         $dry_run = \WP_CLI\Utils\get_flag_value($assoc_args, 'dry-run', false) === true;
-        $no_siblings = \WP_CLI\Utils\get_flag_value($assoc_args, 'no-product-siblings', false) === true;
 
         $all_renames = \WP_CLI\Utils\get_flag_value($assoc_args, 'all-season-renames', false) === true;
 
@@ -126,7 +134,7 @@ final class Intersoccer_Rr_Wp_Cli {
         if (!$all_renames && $order_ids === '' && $product_ids === '') {
             \WP_CLI::error(
                 "Nothing to reconcile. Usage:\n"
-                . "  wp intersoccer-rr reconcile-orders --orders=<ids> [--dry-run]\n"
+                . "  wp intersoccer-rr reconcile-orders --orders=<ids> [--dry-run] [--no-product-siblings]\n"
                 . "  wp intersoccer-rr reconcile-orders --products=<ids> [--dry-run]\n"
                 . "  wp intersoccer-rr reconcile-orders --all-season-renames [--dry-run]"
             );
@@ -143,7 +151,7 @@ final class Intersoccer_Rr_Wp_Cli {
         $options = [
             'order_ids' => $order_ids,
             'product_ids' => $product_ids,
-            'include_product_siblings' => $product_ids === '' ? !$no_siblings : false,
+            'include_product_siblings' => intersoccer_rr_cli_include_product_siblings($product_ids, $assoc_args),
             'delete_obsolete' => false,
             'dry_run' => $dry_run,
             'skip_order_sync' => $dry_run,

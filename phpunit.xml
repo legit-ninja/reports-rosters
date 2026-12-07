@@ -81,6 +81,7 @@
             <file>tests/Reports/ProgramYearFilterTest.php</file>
             <file>tests/Reports/SeasonRenameSignatureReconcileTest.php</file>
             <file>tests/Reports/ReconcileOrdersCliLoadingTest.php</file>
+            <file>tests/Reports/ReconcileOrdersCliSiblingsFlagTest.php</file>
             <file>tests/Reports/SeasonRenameReconcileAdminTest.php</file>
             <file>tests/Reports/AdvancedToolsContractTest.php</file>
             <file>tests/Reports/AdvancedToolsRepairTest.php</file>
@@ -125,6 +126,7 @@
             <file>tests/Reports/PaTwinOrderMetaReadersTest.php</file>
             <file>tests/Services/RosterBuilderSingleDayTest.php</file>
             <file>tests/Services/RosterBuilderParseDates158Test.php</file>
+            <file>tests/Services/RosterBuilderHookAgeAtStartTest.php</file>
             <file>tests/Data/Models/PlayerAgeGroupParserTest.php</file>
             <file>tests/Data/Models/RosterActivityTypeTest.php</file>
             <file>tests/Unit/RosterEditorActivityTypeOptionsTest.php</file>
@@ -174,6 +176,8 @@
             <file>tests/Legacy/MovePlayersCanonicalGirlsOnlyMoveTest.php</file>
             <file>tests/Legacy/MovePlayersCanonicalOrderMetaMoveTest.php</file>
             <file>tests/Legacy/MovePlayersFrDeQaFixesTest.php</file>
+            <file>tests/Legacy/MovePlayersRr161MoveMetaIdTest.php</file>
+            <file>tests/Legacy/MovePlayersRr190DestinationPaKeysTest.php</file>
             <file>tests/Legacy/MovePlayersOrderLanguageMoveTest.php</file>
             <file>tests/Services/RosterBuilderMigrationBlankFillTest.php</file>
             <file>tests/Services/RosterBuilderParentNameFallbackTest.php</file>
