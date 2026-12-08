@@ -22,6 +22,13 @@ class OrderFinancialAttributionService {
     public const META_ORDER_ATTRIBUTION_AT = '_intersoccer_financial_attribution_at';
     public const META_ORDER_DISCOUNT_SUMMARY = '_intersoccer_order_discount_summary';
     public const META_ATTRIBUTION_SKIPPED = '_intersoccer_attribution_skipped';
+    /**
+     * Order meta: basis of the stored _intersoccer_item_refund values. Written only
+     * when refund attribution rebuilds them from the WooCommerce refund records.
+     * Absent = an older stored value (possibly doubled or tax-inclusive).
+     */
+    public const META_REFUND_ATTRIBUTION_BASIS = '_intersoccer_refund_attribution_basis';
+    public const REFUND_ATTRIBUTION_BASIS = 'ex_tax_v2';
 
     public const SKIP_REASON_NO_LINE_ITEMS = 'no_line_items';
     public const SKIP_REASON_NO_ATTRIBUTABLE_ITEMS = 'no_attributable_items';
@@ -367,7 +374,7 @@ class OrderFinancialAttributionService {
      * Idempotent and keyed by WooCommerce refund ID. Whenever this runs on an
      * order that has WooCommerce refund records, _intersoccer_item_refund on each
      * product line is rebuilt from those records (tax-exclusive basis, see
-     * allocateSingleRefundToItems), and every one of those refund IDs is recorded
+     * allocateRefundToLines, the same allocation the Booking Report uses), and every one of those refund IDs is recorded
      * in the order's refund-ID record (_intersoccer_refund_attribution_map).
      * Running it any number of times for the same refunds gives the same stored
      * value; a new refund adds exactly one entry; a deleted refund drops out.
@@ -404,11 +411,12 @@ class OrderFinancialAttributionService {
         if (!empty($refunds_by_id)) {
             $wc_by_refund = [];
             foreach ($refunds_by_id as $refund_id => $refund_obj) {
-                $wc_by_refund[(int) $refund_id] = $this->allocateSingleRefundToItems($refund_obj, $line_items);
+                $wc_by_refund[(int) $refund_id] = $this->allocateRefundToLines($refund_obj, $line_items);
             }
 
             $this->writeRefundAttributionMap($order, $wc_by_refund);
             $this->persistItemRefundTotals($line_items, $this->sumRefundAllocations($wc_by_refund));
+            $order->update_meta_data(self::META_REFUND_ATTRIBUTION_BASIS, self::REFUND_ATTRIBUTION_BASIS);
         }
 
         $order->update_meta_data(self::META_ORDER_ATTRIBUTION_AT, current_time('mysql'));
@@ -416,112 +424,6 @@ class OrderFinancialAttributionService {
         $order->save_meta_data();
 
         return true;
-    }
-
-    /**
-     * Per-line allocation of one refund, on the tax-exclusive basis.
-     *
-     * Mirrors the tax basis rule used by computeItemRefundsForOrder on the
-     * Booking Report read-side branch: Final Price comes from the WooCommerce
-     * line total, which excludes tax, so refunds are stored excluding tax.
-     * - Refund lines that name a product line (via _refunded_item_id) go to that
-     *   line with their own line total (excluding tax). The tax inside the refund
-     *   is the refund line's own tax when recorded, otherwise the original line's
-     *   tax ratio applied to the refunded amount.
-     * - Whatever is left of the refund total (which includes tax) after the linked
-     *   lines (amount plus their tax) is an unlinked remainder. It is split across
-     *   the product lines by line total, and each share is scaled down to its
-     *   tax-exclusive part with that line's tax ratio.
-     *
-     * @param object $refund
-     * @return array<int,float>
-     */
-    private function allocateSingleRefundToItems($refund, array $line_items): array {
-        $linked = [];
-        $linked_sum = 0.0;
-        $linked_incl_sum = 0.0;
-        $refund_items = $refund->get_items('line_item');
-
-        if (!empty($refund_items)) {
-            foreach ($refund_items as $refund_item) {
-                if (!is_object($refund_item) || !method_exists($refund_item, 'get_meta')) {
-                    continue;
-                }
-
-                $original_item_id = (int) $refund_item->get_meta('_refunded_item_id', true);
-                if ($original_item_id <= 0 || !isset($line_items[$original_item_id])) {
-                    continue;
-                }
-
-                $amount = abs((float) $refund_item->get_total());
-                if ($amount <= 0) {
-                    continue;
-                }
-
-                $tax = $this->getRecordedItemTax($refund_item);
-                if ($tax === null || $tax <= 0.0) {
-                    // No tax recorded on the refund line: use the original line's tax ratio.
-                    $tax = $amount * $this->getLineTaxRatio($line_items[$original_item_id]);
-                }
-
-                if (!isset($linked[$original_item_id])) {
-                    $linked[$original_item_id] = 0.0;
-                }
-                $linked[$original_item_id] += $amount;
-                $linked_sum += $amount;
-                $linked_incl_sum += $amount + $tax;
-            }
-        }
-
-        // The refund total (amount refunded) includes tax.
-        $refund_total = abs((float) $refund->get_total());
-        if ($refund_total <= 0.0) {
-            // No usable refund total: keep whatever the refund lines name.
-            $refund_total = $linked_incl_sum;
-        }
-
-        if ($linked_sum > $refund_total + 0.005 && $linked_sum > 0.0) {
-            // Linked line amounts (excluding tax) add up to more than the refund
-            // itself: scale them down so this refund is never counted for more
-            // than its own total.
-            $scale = $refund_total / $linked_sum;
-            foreach ($linked as $item_id => $amount) {
-                $linked[$item_id] = $amount * $scale;
-            }
-            $linked_sum = $refund_total;
-        }
-        if ($linked_incl_sum > $refund_total) {
-            // Tax-inclusive linked amount above the refund total (for example the
-            // tax was estimated): cap it, but keep the excluding-tax amounts.
-            $linked_incl_sum = $refund_total;
-        }
-
-        $allocations = [];
-        foreach ($linked as $item_id => $amount) {
-            $allocations[(int) $item_id] = $amount;
-        }
-
-        // Anything on the refund that no product line names (an order-level
-        // amount, or lines without a link) is split by line total, then each
-        // line's share is put on the tax-exclusive basis.
-        $remainder = round($refund_total - $linked_incl_sum, 2);
-        if ($remainder > 0.005) {
-            foreach ($this->buildProportionalAllocations($line_items, $remainder, 'line_total') as $item_id => $amount) {
-                $item_id = (int) $item_id;
-                $allocations[$item_id] = ($allocations[$item_id] ?? 0.0)
-                    + $amount / (1.0 + $this->getLineTaxRatio($line_items[$item_id]));
-            }
-        }
-
-        foreach ($allocations as $item_id => $amount) {
-            if ($amount <= 0) {
-                unset($allocations[$item_id]);
-                continue;
-            }
-            $allocations[$item_id] = round((float) $amount, 2);
-        }
-
-        return $allocations;
     }
 
     /**
@@ -621,16 +523,21 @@ class OrderFinancialAttributionService {
             return false;
         }
 
-        foreach ($this->getProductLineItems($order) as $item_id => $item) {
-            wc_delete_order_item_meta($item_id, self::META_ITEM_REFUND);
-        }
+        // Clear stored refund values only when the order has WooCommerce refund
+        // records to rebuild them from. Without records, the stored values are
+        // the only refund figure there is, so they are left alone.
+        if (!empty($this->collectRefundsById($order))) {
+            foreach ($this->getProductLineItems($order) as $item_id => $item) {
+                wc_delete_order_item_meta($item_id, self::META_ITEM_REFUND);
+            }
 
-        // Drop the refund-ID record too, so the loop below rebuilds it from the
-        // WooCommerce refund records instead of restoring an old legacy baseline.
-        if (method_exists($order, 'delete_meta_data')) {
-            $order->delete_meta_data(self::META_REFUND_ATTRIBUTION_MAP);
-        } else {
-            $order->update_meta_data(self::META_REFUND_ATTRIBUTION_MAP, '');
+            // Drop the refund-ID record too, so the loop below rebuilds it from the
+            // WooCommerce refund records instead of restoring an old legacy baseline.
+            if (method_exists($order, 'delete_meta_data')) {
+                $order->delete_meta_data(self::META_REFUND_ATTRIBUTION_MAP);
+            } else {
+                $order->update_meta_data(self::META_REFUND_ATTRIBUTION_MAP, '');
+            }
         }
 
         if (!$this->attributeOrderDiscounts($order, true)) {
@@ -1555,10 +1462,19 @@ class OrderFinancialAttributionService {
 
         $allocations = [];
         $allocated_total = 0.0;
-        $item_ids = array_keys($line_items);
-        $last_item_id = (int) end($item_ids);
+        // The rounding remainder goes to the last line that has a weight, so a
+        // zero-total line never gets a share.
+        $last_item_id = 0;
+        foreach ($weights as $item_id => $weight) {
+            if ($weight > 0.0) {
+                $last_item_id = (int) $item_id;
+            }
+        }
 
         foreach ($line_items as $item_id => $item) {
+            if ($weights[$item_id] <= 0.0) {
+                continue;
+            }
             $share = ($weights[$item_id] / $total_weight) * $amount;
             if ((int) $item_id === $last_item_id) {
                 $share = $amount - $allocated_total;

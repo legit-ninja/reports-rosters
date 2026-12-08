@@ -225,6 +225,72 @@ class RefundAttributionIdempotentTest extends TestCase {
         $this->assertEquals(60.0, $this->stored(8001));
         $this->assertEquals(30.0, $this->stored(8002));
     }
+
+    /** Write side and Booking Report read side share one allocation: same cents on every line. */
+    public function test_write_side_matches_read_side_allocation(): void {
+        $order = new FakeOrder(810);
+        foreach ([8101, 8102, 8103] as $id) {
+            $order->addLine(new FakeLineItem($id, ['subtotal' => 100.0, 'total' => 100.0], ['_line_tax' => '8.10']));
+        }
+        ReportAccuracyStore::addOrder($order);
+        $linked = new FakeRefund(81001, 21.62, [new FakeRefundLine(8102, -20.0, 1.62)]);
+        $order_level = new FakeRefund(81002, 100.0, []);
+        $order->addRefund($linked)->addRefund($order_level);
+
+        $this->service->attributeOrderRefunds($order, $linked);
+        $this->service->attributeOrderRefunds($order, $order_level);
+
+        $read = $this->service->computeItemRefundsForOrder($order);
+        foreach ([8101, 8102, 8103] as $id) {
+            $this->assertSame(round((float) ($read[$id] ?? 0.0), 2), round($this->stored($id), 2), 'line ' . $id);
+        }
+        // 20 linked + 100 / 1.081 = 92.51 (largest remainder), so 112.51 in total.
+        $this->assertSame(112.51, round($this->stored(8101) + $this->stored(8102) + $this->stored(8103), 2));
+    }
+
+    /** Refund attribution marks the order with the tax-exclusive basis flag. */
+    public function test_basis_flag_written_with_refund_attribution(): void {
+        $order = $this->orderWithTwoLines(820, 8201, 8202);
+        $this->assertSame('', (string) $order->get_meta(Attr::META_REFUND_ATTRIBUTION_BASIS, true));
+        $refund = new FakeRefund(82001, 30.0, [new FakeRefundLine(8201, -30.0)]);
+        $order->addRefund($refund);
+
+        $this->service->attributeOrderRefunds($order, $refund);
+
+        $this->assertSame(Attr::REFUND_ATTRIBUTION_BASIS, $order->get_meta(Attr::META_REFUND_ATTRIBUTION_BASIS, true));
+        $this->assertSame('ex_tax_v2', Attr::REFUND_ATTRIBUTION_BASIS);
+    }
+
+    /** Reattribution keeps stored refund values when the order has no refund records. */
+    public function test_reattribution_without_refund_records_keeps_stored_values(): void {
+        $order = $this->orderWithTwoLines(830, 8301, 8302);
+        ReportAccuracyStore::setItemMeta(8301, Attr::META_ITEM_REFUND, 45.0, false);
+        $order->setMeta(Attr::META_REFUND_ATTRIBUTION_MAP, ['refunds' => [83001 => [8301 => 45.0]]]);
+
+        $this->service->reattributeFullOrder($order);
+
+        $this->assertEquals(45.0, $this->stored(8301));
+        $this->assertSame(['refunds' => [83001 => [8301 => 45.0]]], $this->map($order));
+        $this->assertSame('', (string) $order->get_meta(Attr::META_REFUND_ATTRIBUTION_BASIS, true));
+    }
+
+    /** A zero-total line never gets a share of an order-level refund, not even the rounding cent. */
+    public function test_zero_total_line_gets_no_refund_share(): void {
+        $order = (new FakeOrder(840))
+            ->addLine(new FakeLineItem(8401, ['subtotal' => 100.0, 'total' => 100.0]))
+            ->addLine(new FakeLineItem(8402, ['subtotal' => 100.0, 'total' => 100.0]))
+            ->addLine(new FakeLineItem(8403, ['subtotal' => 0.0, 'total' => 0.0]));
+        ReportAccuracyStore::addOrder($order);
+        $refund = new FakeRefund(84001, 10.01, []);
+        $order->addRefund($refund);
+
+        $this->service->attributeOrderRefunds($order, $refund);
+
+        $this->assertEquals(0.0, $this->stored(8403));
+        $this->assertSame(10.01, round($this->stored(8401) + $this->stored(8402), 2));
+        $read = $this->service->computeItemRefundsForOrder($order);
+        $this->assertArrayNotHasKey(8403, $read);
+    }
 }
 
 /** Refund line with a recorded tax (negative, as WooCommerce stores it). */
