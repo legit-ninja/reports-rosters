@@ -221,8 +221,8 @@ class BookingReportRefundSourceTest extends TestCase {
         $this->assertSame(80.0, self::sumReimbursement($result, 9013));
     }
 
-    /** No WooCommerce refund records: fall back to the stored item refund meta. */
-    public function test_stored_item_refund_meta_is_fallback_without_wc_refunds(): void {
+    /** No WooCommerce refund records: Reimbursement is 0, and the stored item refund meta is not read. */
+    public function test_stored_item_refund_meta_without_wc_refunds_counts_as_zero(): void {
         $order = $this->attributedOrder(9008)->addLine(new FakeLineItem(90081, ['subtotal' => 100.0, 'total' => 100.0], [
             Attr::META_ITEM_REFUND => '25.00',
         ]));
@@ -230,7 +230,8 @@ class BookingReportRefundSourceTest extends TestCase {
 
         $result = $this->report();
 
-        $this->assertSame(25.0, self::money($result['by_ref']['9008-90081']['reimbursement']));
+        $this->assertSame(0.0, self::money($result['by_ref']['9008-90081']['reimbursement']));
+        $this->assertSame(0.0, self::money($result['totals']['reimbursement']));
     }
 
     /** Revenue by Type net matches the totals row net even when a refund exceeds the line's final price. */
@@ -337,17 +338,24 @@ class BookingReportRefundSourceTest extends TestCase {
         $hidden->addRefund(new FakeRefund(91069, 30.0, [new FakeRefundLine(91061, -30.0)]));
         ReportAccuracyStore::addOrder($with);
         ReportAccuracyStore::addOrder($hidden);
-        // The refund-parent query does not name order 9106, so its refund records are not read.
+        // The refund-parent query does not name order 9106, so its refund records are
+        // not read, and the stored meta is not used either: Reimbursement is 0.
         $this->wpdb->hiddenRefundParents = [9106];
 
         $result = $this->report();
         $this->assertSame(40.0, self::money($result['by_ref']['9105-91051']['reimbursement']));
-        $this->assertSame(25.0, self::money($result['by_ref']['9106-91061']['reimbursement']));
+        $this->assertSame(0.0, self::money($result['by_ref']['9106-91061']['reimbursement']));
+
+        $this->wpdb->hiddenRefundParents = [];
+        $this->wpdb->refundParentQueryFails = true;
+        $result = $this->report();
+        $this->assertSame(40.0, self::money($result['by_ref']['9105-91051']['reimbursement']));
+        $this->assertSame(30.0, self::money($result['by_ref']['9106-91061']['reimbursement']));
 
         $refund_queries = array_filter($this->wpdb->queries, static function ($q) {
             return strpos($q, "'shop_order_refund'") !== false;
         });
-        $this->assertCount(1, $refund_queries);
+        $this->assertCount(2, $refund_queries);
     }
 
     /** The refund cache lives for one report run: a second run on the same service sees a new refund. */
