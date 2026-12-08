@@ -110,7 +110,7 @@ class RefundAttributionIdempotentTest extends TestCase {
         $this->assertEquals(30.0, $this->stored(7301));
     }
 
-    public function test_old_order_doubled_value_without_map_is_kept_when_same_refund_reruns(): void {
+    public function test_old_order_doubled_value_without_map_is_rebuilt_when_same_refund_reruns(): void {
         $order = $this->orderWithTwoLines(740, 7401, 7402);
         $refund = new FakeRefund(74001, 50.0, [new FakeRefundLine(7401, 50.0)]);
         $order->addRefund($refund);
@@ -119,14 +119,14 @@ class RefundAttributionIdempotentTest extends TestCase {
 
         $this->service->attributeOrderRefunds($order, $refund);
 
-        $this->assertEquals(100.0, $this->stored(7401), 'Existing value is not silently rewritten.');
+        $this->assertEquals(50.0, $this->stored(7401), 'Rebuilt from the WooCommerce refund records.');
         $map = $this->map($order);
         $this->assertIsArray($map);
-        $this->assertEquals([7401 => 100.0], $map['legacy']);
-        $this->assertSame([74001], $map['legacy_refund_ids']);
+        $this->assertSame([74001], array_keys($map['refunds']));
+        $this->assertArrayNotHasKey('legacy', $map);
 
         $this->service->attributeOrderRefunds($order, $refund);
-        $this->assertEquals(100.0, $this->stored(7401));
+        $this->assertEquals(50.0, $this->stored(7401));
     }
 
     public function test_old_order_doubled_value_rebuilds_from_wc_when_new_refund_arrives(): void {
@@ -135,18 +135,38 @@ class RefundAttributionIdempotentTest extends TestCase {
         $order->addRefund($old);
         ReportAccuracyStore::setItemMeta(7501, Attr::META_ITEM_REFUND, 100.0, false);
 
-        // First run after the fix is a re-run of the old refund: freeze legacy.
-        $this->service->attributeOrderRefunds($order, $old);
-        $this->assertEquals(100.0, $this->stored(7501));
-
-        // A new refund arrives.
         $new = new FakeRefund(75002, 20.0, [new FakeRefundLine(7501, 20.0)]);
         $order->addRefund($new);
         $this->service->attributeOrderRefunds($order, $new);
 
         $this->assertEquals(70.0, $this->stored(7501), 'Rebuilt from WooCommerce refund records.');
         $map = $this->map($order);
-        $this->assertNull($map['legacy']);
+        $this->assertEqualsCanonicalizing([75001, 75002], array_keys($map['refunds']));
+    }
+
+    public function test_old_order_unmatched_stored_value_plus_new_refund_equals_wc_rebuild(): void {
+        $order = $this->orderWithTwoLines(790, 7901, 7902);
+        $old = new FakeRefund(79001, 50.0, [new FakeRefundLine(7901, 50.0)]);
+        $new = new FakeRefund(79002, 20.0, [new FakeRefundLine(7902, 20.0)]);
+        $order->addRefund($old)->addRefund($new);
+        // Old stored value that matches neither the WooCommerce total nor a clean double.
+        ReportAccuracyStore::setItemMeta(7901, Attr::META_ITEM_REFUND, 35.0, false);
+        ReportAccuracyStore::setItemMeta(7902, Attr::META_ITEM_REFUND, 15.0, false);
+
+        $this->service->attributeOrderRefunds($order, $new);
+
+        $expected = $this->service->computeItemRefundsForOrder($order);
+        $this->assertEquals(50.0, $this->stored(7901));
+        $this->assertEquals(20.0, $this->stored(7902), 'The new refund is counted.');
+        $this->assertEquals((float) ($expected[7901] ?? 0.0), $this->stored(7901));
+        $this->assertEquals((float) ($expected[7902] ?? 0.0), $this->stored(7902));
+
+        $map = $this->map($order);
+        $this->assertEqualsCanonicalizing([79001, 79002], array_keys($map['refunds']));
+
+        $this->service->attributeOrderRefunds($order, $new);
+        $this->assertEquals(50.0, $this->stored(7901));
+        $this->assertEquals(20.0, $this->stored(7902));
     }
 
     public function test_old_order_correct_value_without_map_adopts_record(): void {
@@ -160,7 +180,6 @@ class RefundAttributionIdempotentTest extends TestCase {
 
         $this->assertEquals(50.0, $this->stored(7601));
         $map = $this->map($order);
-        $this->assertNull($map['legacy']);
         $this->assertSame([76001], array_keys($map['refunds']));
     }
 
@@ -178,16 +197,44 @@ class RefundAttributionIdempotentTest extends TestCase {
         $this->assertEquals(20.0, $this->stored(7702));
     }
 
-    public function test_explicit_reattribution_rebuilds_and_clears_legacy(): void {
+    public function test_explicit_reattribution_rebuilds_from_wc(): void {
         $order = $this->orderWithTwoLines(780, 7801, 7802);
         $refund = new FakeRefund(78001, 50.0, [new FakeRefundLine(7801, 50.0)]);
         $order->addRefund($refund);
         ReportAccuracyStore::setItemMeta(7801, Attr::META_ITEM_REFUND, 100.0, false);
-        $this->service->attributeOrderRefunds($order, $refund);
-        $this->assertEquals(100.0, $this->stored(7801));
 
-        // Admin-run re-attribution (existing backfill) clears and rebuilds.
         $this->service->reattributeFullOrder($order);
         $this->assertEquals(50.0, $this->stored(7801));
+    }
+
+    public function test_taxed_refunds_are_stored_excluding_tax(): void {
+        // Line 100 excluding tax + 10 tax (ratio 0.1).
+        $order = (new FakeOrder(800))
+            ->addLine(new FakeLineItem(8001, ['subtotal' => 100.0, 'total' => 100.0], ['_line_tax' => '10.00']))
+            ->addLine(new FakeLineItem(8002, ['subtotal' => 300.0, 'total' => 300.0], ['_line_tax' => '30.00']));
+        ReportAccuracyStore::addOrder($order);
+
+        // Item-linked refund: line total 50 excluding tax, refund total 55 including tax.
+        $linked = new FakeRefund(80001, 55.0, [new TaxedRefundLine(8001, -50.0, 5.0)]);
+        // Order-level refund 44 including tax = 40 excluding tax, split 1:3 by line total.
+        $order_level = new FakeRefund(80002, 44.0, []);
+        $order->addRefund($linked)->addRefund($order_level);
+
+        $this->service->attributeOrderRefunds($order, $order_level);
+
+        $this->assertEquals(60.0, $this->stored(8001));
+        $this->assertEquals(30.0, $this->stored(8002));
+    }
+}
+
+/** Refund line with a recorded tax (negative, as WooCommerce stores it). */
+class TaxedRefundLine extends FakeRefundLine {
+    private $tax;
+    public function __construct(int $refunded_item_id, float $total, float $tax) {
+        parent::__construct($refunded_item_id, $total);
+        $this->tax = $tax;
+    }
+    public function get_total_tax() {
+        return -abs($this->tax);
     }
 }

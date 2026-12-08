@@ -193,7 +193,20 @@ class OrderFinancialAttributionService {
     }
 
     /**
-     * Attribute a refund to original product line items.
+     * Attribute refunds to original product line items.
+     *
+     * Idempotent and keyed by WooCommerce refund ID. Whenever this runs on an
+     * order that has WooCommerce refund records, _intersoccer_item_refund on each
+     * product line is rebuilt from those records (tax-exclusive basis, see
+     * allocateSingleRefundToItems), and every one of those refund IDs is recorded
+     * in the order's refund-ID record (_intersoccer_refund_attribution_map).
+     * Running it any number of times for the same refunds gives the same stored
+     * value; a new refund adds exactly one entry; a deleted refund drops out.
+     *
+     * Old orders with a stored value but no record are rebuilt the same way, so a
+     * doubled or unmatched old value is replaced by the WooCommerce figure. Orders
+     * that attribution never processes are not touched. With no WooCommerce refund
+     * records at all, nothing stored is changed.
      *
      * @param \WC_Order|\WC_Order_Refund|int $order
      * @param \WC_Order_Refund|int             $refund
@@ -211,32 +224,23 @@ class OrderFinancialAttributionService {
             return false;
         }
 
-        $trigger_id = (int) $refund->get_id();
-        $trigger_allocations = $this->allocateSingleRefundToItems($refund, $line_items);
-
         // Every WooCommerce refund record on the order, keyed by refund ID, plus the
-        // refund passed in (it may not be listed yet). Keyed by ID so the same refund
-        // is only ever represented once, however often this runs.
+        // refund passed in (it may not be listed yet).
         $refunds_by_id = $this->collectRefundsById($order);
+        $trigger_id = (int) $refund->get_id();
         if ($trigger_id > 0) {
             $refunds_by_id[$trigger_id] = $refund;
         }
-        $wc_by_refund = [];
-        foreach ($refunds_by_id as $refund_id => $refund_obj) {
-            $wc_by_refund[$refund_id] = ((int) $refund_id === $trigger_id)
-                ? $trigger_allocations
-                : $this->allocateSingleRefundToItems($refund_obj, $line_items);
-        }
 
-        $map = $this->readRefundAttributionMap($order);
-        if ($map !== null) {
-            $map = $this->updateRefundAttributionMap($map, $trigger_id, $wc_by_refund);
-        } else {
-            $map = $this->buildRefundAttributionMapWithoutRecord($order, $line_items, $trigger_id, $wc_by_refund);
-        }
+        if (!empty($refunds_by_id)) {
+            $wc_by_refund = [];
+            foreach ($refunds_by_id as $refund_id => $refund_obj) {
+                $wc_by_refund[(int) $refund_id] = $this->allocateSingleRefundToItems($refund_obj, $line_items);
+            }
 
-        $this->writeRefundAttributionMap($order, $map);
-        $this->persistItemRefundTotals($line_items, $this->refundTotalsFromMap($map));
+            $this->writeRefundAttributionMap($order, $wc_by_refund);
+            $this->persistItemRefundTotals($line_items, $this->sumRefundAllocations($wc_by_refund));
+        }
 
         $order->update_meta_data(self::META_ORDER_ATTRIBUTION_AT, current_time('mysql'));
         $this->clearAttributionSkippedMarker($order);
@@ -246,15 +250,27 @@ class OrderFinancialAttributionService {
     }
 
     /**
-     * Per-line allocation of one refund, using the same rules as before:
-     * refund lines that name a product line (via _refunded_item_id) go to that
-     * line; a refund with no such lines is split across lines by line total.
+     * Per-line allocation of one refund, on the tax-exclusive basis.
+     *
+     * Mirrors the tax basis rule used by computeItemRefundsForOrder on the
+     * Booking Report read-side branch: Final Price comes from the WooCommerce
+     * line total, which excludes tax, so refunds are stored excluding tax.
+     * - Refund lines that name a product line (via _refunded_item_id) go to that
+     *   line with their own line total (excluding tax). The tax inside the refund
+     *   is the refund line's own tax when recorded, otherwise the original line's
+     *   tax ratio applied to the refunded amount.
+     * - Whatever is left of the refund total (which includes tax) after the linked
+     *   lines (amount plus their tax) is an unlinked remainder. It is split across
+     *   the product lines by line total, and each share is scaled down to its
+     *   tax-exclusive part with that line's tax ratio.
      *
      * @param object $refund
      * @return array<int,float>
      */
     private function allocateSingleRefundToItems($refund, array $line_items): array {
-        $allocations = [];
+        $linked = [];
+        $linked_sum = 0.0;
+        $linked_incl_sum = 0.0;
         $refund_items = $refund->get_items('line_item');
 
         if (!empty($refund_items)) {
@@ -273,17 +289,58 @@ class OrderFinancialAttributionService {
                     continue;
                 }
 
-                if (!isset($allocations[$original_item_id])) {
-                    $allocations[$original_item_id] = 0.0;
+                $tax = $this->getRecordedItemTax($refund_item);
+                if ($tax === null || $tax <= 0.0) {
+                    // No tax recorded on the refund line: use the original line's tax ratio.
+                    $tax = $amount * $this->getLineTaxRatio($line_items[$original_item_id]);
                 }
-                $allocations[$original_item_id] += $amount;
+
+                if (!isset($linked[$original_item_id])) {
+                    $linked[$original_item_id] = 0.0;
+                }
+                $linked[$original_item_id] += $amount;
+                $linked_sum += $amount;
+                $linked_incl_sum += $amount + $tax;
             }
         }
 
-        if (empty($allocations)) {
-            $refund_total = abs((float) $refund->get_total());
-            if ($refund_total > 0) {
-                $allocations = $this->buildProportionalAllocations($line_items, $refund_total, 'line_total');
+        // The refund total (amount refunded) includes tax.
+        $refund_total = abs((float) $refund->get_total());
+        if ($refund_total <= 0.0) {
+            // No usable refund total: keep whatever the refund lines name.
+            $refund_total = $linked_incl_sum;
+        }
+
+        if ($linked_sum > $refund_total + 0.005 && $linked_sum > 0.0) {
+            // Linked line amounts (excluding tax) add up to more than the refund
+            // itself: scale them down so this refund is never counted for more
+            // than its own total.
+            $scale = $refund_total / $linked_sum;
+            foreach ($linked as $item_id => $amount) {
+                $linked[$item_id] = $amount * $scale;
+            }
+            $linked_sum = $refund_total;
+        }
+        if ($linked_incl_sum > $refund_total) {
+            // Tax-inclusive linked amount above the refund total (for example the
+            // tax was estimated): cap it, but keep the excluding-tax amounts.
+            $linked_incl_sum = $refund_total;
+        }
+
+        $allocations = [];
+        foreach ($linked as $item_id => $amount) {
+            $allocations[(int) $item_id] = $amount;
+        }
+
+        // Anything on the refund that no product line names (an order-level
+        // amount, or lines without a link) is split by line total, then each
+        // line's share is put on the tax-exclusive basis.
+        $remainder = round($refund_total - $linked_incl_sum, 2);
+        if ($remainder > 0.005) {
+            foreach ($this->buildProportionalAllocations($line_items, $remainder, 'line_total') as $item_id => $amount) {
+                $item_id = (int) $item_id;
+                $allocations[$item_id] = ($allocations[$item_id] ?? 0.0)
+                    + $amount / (1.0 + $this->getLineTaxRatio($line_items[$item_id]));
             }
         }
 
@@ -296,6 +353,46 @@ class OrderFinancialAttributionService {
         }
 
         return $allocations;
+    }
+
+    /**
+     * Tax recorded on an order or refund line item, or null when it cannot be read.
+     *
+     * @param object $item
+     * @return float|null
+     */
+    private function getRecordedItemTax($item): ?float {
+        if (is_object($item) && method_exists($item, 'get_total_tax')) {
+            return abs((float) $item->get_total_tax());
+        }
+
+        return null;
+    }
+
+    /**
+     * Tax ratio of an original order line: line tax divided by line total
+     * (the total excludes tax). 0 when the line has no tax.
+     *
+     * @param object $item
+     * @return float
+     */
+    private function getLineTaxRatio($item): float {
+        if (!is_object($item) || !method_exists($item, 'get_total')) {
+            return 0.0;
+        }
+
+        $total = abs((float) $item->get_total());
+        $tax = $this->getRecordedItemTax($item);
+        if ($tax === null && method_exists($item, 'get_meta')) {
+            $meta_tax = $item->get_meta('_line_tax', true);
+            $tax = ($meta_tax === '' || $meta_tax === null) ? null : abs((float) $meta_tax);
+        }
+
+        if ($total <= 0.0 || $tax === null || $tax <= 0.0) {
+            return 0.0;
+        }
+
+        return $tax / $total;
     }
 
     /**
@@ -319,165 +416,16 @@ class OrderFinancialAttributionService {
     }
 
     /**
-     * @return array{legacy:?array<int,float>,legacy_refund_ids:array<int,int>,refunds:array<int,array<int,float>>}|null
+     * Store the refund-ID record: refund ID => per-line share. Any frozen legacy
+     * baseline from an earlier version of this record is dropped, because the
+     * stored value is rebuilt from the WooCommerce refund records.
+     *
+     * @param array<int,array<int,float>> $wc_by_refund
      */
-    private function readRefundAttributionMap($order): ?array {
-        $raw = $order->get_meta(self::META_REFUND_ATTRIBUTION_MAP, true);
-        if (is_string($raw) && $raw !== '' && function_exists('maybe_unserialize')) {
-            $raw = maybe_unserialize($raw);
-        }
-        if (!is_array($raw) || !array_key_exists('refunds', $raw)) {
-            return null;
-        }
-
-        $map = ['legacy' => null, 'legacy_refund_ids' => [], 'refunds' => []];
-        if (isset($raw['legacy']) && is_array($raw['legacy'])) {
-            $map['legacy'] = [];
-            foreach ($raw['legacy'] as $item_id => $amount) {
-                $map['legacy'][(int) $item_id] = round((float) $amount, 2);
-            }
-        }
-        foreach ((array) ($raw['legacy_refund_ids'] ?? []) as $refund_id) {
-            $map['legacy_refund_ids'][] = (int) $refund_id;
-        }
-        foreach ((array) $raw['refunds'] as $refund_id => $items) {
-            if (!is_array($items)) {
-                continue;
-            }
-            foreach ($items as $item_id => $amount) {
-                $map['refunds'][(int) $refund_id][(int) $item_id] = round((float) $amount, 2);
-            }
-            if (!isset($map['refunds'][(int) $refund_id])) {
-                $map['refunds'][(int) $refund_id] = [];
-            }
-        }
-        return $map;
-    }
-
-    private function writeRefundAttributionMap($order, array $map): void {
+    private function writeRefundAttributionMap($order, array $wc_by_refund): void {
         $order->update_meta_data(self::META_REFUND_ATTRIBUTION_MAP, [
-            'legacy' => $map['legacy'],
-            'legacy_refund_ids' => array_values(array_unique(array_map('intval', $map['legacy_refund_ids']))),
-            'refunds' => $map['refunds'],
+            'refunds' => $wc_by_refund,
         ]);
-    }
-
-    /**
-     * Order already has a refund-ID record. Refresh the triggering refund's entry,
-     * drop refunds that no longer exist in WooCommerce, and, when a refund that the
-     * frozen legacy value could cover has gone, rebuild from the WooCommerce records.
-     *
-     * @param array<int,array<int,float>> $wc_by_refund
-     */
-    private function updateRefundAttributionMap(array $map, int $trigger_id, array $wc_by_refund): array {
-        $current_ids = array_map('intval', array_keys($wc_by_refund));
-
-        if ($map['legacy'] !== null) {
-            $legacy_ids = array_map('intval', $map['legacy_refund_ids']);
-            $legacy_refund_deleted = array_diff($legacy_ids, $current_ids) !== [];
-            $trigger_is_new = $trigger_id > 0
-                && !in_array($trigger_id, $legacy_ids, true)
-                && !array_key_exists($trigger_id, $map['refunds']);
-
-            if ($legacy_refund_deleted || $trigger_is_new) {
-                // A new refund arrived (or an old one was deleted): rebuild from the
-                // WooCommerce refund records, which drops any doubled legacy value.
-                return $this->rebuiltRefundAttributionMap($wc_by_refund);
-            }
-
-            return $map;
-        }
-
-        // The record mirrors the order's current WooCommerce refund records, keyed
-        // by refund ID: a repeated refund replaces its own entry, a new refund adds
-        // one entry, and a deleted refund drops out.
-        return $this->rebuiltRefundAttributionMap($wc_by_refund);
-    }
-
-    /**
-     * Order has no refund-ID record yet (old order, or never attributed).
-     *
-     * - Nothing stored yet: record the triggering refund only (same result as before).
-     * - Stored value equals all WooCommerce refunds: adopt a record of every refund.
-     * - Stored value equals all WooCommerce refunds except the triggering one: the
-     *   triggering refund is new, so rebuild from the WooCommerce records.
-     * - Anything else (for example a doubled stored value): keep the stored value
-     *   frozen as a legacy baseline and remember which refunds existed, so a later
-     *   new refund triggers a rebuild from the WooCommerce records.
-     *
-     * @param array<int,array<int,float>> $wc_by_refund
-     */
-    private function buildRefundAttributionMapWithoutRecord($order, array $line_items, int $trigger_id, array $wc_by_refund): array {
-        $stored = $this->readStoredItemRefunds($line_items);
-        $all = $this->sumRefundAllocations($wc_by_refund);
-        $without_trigger = $wc_by_refund;
-        unset($without_trigger[$trigger_id]);
-        $others = $this->sumRefundAllocations($without_trigger);
-        $current_ids = array_map('intval', array_keys($wc_by_refund));
-
-        if ($this->refundVectorsMatch($stored, [])) {
-            $map = ['legacy' => null, 'legacy_refund_ids' => [], 'refunds' => []];
-            if ($trigger_id > 0) {
-                $map['refunds'][$trigger_id] = $wc_by_refund[$trigger_id] ?? [];
-            }
-            return $map;
-        }
-
-        if ($this->refundVectorsMatch($stored, $all)) {
-            return $this->rebuiltRefundAttributionMap($wc_by_refund);
-        }
-
-        $trigger_amount = $this->sumRefundAllocations([$wc_by_refund[$trigger_id] ?? []]);
-        if (!$this->refundVectorsMatch($trigger_amount, [])) {
-            // Stored equals the other refunds: the triggering refund is new.
-            if ($this->refundVectorsMatch($stored, $others)) {
-                return $this->rebuiltRefundAttributionMap($wc_by_refund);
-            }
-            // Stored equals twice the other refunds: earlier refunds were counted
-            // twice and the triggering refund is new. Rebuild from WooCommerce.
-            $twice_others = [];
-            foreach ($others as $item_id => $amount) {
-                $twice_others[$item_id] = round(2 * (float) $amount, 2);
-            }
-            if (!$this->refundVectorsMatch($others, []) && $this->refundVectorsMatch($stored, $twice_others)) {
-                return $this->rebuiltRefundAttributionMap($wc_by_refund);
-            }
-        }
-
-        return [
-            'legacy' => $stored,
-            'legacy_refund_ids' => $current_ids,
-            'refunds' => [],
-        ];
-    }
-
-    /**
-     * @param array<int,array<int,float>> $wc_by_refund
-     */
-    private function rebuiltRefundAttributionMap(array $wc_by_refund): array {
-        $map = ['legacy' => null, 'legacy_refund_ids' => [], 'refunds' => []];
-        foreach ($wc_by_refund as $refund_id => $allocations) {
-            $map['refunds'][(int) $refund_id] = $allocations;
-        }
-        return $map;
-    }
-
-    /**
-     * @return array<int,float> item ID => stored _intersoccer_item_refund
-     */
-    private function readStoredItemRefunds(array $line_items): array {
-        $stored = [];
-        foreach ($line_items as $item_id => $item) {
-            $value = wc_get_order_item_meta((int) $item_id, self::META_ITEM_REFUND, true);
-            if ($value === '' || $value === null) {
-                continue;
-            }
-            $amount = round((float) $value, 2);
-            if ($amount > 0) {
-                $stored[(int) $item_id] = $amount;
-            }
-        }
-        return $stored;
     }
 
     /**
@@ -498,28 +446,6 @@ class OrderFinancialAttributionService {
             }
         }
         return $sum;
-    }
-
-    private function refundVectorsMatch(array $a, array $b): bool {
-        foreach (array_unique(array_merge(array_keys($a), array_keys($b))) as $item_id) {
-            if (abs((float) ($a[$item_id] ?? 0.0) - (float) ($b[$item_id] ?? 0.0)) > 0.01) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
-     * @return array<int,float>
-     */
-    private function refundTotalsFromMap(array $map): array {
-        $totals = $this->sumRefundAllocations($map['refunds']);
-        if (is_array($map['legacy'])) {
-            foreach ($map['legacy'] as $item_id => $amount) {
-                $totals[(int) $item_id] = round(($totals[(int) $item_id] ?? 0.0) + (float) $amount, 2);
-            }
-        }
-        return $totals;
     }
 
     /**
