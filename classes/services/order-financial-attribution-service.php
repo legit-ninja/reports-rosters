@@ -146,6 +146,9 @@ class OrderFinancialAttributionService {
                 continue;
             }
 
+            // Amounts on this refund that name a product line (via _refunded_item_id).
+            $linked = [];
+            $linked_sum = 0.0;
             $refund_items = $refund->get_items('line_item');
             if (!empty($refund_items)) {
                 foreach ($refund_items as $refund_item) {
@@ -163,24 +166,47 @@ class OrderFinancialAttributionService {
                         continue;
                     }
 
-                    if (!isset($allocations[$original_item_id])) {
-                        $allocations[$original_item_id] = 0.0;
+                    if (!isset($linked[$original_item_id])) {
+                        $linked[$original_item_id] = 0.0;
                     }
-                    $allocations[$original_item_id] += $amount;
+                    $linked[$original_item_id] += $amount;
+                    $linked_sum += $amount;
                 }
-                continue;
             }
 
             $refund_total = abs((float) $refund->get_total());
-            if ($refund_total <= 0) {
-                continue;
+            if ($refund_total <= 0.0) {
+                // No usable refund total: keep whatever the refund lines name.
+                $refund_total = $linked_sum;
             }
 
-            foreach ($this->buildProportionalAllocations($line_items, $refund_total, 'line_total') as $item_id => $amount) {
+            if ($linked_sum > $refund_total + 0.005 && $linked_sum > 0.0) {
+                // Refund lines add up to more than the refund itself: scale them down
+                // so this refund is never counted for more than its own total.
+                $scale = $refund_total / $linked_sum;
+                foreach ($linked as $item_id => $amount) {
+                    $linked[$item_id] = $amount * $scale;
+                }
+                $linked_sum = $refund_total;
+            }
+
+            foreach ($linked as $item_id => $amount) {
                 if (!isset($allocations[$item_id])) {
                     $allocations[$item_id] = 0.0;
                 }
                 $allocations[$item_id] += $amount;
+            }
+
+            // Anything on the refund that no product line names (an order-level
+            // amount, or lines without a link) is split by line total.
+            $remainder = round($refund_total - $linked_sum, 2);
+            if ($remainder > 0.005) {
+                foreach ($this->buildProportionalAllocations($line_items, $remainder, 'line_total') as $item_id => $amount) {
+                    if (!isset($allocations[$item_id])) {
+                        $allocations[$item_id] = 0.0;
+                    }
+                    $allocations[$item_id] += $amount;
+                }
             }
         }
 

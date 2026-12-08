@@ -44,6 +44,13 @@ class FinancialReportService {
     private $inMemoryAttributionCache = [];
 
     /**
+     * Per-order refund shares from WooCommerce refund records; null = no refund records.
+     *
+     * @var array<int,array<int,float>|null>
+     */
+    private $wcRefundAllocationCache = [];
+
+    /**
      * Constructor.
      */
     public function __construct(Logger $logger = null, Database $database = null, ProductTypeClassifierService $productTypeClassifier = null) {
@@ -313,14 +320,7 @@ class FinancialReportService {
             $discount_amount = $discount_data['amount'];
             $item_discount_breakdown = $discount_data['breakdown'];
 
-            $reimbursement = 0.0;
-            $has_persisted_refund = isset($meta_map[OrderFinancialAttributionService::META_ITEM_REFUND])
-                && $meta_map[OrderFinancialAttributionService::META_ITEM_REFUND] !== '';
-            if ($has_persisted_refund) {
-                $reimbursement = (float) $meta_map[OrderFinancialAttributionService::META_ITEM_REFUND];
-            } elseif ($computed !== null && ($computed['refund'] ?? 0) > 0.01) {
-                $reimbursement = (float) $computed['refund'];
-            }
+            $reimbursement = $this->resolveLineReimbursement($order_id, $item_id, $meta_map);
 
             // Final = line total, minus order-level fees that are not already in the line.
             $final_price = intersoccer_financial_line_final_price(
@@ -332,10 +332,11 @@ class FinancialReportService {
             // Net = Final - attributed line refund (once)
             $net_price = max(0.0, $final_price - $reimbursement);
 
-            // Aggregate by product type
+            // Aggregate by product type. Revenue by Type uses the same unclamped
+            // net as the totals row (Final - Reimbursement), so the two match.
             $revenueByType[$productType]['gross'] += $base_price;
             $revenueByType[$productType]['final'] += $final_price;
-            $revenueByType[$productType]['net'] += $net_price;
+            $revenueByType[$productType]['net'] += $final_price - $reimbursement;
             $revenueByType[$productType]['count']++;
 
             if ($line_is_buyclub && $final_price <= 0.0) {
@@ -605,6 +606,79 @@ class FinancialReportService {
         }
 
         return '';
+    }
+
+    /**
+     * Reimbursement for one booking line.
+     *
+     * The WooCommerce refund records of the order are the source of truth: when
+     * the order has any, the line gets its share from them (item-linked amounts
+     * first, any unlinked remainder split by line total), and the per-line shares
+     * add up to the order's total refunds. The stored _intersoccer_item_refund
+     * meta is only used when the order has no WooCommerce refund records, because
+     * that meta can be doubled (refund attribution adds to the stored value) or
+     * missing (refunds made after the order was attributed).
+     *
+     * Read-only: nothing is written to the order or its items.
+     */
+    private function resolveLineReimbursement(int $order_id, int $item_id, array $meta_map): float {
+        $wc_refunds = $this->getWcRefundAllocations($order_id);
+        if ($wc_refunds !== null) {
+            return (float) ($wc_refunds[$item_id] ?? 0.0);
+        }
+
+        $has_persisted_refund = isset($meta_map[OrderFinancialAttributionService::META_ITEM_REFUND])
+            && $meta_map[OrderFinancialAttributionService::META_ITEM_REFUND] !== '';
+        if ($has_persisted_refund) {
+            return (float) $meta_map[OrderFinancialAttributionService::META_ITEM_REFUND];
+        }
+
+        return 0.0;
+    }
+
+    /**
+     * Per-line refund shares computed from the order's WooCommerce refund records.
+     *
+     * @return array<int,float>|null Null when the order has no WooCommerce refund
+     *                               records (or cannot be loaded), so the caller
+     *                               falls back to the stored item refund meta.
+     */
+    private function getWcRefundAllocations(int $order_id): ?array {
+        if (array_key_exists($order_id, $this->wcRefundAllocationCache)) {
+            return $this->wcRefundAllocationCache[$order_id];
+        }
+
+        $result = null;
+        if (function_exists('intersoccer_oop_get_order_financial_attribution_service') && function_exists('wc_get_order')) {
+            try {
+                $order = wc_get_order($order_id);
+                if ($order && is_object($order) && method_exists($order, 'get_refunds')) {
+                    $has_refunds = false;
+                    foreach ((array) $order->get_refunds() as $refund) {
+                        if (is_object($refund)) {
+                            $has_refunds = true;
+                            break;
+                        }
+                    }
+                    if ($has_refunds) {
+                        $allocations = intersoccer_oop_get_order_financial_attribution_service()->computeItemRefundsForOrder($order);
+                        $result = [];
+                        foreach ((array) $allocations as $alloc_item_id => $amount) {
+                            $result[(int) $alloc_item_id] = round((float) $amount, 2);
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {
+                $this->logger->error('FinancialReportService: Reading WooCommerce refunds failed', [
+                    'order_id' => $order_id,
+                    'message' => $e->getMessage(),
+                ]);
+                $result = null;
+            }
+        }
+
+        $this->wcRefundAllocationCache[$order_id] = $result;
+        return $result;
     }
 
     /**
