@@ -44,6 +44,21 @@ class FinancialReportService {
     private $inMemoryAttributionCache = [];
 
     /**
+     * Per-order refund shares from WooCommerce refund records; null = no refund records.
+     *
+     * @var array<int,array<int,float>|null>
+     */
+    private $wcRefundAllocationCache = [];
+
+    /**
+     * Orders that have at least one WooCommerce refund record, for the current
+     * report run only (order ID => true). Null until loaded for the run.
+     *
+     * @var array<int,bool>|null
+     */
+    private $ordersWithRefunds = null;
+
+    /**
      * Constructor.
      */
     public function __construct(Logger $logger = null, Database $database = null, ProductTypeClassifierService $productTypeClassifier = null) {
@@ -89,6 +104,10 @@ class FinancialReportService {
         if (!function_exists('intersoccer_booking_report_date_bounds')) {
             require_once dirname(__DIR__, 2) . '/includes/financial-attribution-helpers.php';
         }
+        // Refund caches are scoped to this report run.
+        $this->wcRefundAllocationCache = [];
+        $this->ordersWithRefunds = null;
+
         $this->logger->info('FinancialReportService: Generating financial report', [
             'start_date' => $start_date,
             'end_date' => $end_date,
@@ -221,6 +240,9 @@ class FinancialReportService {
 
         $order_rows = $this->wpdb->get_results($query);
 
+        // One query for the orders that have refund records, so only those are loaded.
+        $this->ordersWithRefunds = $this->loadOrdersWithRefunds();
+
         $data = [];
         $totals = [
             'bookings' => 0,
@@ -313,14 +335,7 @@ class FinancialReportService {
             $discount_amount = $discount_data['amount'];
             $item_discount_breakdown = $discount_data['breakdown'];
 
-            $reimbursement = 0.0;
-            $has_persisted_refund = isset($meta_map[OrderFinancialAttributionService::META_ITEM_REFUND])
-                && $meta_map[OrderFinancialAttributionService::META_ITEM_REFUND] !== '';
-            if ($has_persisted_refund) {
-                $reimbursement = (float) $meta_map[OrderFinancialAttributionService::META_ITEM_REFUND];
-            } elseif ($computed !== null && ($computed['refund'] ?? 0) > 0.01) {
-                $reimbursement = (float) $computed['refund'];
-            }
+            $reimbursement = $this->resolveLineReimbursement($order_id, $item_id);
 
             // Final = line total, minus order-level fees that are not already in the line.
             $final_price = intersoccer_financial_line_final_price(
@@ -332,10 +347,11 @@ class FinancialReportService {
             // Net = Final - attributed line refund (once)
             $net_price = max(0.0, $final_price - $reimbursement);
 
-            // Aggregate by product type
+            // Aggregate by product type. Revenue by Type uses the same unclamped
+            // net as the totals row (Final - Reimbursement), so the two match.
             $revenueByType[$productType]['gross'] += $base_price;
             $revenueByType[$productType]['final'] += $final_price;
-            $revenueByType[$productType]['net'] += $net_price;
+            $revenueByType[$productType]['net'] += $final_price - $reimbursement;
             $revenueByType[$productType]['count']++;
 
             if ($line_is_buyclub && $final_price <= 0.0) {
@@ -605,6 +621,127 @@ class FinancialReportService {
         }
 
         return '';
+    }
+
+    /**
+     * Reimbursement for one booking line.
+     *
+     * The WooCommerce refund records of the order are the only source. When the
+     * order has any, the line gets its share from them (item-linked amounts
+     * first, any unlinked remainder split by line total), and the per-line shares
+     * add up to the order's total refunds. An order with no WooCommerce refund
+     * records has a Reimbursement of 0. The stored _intersoccer_item_refund meta
+     * is never read, because it can be doubled (refund attribution adds to the
+     * stored value) or missing.
+     *
+     * Tax basis: Final Price is built from the WooCommerce line total, which
+     * excludes tax. Reimbursement uses the same tax-exclusive basis (see
+     * OrderFinancialAttributionService::computeItemRefundsForOrder), so
+     * Net = Final - Reimbursement compares like with like.
+     *
+     * Read-only: nothing is written to the order or its items.
+     */
+    private function resolveLineReimbursement(int $order_id, int $item_id): float {
+        $wc_refunds = $this->getWcRefundAllocations($order_id);
+        if ($wc_refunds !== null) {
+            return (float) ($wc_refunds[$item_id] ?? 0.0);
+        }
+
+        return 0.0;
+    }
+
+    /**
+     * Per-line refund shares computed from the order's WooCommerce refund records.
+     *
+     * @return array<int,float>|null Null when the order has no WooCommerce refund
+     *                               records (or cannot be loaded); the caller then
+     *                               uses 0.
+     */
+    private function getWcRefundAllocations(int $order_id): ?array {
+        if (array_key_exists($order_id, $this->wcRefundAllocationCache)) {
+            return $this->wcRefundAllocationCache[$order_id];
+        }
+
+        $result = null;
+        if (is_array($this->ordersWithRefunds) && !isset($this->ordersWithRefunds[$order_id])) {
+            // No refund records for this order: do not load it.
+            $this->wcRefundAllocationCache[$order_id] = null;
+            return null;
+        }
+
+        if (function_exists('intersoccer_oop_get_order_financial_attribution_service') && function_exists('wc_get_order')) {
+            try {
+                $order = wc_get_order($order_id);
+                if ($order && is_object($order) && method_exists($order, 'get_refunds')) {
+                    $has_refunds = false;
+                    foreach ((array) $order->get_refunds() as $refund) {
+                        if (is_object($refund)) {
+                            $has_refunds = true;
+                            break;
+                        }
+                    }
+                    if ($has_refunds) {
+                        $allocations = intersoccer_oop_get_order_financial_attribution_service()->computeItemRefundsForOrder($order);
+                        $result = [];
+                        foreach ((array) $allocations as $alloc_item_id => $amount) {
+                            $result[(int) $alloc_item_id] = round((float) $amount, 2);
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {
+                $this->logger->error('FinancialReportService: Reading WooCommerce refunds failed', [
+                    'order_id' => $order_id,
+                    'message' => $e->getMessage(),
+                ]);
+                $result = null;
+            }
+        }
+
+        $this->wcRefundAllocationCache[$order_id] = $result;
+        return $result;
+    }
+
+    /**
+     * Parent order IDs that have at least one WooCommerce refund record, in one query.
+     *
+     * Reads the HPOS orders table when HPOS is the authoritative store, otherwise
+     * the posts table. Returns null when the lookup fails, so the caller loads
+     * each order as before.
+     *
+     * @return array<int,bool>|null
+     */
+    private function loadOrdersWithRefunds(): ?array {
+        $use_hpos = false;
+        if (class_exists('\\Automattic\\WooCommerce\\Utilities\\OrderUtil')) {
+            try {
+                $use_hpos = (bool) \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
+            } catch (\Throwable $e) {
+                $use_hpos = false;
+            }
+        }
+
+        $sql = $use_hpos
+            ? "SELECT DISTINCT parent_order_id FROM {$this->wpdb->prefix}wc_orders WHERE type = 'shop_order_refund' AND parent_order_id > 0"
+            : "SELECT DISTINCT post_parent FROM {$this->wpdb->posts} WHERE post_type = 'shop_order_refund' AND post_parent > 0";
+
+        // Ask for errors to be suppressed so a failed query returns null instead of [].
+        $hide_errors = method_exists($this->wpdb, 'hide_errors') ? $this->wpdb->hide_errors() : null;
+        $ids = $this->wpdb->get_col($sql);
+        if (method_exists($this->wpdb, 'show_errors') && $hide_errors === false) {
+            $this->wpdb->show_errors();
+        }
+        if (!is_array($ids)) {
+            return null;
+        }
+
+        $set = [];
+        foreach ($ids as $id) {
+            $id = (int) $id;
+            if ($id > 0) {
+                $set[$id] = true;
+            }
+        }
+        return $set;
     }
 
     /**

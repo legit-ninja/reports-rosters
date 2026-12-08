@@ -298,10 +298,20 @@ namespace InterSoccer\ReportsRosters\Tests\ReportAccuracy {
     }
 
     class FakeRefundLine {
-        private $refunded_item_id; private $total;
-        public function __construct(int $refunded_item_id, float $total) { $this->refunded_item_id = $refunded_item_id; $this->total = $total; }
-        public function get_meta($key, $single = true) { return $key === '_refunded_item_id' ? $this->refunded_item_id : ''; }
+        private $refunded_item_id; private $total; private $tax;
+        /** @param float|null $tax Tax recorded on the refund line; null = not recorded. */
+        public function __construct(int $refunded_item_id, float $total, ?float $tax = null) { $this->refunded_item_id = $refunded_item_id; $this->total = $total; $this->tax = $tax; }
+        public function get_meta($key, $single = true) {
+            if ($key === '_refunded_item_id') {
+                return $this->refunded_item_id;
+            }
+            if ($key === '_line_tax') {
+                return $this->tax === null ? '' : (string) (-abs($this->tax));
+            }
+            return '';
+        }
         public function get_total() { return $this->total; }
+        public function get_total_tax() { return $this->tax === null ? 0.0 : -abs($this->tax); }
     }
 
     class FakeOrder extends \WC_Order {
@@ -407,6 +417,10 @@ namespace InterSoccer\ReportsRosters\Tests\ReportAccuracy {
         public $posts = 'wp_posts';
         /** @var string[] */
         public $queries = [];
+        /** @var int[] Orders the refund-parent query leaves out (tests the one-query gate). */
+        public $hiddenRefundParents = [];
+        /** @var bool The refund-parent query fails (returns null). */
+        public $refundParentQueryFails = false;
 
         public function get_results($query = null, $output = OBJECT) {
             $this->queries[] = (string) $query;
@@ -428,6 +442,18 @@ namespace InterSoccer\ReportsRosters\Tests\ReportAccuracy {
 
         public function get_col($query = null, $x = 0) {
             $this->queries[] = (string) $query;
+            if (strpos((string) $query, "'shop_order_refund'") !== false) {
+                if ($this->refundParentQueryFails) {
+                    return null;
+                }
+                $ids = [];
+                foreach (ReportAccuracyStore::$orders as $order) {
+                    if (count($order->get_refunds()) > 0 && !in_array($order->get_id(), $this->hiddenRefundParents, true)) {
+                        $ids[] = (string) $order->get_id();
+                    }
+                }
+                return $ids;
+            }
             if (preg_match("/WHERE order_id = (\\d+)\\s+AND order_item_type = 'coupon'/", (string) $query, $m)) {
                 $order = ReportAccuracyStore::$orders[(int) $m[1]] ?? null;
                 return $order ? array_map(static function ($c) { return $c->get_code(); }, array_values($order->get_items('coupon'))) : [];

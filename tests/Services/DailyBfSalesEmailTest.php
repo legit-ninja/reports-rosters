@@ -9,6 +9,7 @@
 
 namespace {
     require_once dirname(__DIR__, 2) . '/includes/daily-bf-sales-email.php';
+    require_once dirname(__DIR__) . '/ReportAccuracy/ReportAccuracyFixtures.php';
 
     if (!function_exists('intersoccer_rr_bf_note_db_call')) {
         /**
@@ -331,6 +332,8 @@ class DailyBfSalesEmailFixtureWpdb extends \InterSoccerTestWpdb {
     public $queries = [];
     public $orders = [];
     public $itemMeta = [];
+    /** @var array<int,array> WooCommerce refund records: parent order ID => list of refunds. */
+    public $refunds = [];
 
     /**
      * Null means the translation table is missing. An array is the table's rows.
@@ -524,6 +527,9 @@ class DailyBfSalesEmailFixtureWpdb extends \InterSoccerTestWpdb {
         }
         $query = (string) $query;
         $this->queries[] = $query;
+        if (strpos($query, "'shop_order_refund'") !== false) {
+            return array_map('strval', array_keys($this->refunds));
+        }
         if (strpos($query, "order_item_type = 'coupon'") !== false && preg_match('/order_id = (\d+)/', $query, $matches)) {
             $orderId = (int) $matches[1];
             foreach ($this->orders as $order) {
@@ -1061,7 +1067,27 @@ class DailyBfSalesEmailTest extends TestCase {
                 '_intersoccer_item_refund' => '50',
             ],
         ];
-        $refunded = $service->buildDigest($this->zurich('2026-11-29 08:00:00'));
+        // WooCommerce refund record for the refund of 50, linked to the line. The report
+        // takes refunds only from WooCommerce refund records; the stored meta above is kept
+        // but not read.
+        $order = (new \InterSoccer\ReportsRosters\Tests\ReportAccuracy\FakeOrder(700, 'completed', '2026-11-28 10:00:00'))
+            ->addLine(new \InterSoccer\ReportsRosters\Tests\ReportAccuracy\FakeLineItem(7001, ['subtotal' => 100.0, 'total' => 100.0], [
+                '_line_tax' => '7.70',
+            ]));
+        $order->addRefund(new \InterSoccer\ReportsRosters\Tests\ReportAccuracy\FakeRefund(7009, 50.0, [
+            new \InterSoccer\ReportsRosters\Tests\ReportAccuracy\FakeRefundLine(7001, -50.0),
+        ]));
+        $this->wpdb->refunds = [700 => [7009]];
+        $previous_callback = $GLOBALS['intersoccer_test_wc_get_order_callback'] ?? null;
+        $GLOBALS['intersoccer_test_wc_get_order_callback'] = static function ($id) use ($order) {
+            return (int) $id === 700 ? $order : false;
+        };
+
+        try {
+            $refunded = $service->buildDigest($this->zurich('2026-11-29 08:00:00'));
+        } finally {
+            $GLOBALS['intersoccer_test_wc_get_order_callback'] = $previous_callback;
+        }
         $camp = $this->typeByLabel($refunded['daily'], 'Camp');
         $this->assertSame('50.00', $this->cents($camp['net_ex_vat']));
         $this->assertSame('53.85', $this->cents($camp['net_inc_vat']));
