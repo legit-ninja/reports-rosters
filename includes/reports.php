@@ -18,6 +18,7 @@ require_once dirname(__FILE__) . '/reports-ui.php';
 require_once dirname(__FILE__) . '/reports-data.php';
 require_once dirname(__FILE__) . '/reports-export.php';
 require_once dirname(__FILE__) . '/reports-ajax.php';
+require_once dirname(__FILE__) . '/booking-report-planning.php';
 require_once dirname(__DIR__) . '/vendor/autoload.php';
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -31,7 +32,7 @@ function intersoccer_enqueue_datepicker() {
     if (isset($_GET['page']) && $_GET['page'] === 'intersoccer-reports') {
         wp_enqueue_script('jquery-ui-datepicker');
         wp_enqueue_style('jquery-ui-css', '//code.jquery.com/ui/1.12.1/themes/base/jquery-ui.css');
-        wp_enqueue_script('intersoccer-reports', plugin_dir_url(__FILE__) . '../js/reports.js', ['jquery'], '1.4.0', true);
+        wp_enqueue_script('intersoccer-reports', plugin_dir_url(__FILE__) . '../js/reports.js', ['jquery'], '1.4.1', true);
         wp_localize_script('intersoccer-reports', 'intersoccer_reports_ajax', [
             'ajaxurl' => admin_url('admin-ajax.php'),
             'nonce' => wp_create_nonce('intersoccer_reports_filter'),
@@ -85,6 +86,12 @@ function intersoccer_enqueue_datepicker() {
                     updateTimeout = setTimeout(intersoccerUpdateReport, 300);
                 });
                 
+                // Planning options refresh the report
+                $("#include_cancelled, #event_start_from, #event_start_to, #planning_summary").on("change", function() {
+                    clearTimeout(updateTimeout);
+                    updateTimeout = setTimeout(intersoccerUpdateReport, 300);
+                });
+
                 // Date range validation
                 function validateDateRange() {
                     var startDate = $("#start_date").val();
@@ -172,7 +179,11 @@ function intersoccer_enqueue_datepicker() {
                         region: $("#region").val(),
                         columns: $("input[name=\'columns[]\']:checked").map(function() { 
                             return this.value; 
-                        }).get()
+                        }).get(),
+                        include_cancelled: $("#include_cancelled").is(":checked") ? 1 : 0,
+                        event_start_from: $("#event_start_from").val() || "",
+                        event_start_to: $("#event_start_to").val() || "",
+                        planning_summary: $("#planning_summary").is(":checked") ? 1 : 0
                     };
                     
                     console.log("InterSoccer: Sending AJAX request with data:", formData);
@@ -232,7 +243,11 @@ function intersoccer_enqueue_datepicker() {
                         region: $("#region").val(),
                         columns: $("input[name=\'columns[]\']:checked").map(function() { 
                             return this.value; 
-                        }).get()
+                        }).get(),
+                        include_cancelled: $("#include_cancelled").is(":checked") ? 1 : 0,
+                        event_start_from: $("#event_start_from").val() || "",
+                        event_start_to: $("#event_start_to").val() || "",
+                        planning_summary: $("#planning_summary").is(":checked") ? 1 : 0
                     };
                     
                     exportData.action = "intersoccer_export_booking_report";
@@ -480,6 +495,7 @@ function intersoccer_render_booking_report_tab() {
         'attendee_gender' => __('Attendee Gender', 'intersoccer-reports-rosters'),
         'parent_phone' => __('Emergency Phone', 'intersoccer-reports-rosters'),
     ];
+    $all_columns = array_merge($all_columns, intersoccer_brp_planning_columns());
     ?>
     <div class="wrap intersoccer-reports-rosters-reports-tab">
         <h1><?php _e('Booking Report Dashboard', 'intersoccer-reports-rosters'); ?></h1>
@@ -541,6 +557,17 @@ function intersoccer_render_booking_report_tab() {
                     <?php endforeach; ?>
                 </div>
             </div>
+
+            <!-- Planning options: all off by default, so the default report is unchanged -->
+            <div class="filter-row" id="planning-options">
+                <strong><?php _e('Planning options:', 'intersoccer-reports-rosters'); ?></strong>
+                <label><input type="checkbox" id="include_cancelled" value="1" /> <?php _e('Include cancelled orders (flagged)', 'intersoccer-reports-rosters'); ?></label>
+                <label for="event_start_from"><?php _e('Event start from:', 'intersoccer-reports-rosters'); ?></label>
+                <input type="date" id="event_start_from" value="" />
+                <label for="event_start_to"><?php _e('to:', 'intersoccer-reports-rosters'); ?></label>
+                <input type="date" id="event_start_to" value="" />
+                <label><input type="checkbox" id="planning_summary" value="1" /> <?php _e('Show planning summary', 'intersoccer-reports-rosters'); ?></label>
+            </div>
         </div>
         
         <!-- Stats and Export Bar -->
@@ -584,6 +611,10 @@ function intersoccer_office365_generate_booking_report_xlsx($start_date, $end_da
         'ref', 'booked', 'base_price', 'discount_amount', 'reimbursement', 'stripe_fee', 'final_price', 'discount_codes',
         'class_name', 'start_date', 'venue', 'booker_email', 'attendee_name', 'attendee_age', 'attendee_gender', 'parent_phone'
     ];
+    if (function_exists('intersoccer_brp_apply')) {
+        // Fills Event Start Date; no option is set, so rows and totals are unchanged.
+        $report_data = intersoccer_brp_apply($report_data, [], $start_date, $end_date, $year);
+    }
     return intersoccer_office365_build_booking_report_xlsx($report_data, $start_date, $end_date, $year, $default_columns);
 }
 
@@ -595,9 +626,11 @@ function intersoccer_office365_generate_booking_report_xlsx($start_date, $end_da
  * @param string      $end_date       End date.
  * @param int         $year           Year.
  * @param array|null  $visible_columns Column keys; default if null.
+ * @param array       $options        Optional: 'summary' => true adds the planning Summary sheet
+ *                                    (needs $report_data['planning_summary']); planning options for its notes.
  * @return array{filename: string, content: string}
  */
-function intersoccer_office365_build_booking_report_xlsx($report_data, $start_date, $end_date, $year, $visible_columns = null) {
+function intersoccer_office365_build_booking_report_xlsx($report_data, $start_date, $end_date, $year, $visible_columns = null, array $options = []) {
     if ($visible_columns === null) {
         $visible_columns = [
             'ref', 'booked', 'base_price', 'discount_amount', 'reimbursement', 'stripe_fee', 'final_price', 'discount_codes',
@@ -675,6 +708,9 @@ function intersoccer_office365_build_booking_report_xlsx($report_data, $start_da
             'attendee_gender' => __('Gender', 'intersoccer-reports-rosters'),
             'parent_phone' => __('Emergency Phone', 'intersoccer-reports-rosters'),
         ];
+        if (function_exists('intersoccer_brp_planning_columns')) {
+            $all_columns = array_merge($all_columns, intersoccer_brp_planning_columns());
+        }
 
         // Create header row
         $header_row = [];
@@ -686,7 +722,7 @@ function intersoccer_office365_build_booking_report_xlsx($report_data, $start_da
         $sheet->fromArray($header_row, null, 'A1');
 
         // Style header row
-        $header_range = 'A1:' . chr(64 + count($header_row)) . '1';
+        $header_range = 'A1:' . \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(max(1, count($header_row))) . '1';
         $sheet->getStyle($header_range)->getFont()->setBold(true);
         $sheet->getStyle($header_range)->getFill()
               ->setFillType(\PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID)
@@ -714,7 +750,7 @@ function intersoccer_office365_build_booking_report_xlsx($report_data, $start_da
         // Format currency columns
         foreach ($visible_columns as $col_index => $key) {
             if (in_array($key, ['base_price', 'discount_amount', 'reimbursement', 'final_price'])) {
-                $col_letter = chr(65 + $col_index);
+                $col_letter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($col_index + 1);
                 $range = $col_letter . '2:' . $col_letter . ($row_index - 1);
                 $sheet->getStyle($range)->getNumberFormat()->setFormatCode('#,##0.00 "CHF"');
             }
@@ -1006,8 +1042,9 @@ function intersoccer_office365_build_booking_report_xlsx($report_data, $start_da
         try {
             $max_cols = max(count($header_row), 4);
             // Ensure we don't exceed Excel's column limit (XFD = column 16384)
-            $max_cols = min($max_cols, 26); // Limit to Z for safety
-            foreach (range('A', chr(64 + $max_cols)) as $col) {
+            $max_cols = min($max_cols, 40); // Planning columns can take the report past column Z
+            for ($col_number = 1; $col_number <= $max_cols; $col_number++) {
+                $col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($col_number);
                 try {
                     $sheet->getColumnDimension($col)->setAutoSize(true);
                 } catch (\Exception $e) {
@@ -1018,6 +1055,14 @@ function intersoccer_office365_build_booking_report_xlsx($report_data, $start_da
         } catch (\Exception $e) {
             // Log but continue if auto-size fails entirely
             error_log('InterSoccer ENHANCED: Failed to auto-size columns: ' . $e->getMessage());
+        }
+
+        if (!empty($options['summary']) && isset($report_data['planning_summary']) && function_exists('intersoccer_brp_add_summary_sheet')) {
+            try {
+                intersoccer_brp_add_summary_sheet($spreadsheet, (array) $report_data['planning_summary'], $options);
+            } catch (\Throwable $e) {
+                error_log('InterSoccer ENHANCED: Failed to add planning summary sheet: ' . $e->getMessage());
+            }
         }
 
         // Generate and send file
@@ -1081,12 +1126,22 @@ function intersoccer_export_booking_report_callback() {
         wp_send_json_error(['message' => 'Start date must be before or equal to end date.']);
     }
 
+    $planning_options = intersoccer_brp_read_options($_POST);
+
     try {
         $report_data = intersoccer_get_financial_booking_report($start_date, $end_date, $year, '');
+        $report_data = intersoccer_brp_apply($report_data, $planning_options, $start_date, $end_date, $year);
         if (empty($report_data['data'])) {
             wp_send_json_error(['message' => __('No data available for export with current filters.', 'intersoccer-reports-rosters')]);
         }
-        $result = intersoccer_office365_build_booking_report_xlsx($report_data, $start_date, $end_date, $year, $visible_columns);
+        $result = intersoccer_office365_build_booking_report_xlsx(
+            $report_data,
+            $start_date,
+            $end_date,
+            $year,
+            $visible_columns,
+            array_merge($planning_options, ['summary' => true])
+        );
         $content = $result['content'];
         $filename = $result['filename'];
 

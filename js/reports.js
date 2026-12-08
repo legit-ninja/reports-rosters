@@ -18,7 +18,11 @@ jQuery(document).ready(function($) {
                 end_date: end_date,
                 year: year,
                 region: region,
-                columns: columns
+                columns: columns,
+                include_cancelled: $("#include_cancelled").is(":checked") ? 1 : 0,
+                event_start_from: $("#event_start_from").val() || "",
+                event_start_to: $("#event_start_to").val() || "",
+                planning_summary: $("#planning_summary").is(":checked") ? 1 : 0
             },
             success: function(response) {
                 if (response.success) {

@@ -97,6 +97,8 @@ function intersoccer_filter_report_callback() {
         'ref', 'booked', 'base_price', 'discount_amount', 'discounts_applied', 'stripe_fee', 'final_price',
         'class_name', 'venue', 'booker_email', 'booker_phone',
     ];
+    $planning_columns = function_exists('intersoccer_brp_planning_columns') ? intersoccer_brp_planning_columns() : [];
+    $allowed_financial_columns = array_merge($allowed_financial_columns, array_keys($planning_columns));
     $requested_columns = isset($_POST['columns'])
         ? array_map('sanitize_text_field', (array) $_POST['columns'])
         : $default_columns;
@@ -107,12 +109,30 @@ function intersoccer_filter_report_callback() {
 
     // Use the simplified financial reporting function
     $report_data = intersoccer_get_financial_booking_report($start_date, $end_date, $year, $region);
+
+    // Planning fields: only when a planning column or option is asked for, so
+    // the default screen does no extra work and shows the same rows and totals.
+    $planning_options = function_exists('intersoccer_brp_read_options') ? intersoccer_brp_read_options($_POST) : [];
+    $wants_planning = array_intersect($visible_columns, array_keys($planning_columns)) !== []
+        || !empty($planning_options['include_cancelled'])
+        || !empty($planning_options['event_from'])
+        || !empty($planning_options['event_to'])
+        || !empty($planning_options['planning_summary']);
+    if ($wants_planning && function_exists('intersoccer_brp_apply')) {
+        $report_data = intersoccer_brp_apply($report_data, $planning_options, $start_date, $end_date, $year);
+    }
     $revenue_by_type = isset($report_data['revenue_by_type']) ? $report_data['revenue_by_type'] : null;
 
     ob_start();
     ?>
     <div id="intersoccer-report-totals" class="report-totals" style="margin-bottom: 20px;">
         <?php intersoccer_render_enhanced_booking_totals($report_data['totals'], $report_data['data'], $revenue_by_type); ?>
+        <?php
+        if (!empty($planning_options['planning_summary']) && isset($report_data['planning_summary']) && function_exists('intersoccer_brp_render_summary_html')) {
+            // Built from esc_html() pieces.
+            echo intersoccer_brp_render_summary_html((array) $report_data['planning_summary']); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+        }
+        ?>
     </div>
     <div id="intersoccer-report-table">
         <?php if (empty($report_data['data'])): ?>
@@ -154,6 +174,7 @@ function intersoccer_filter_report_callback() {
                             'booker_email' => __('Email', 'intersoccer-reports-rosters'),
                             'booker_phone' => __('Customer Phone', 'intersoccer-reports-rosters'),
                         ];
+                        $all_columns = array_merge($all_columns, $planning_columns);
                         foreach ($visible_columns as $key): ?>
                             <th><?php echo esc_html($all_columns[$key]); ?></th>
                         <?php endforeach; ?>

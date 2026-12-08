@@ -340,6 +340,16 @@ class MenuManager {
             [$this, 'render_reports']
         );
 
+        $this->require_include('booking-report-planning.php');
+        add_submenu_page(
+            'intersoccer-reports-rosters',
+            __('Venue groups', 'intersoccer-reports-rosters'),
+            __('Venue groups', 'intersoccer-reports-rosters'),
+            'intersoccer_use_booking_reports',
+            'intersoccer-venue-groups',
+            'intersoccer_brp_render_venue_groups_page'
+        );
+
         add_submenu_page(
             'intersoccer-reports-rosters',
             __('Final Reports', 'intersoccer-reports-rosters'),
