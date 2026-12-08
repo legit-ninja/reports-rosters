@@ -27,12 +27,16 @@ class BookingReportRefundSourceTest extends TestCase {
         $this->wpdb = new FakeBookingWpdb();
     }
 
-    private function report(): array {
+    private function service(): FinancialReportService {
         $database = $this->createMock(Database::class);
         $database->method('get_wpdb')->willReturn($this->wpdb);
         $classifier = $this->createMock(ProductTypeClassifierService::class);
         $classifier->method('classifyOrderItem')->willReturn(ProductTypeClassifierService::TYPE_CAMP);
-        $service = new FinancialReportService($this->createMock(Logger::class), $database, $classifier);
+        return new FinancialReportService($this->createMock(Logger::class), $database, $classifier);
+    }
+
+    private function report(?FinancialReportService $service = null): array {
+        $service = $service ?? $this->service();
         $result = $service->getFinancialBookingReport('2025-01-01', '2026-12-31');
         $by_ref = [];
         foreach ($result['data'] as $row) {
@@ -256,5 +260,108 @@ class BookingReportRefundSourceTest extends TestCase {
         $this->report();
 
         $this->assertSame([], ReportAccuracyStore::$writes);
+    }
+
+    /** Line shares of one refund add up exactly to the refund's tax-exclusive total (largest remainder). */
+    public function test_taxed_order_level_split_shares_add_up_exactly(): void {
+        $order = $this->attributedOrder(9101);
+        foreach ([91011, 91012, 91013] as $id) {
+            $order->addLine(new FakeLineItem($id, ['subtotal' => 100.0, 'total' => 100.0], ['_line_tax' => '8.10']));
+        }
+        // 100 including tax over three equal lines; 100 / 1.081 = 92.5069 -> 92.51.
+        // Rounding each share on its own gives 92.50.
+        $order->addRefund(new FakeRefund(91019, 100.0, []));
+        ReportAccuracyStore::addOrder($order);
+
+        $result = $this->report();
+        $this->assertSame(92.51, self::sumReimbursement($result, 9101));
+        $this->assertSame(92.51, self::money($result['totals']['reimbursement']));
+        foreach ([91011, 91012, 91013] as $id) {
+            $share = self::money($result['by_ref']['9101-' . $id]['reimbursement']);
+            $this->assertTrue($share === 30.83 || $share === 30.84, 'share ' . $share);
+        }
+    }
+
+    /** Several taxed refunds on one order: each refund counts once, all on the tax-exclusive basis. */
+    public function test_several_taxed_refunds_on_one_order(): void {
+        $order = $this->attributedOrder(9102)
+            ->addLine(new FakeLineItem(91021, ['subtotal' => 100.0, 'total' => 100.0], ['_line_tax' => '10.00']))
+            ->addLine(new FakeLineItem(91022, ['subtotal' => 200.0, 'total' => 200.0], ['_line_tax' => '20.00']));
+        // Linked: 40 + 4 tax on the first line.
+        $order->addRefund(new FakeRefund(91027, 44.0, [new FakeRefundLine(91021, -40.0, 4.0)]));
+        // Linked: 100 on the second line, tax not recorded (line ratio 10%).
+        $order->addRefund(new FakeRefund(91028, 110.0, [new FakeRefundLine(91022, -100.0)]));
+        // Order-level 33 including tax, split 1:2 -> 11 and 22 -> 10 and 20 excluding tax.
+        $order->addRefund(new FakeRefund(91029, 33.0, []));
+        ReportAccuracyStore::addOrder($order);
+
+        $result = $this->report();
+        $this->assertSame(50.0, self::money($result['by_ref']['9102-91021']['reimbursement']));
+        $this->assertSame(120.0, self::money($result['by_ref']['9102-91022']['reimbursement']));
+        $this->assertSame(170.0, self::money($result['totals']['reimbursement']));
+    }
+
+    /** A refund larger than the line it lands on is kept in full, not capped at the line total. */
+    public function test_refund_larger_than_line(): void {
+        $order = $this->attributedOrder(9103)->addLine(new FakeLineItem(91031, ['subtotal' => 50.0, 'total' => 50.0]));
+        $order->addRefund(new FakeRefund(91039, 70.0, []));
+        ReportAccuracyStore::addOrder($order);
+
+        $result = $this->report();
+        $this->assertSame(70.0, self::money($result['by_ref']['9103-91031']['reimbursement']));
+        $this->assertSame(70.0, self::money($result['totals']['reimbursement']));
+    }
+
+    /** Refund line with a recorded tax of 0 on a taxed line is tax-free; the line ratio is not used. */
+    public function test_zero_tax_refund_line_on_taxed_line_is_tax_free(): void {
+        $order = $this->attributedOrder(9104)
+            ->addLine(new FakeLineItem(91041, ['subtotal' => 100.0, 'total' => 100.0], ['_line_tax' => '10.00']));
+        // 50 linked with tax 0, plus 11 unlinked (10 + 1 tax by the line ratio).
+        $order->addRefund(new FakeRefund(91049, 61.0, [new FakeRefundLine(91041, -50.0, 0.0)]));
+        ReportAccuracyStore::addOrder($order);
+
+        $result = $this->report();
+        // With the old ratio fallback the linked part would count as 55 including tax: 50 + 6/1.1 = 55.45.
+        $this->assertSame(60.0, self::money($result['by_ref']['9104-91041']['reimbursement']));
+    }
+
+    /** Only orders named by the one refund-parent query are loaded for refunds. */
+    public function test_refund_records_loaded_only_for_orders_with_refunds(): void {
+        $with = $this->attributedOrder(9105)->addLine(new FakeLineItem(91051, ['subtotal' => 100.0, 'total' => 100.0], [
+            Attr::META_ITEM_REFUND => '80.00',
+        ]));
+        $with->addRefund(new FakeRefund(91059, 40.0, [new FakeRefundLine(91051, -40.0)]));
+        $hidden = $this->attributedOrder(9106)->addLine(new FakeLineItem(91061, ['subtotal' => 100.0, 'total' => 100.0], [
+            Attr::META_ITEM_REFUND => '25.00',
+        ]));
+        $hidden->addRefund(new FakeRefund(91069, 30.0, [new FakeRefundLine(91061, -30.0)]));
+        ReportAccuracyStore::addOrder($with);
+        ReportAccuracyStore::addOrder($hidden);
+        // The refund-parent query does not name order 9106, so its refund records are not read.
+        $this->wpdb->hiddenRefundParents = [9106];
+
+        $result = $this->report();
+        $this->assertSame(40.0, self::money($result['by_ref']['9105-91051']['reimbursement']));
+        $this->assertSame(25.0, self::money($result['by_ref']['9106-91061']['reimbursement']));
+
+        $refund_queries = array_filter($this->wpdb->queries, static function ($q) {
+            return strpos($q, "'shop_order_refund'") !== false;
+        });
+        $this->assertCount(1, $refund_queries);
+    }
+
+    /** The refund cache lives for one report run: a second run on the same service sees a new refund. */
+    public function test_refund_cache_is_scoped_to_one_report_run(): void {
+        $order = $this->attributedOrder(9107)->addLine(new FakeLineItem(91071, ['subtotal' => 100.0, 'total' => 100.0]));
+        $order->addRefund(new FakeRefund(91078, 20.0, [new FakeRefundLine(91071, -20.0)]));
+        ReportAccuracyStore::addOrder($order);
+        $service = $this->service();
+
+        $first = $this->report($service);
+        $this->assertSame(20.0, self::money($first['totals']['reimbursement']));
+
+        $order->addRefund(new FakeRefund(91079, 30.0, [new FakeRefundLine(91071, -30.0)]));
+        $second = $this->report($service);
+        $this->assertSame(50.0, self::money($second['totals']['reimbursement']));
     }
 }
