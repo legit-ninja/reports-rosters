@@ -63,15 +63,17 @@ function intersoccer_brp_read_options(array $source) {
 }
 
 /**
- * Mini or full-day, with the same rule Final Reports uses.
+ * Mini or full-day label, using the shared mini-camp helper
+ * intersoccer_reports_is_mini_camp() (half day, half-day, halfday, 3-5y).
  *
  * @param string $age_group
  * @return string
  */
 function intersoccer_brp_camp_type_label($age_group) {
     $age_group = (string) $age_group;
-    $is_mini = $age_group !== ''
-        && (stripos($age_group, '3-5y') !== false || stripos($age_group, 'half-day') !== false);
+    $is_mini = function_exists('intersoccer_reports_is_mini_camp')
+        ? intersoccer_reports_is_mini_camp($age_group)
+        : ($age_group !== '' && (stripos($age_group, '3-5y') !== false || stripos($age_group, 'half-day') !== false));
 
     return $is_mini
         ? __('Mini - Half Day', 'intersoccer-reports-rosters')
@@ -678,9 +680,10 @@ function intersoccer_brp_enrich_rows(array $rows, array $context) {
  * Keep rows whose event start date is inside the range. Rows without an
  * event date are dropped when a bound is set.
  */
-function intersoccer_brp_filter_by_event_dates(array $rows, $from, $to) {
+function intersoccer_brp_filter_by_event_dates(array $rows, $from, $to, &$dropped_no_date = null) {
     $from = intersoccer_brp_ymd($from);
     $to = intersoccer_brp_ymd($to);
+    $dropped_no_date = 0;
     if ($from === '' && $to === '') {
         return $rows;
     }
@@ -688,6 +691,7 @@ function intersoccer_brp_filter_by_event_dates(array $rows, $from, $to) {
     foreach ($rows as $row) {
         $start = intersoccer_brp_ymd($row['_brp_event_start'] ?? ($row['start_date'] ?? ''));
         if ($start === '') {
+            $dropped_no_date++;
             continue;
         }
         if ($from !== '' && $start < $from) {
@@ -1099,15 +1103,48 @@ function intersoccer_brp_apply(array $report_data, array $options, $start_date =
 
     $event_filter = (string) ($options['event_from'] ?? '') !== '' || (string) ($options['event_to'] ?? '') !== '';
     if ($event_filter) {
-        $rows = intersoccer_brp_filter_by_event_dates($rows, $options['event_from'] ?? '', $options['event_to'] ?? '');
+        $dropped_no_date = 0;
+        $rows = intersoccer_brp_filter_by_event_dates($rows, $options['event_from'] ?? '', $options['event_to'] ?? '', $dropped_no_date);
         $recomputed = intersoccer_brp_recompute_totals($rows, (array) ($report_data['revenue_by_type'] ?? []));
         $report_data['totals'] = $recomputed['totals'];
         $report_data['revenue_by_type'] = $recomputed['revenue_by_type'];
     }
     $report_data['data'] = $rows;
     $report_data['planning_summary'] = intersoccer_brp_build_summary($rows);
+    if ($event_filter) {
+        $report_data['planning_summary']['event_filter_dropped_no_date'] = (int) $dropped_no_date;
+        $options['event_filter_dropped_no_date'] = (int) $dropped_no_date;
+    }
 
     return $report_data;
+}
+
+/**
+ * Note about the event-date filter, with how many lines it left out for
+ * having no event date. Empty when no event-date filter is set.
+ *
+ * @param array<string,mixed> $summary From intersoccer_brp_build_summary(), after intersoccer_brp_apply().
+ * @param array<string,mixed> $options Planning options.
+ * @return string
+ */
+function intersoccer_brp_event_filter_note(array $summary, array $options) {
+    if (empty($options['event_from']) && empty($options['event_to'])) {
+        return '';
+    }
+    $note = sprintf(
+        __('Event start date filter: %1$s to %2$s. Lines without an event date are left out.', 'intersoccer-reports-rosters'),
+        !empty($options['event_from']) ? $options['event_from'] : '…',
+        !empty($options['event_to']) ? $options['event_to'] : '…'
+    );
+    if (isset($summary['event_filter_dropped_no_date'])) {
+        $dropped = (int) $summary['event_filter_dropped_no_date'];
+        $note .= ' ' . sprintf(
+            _n('%d line was left out because it has no event date.', '%d lines were left out because they have no event date.', $dropped, 'intersoccer-reports-rosters'),
+            $dropped
+        );
+    }
+
+    return $note;
 }
 
 /**
@@ -1133,15 +1170,13 @@ function intersoccer_brp_add_summary_sheet($spreadsheet, array $summary, array $
         __('Unique children counts each child once per summary line; a booking line with no child key counts as one child. Booking lines count order lines.', 'intersoccer-reports-rosters'),
         __('Net (CHF) is final price minus the refunds linked to the line, the same net as Revenue by Type. Cancelled lines are counted separately and add nothing to net.', 'intersoccer-reports-rosters'),
     ];
+    $notes[] = __('Refunds are counted against the original booking\'s period, matching the Reimbursement figure; see the Refund date column for refunds made after the selected end date.', 'intersoccer-reports-rosters');
     if (!empty($options['include_cancelled'])) {
         $notes[] = __('Cancelled orders are included in the booking rows, flagged by Order Status.', 'intersoccer-reports-rosters');
     }
-    if (!empty($options['event_from']) || !empty($options['event_to'])) {
-        $notes[] = sprintf(
-            __('Event start date filter: %1$s to %2$s. Lines without an event date are left out.', 'intersoccer-reports-rosters'),
-            !empty($options['event_from']) ? $options['event_from'] : '…',
-            !empty($options['event_to']) ? $options['event_to'] : '…'
-        );
+    $event_note = intersoccer_brp_event_filter_note($summary, $options);
+    if ($event_note !== '') {
+        $notes[] = $event_note;
     }
     foreach ($notes as $note) {
         $sheet->setCellValueExplicit('A' . $r, $note, $string);
@@ -1224,7 +1259,7 @@ function intersoccer_brp_add_summary_sheet($spreadsheet, array $summary, array $
 /**
  * On-screen planning summary (venue group and venue tables).
  */
-function intersoccer_brp_render_summary_html(array $summary) {
+function intersoccer_brp_render_summary_html(array $summary, array $options = []) {
     $sections = [
         [__('By venue group', 'intersoccer-reports-rosters'), [__('Venue group', 'intersoccer-reports-rosters')], $summary['by_group'] ?? []],
         [__('By venue', 'intersoccer-reports-rosters'), [__('Venue group', 'intersoccer-reports-rosters'), __('Venue', 'intersoccer-reports-rosters')], $summary['by_venue'] ?? []],
@@ -1238,6 +1273,11 @@ function intersoccer_brp_render_summary_html(array $summary) {
     $html = '<div class="intersoccer-planning-summary" style="margin:15px 0;">';
     $html .= '<h3>' . esc_html__('Planning summary', 'intersoccer-reports-rosters') . '</h3>';
     $html .= '<p><em>' . esc_html__('Pitch-side payments are not recorded by the plugins and are not included. Course and camp breakdowns are in the Excel export.', 'intersoccer-reports-rosters') . '</em></p>';
+    $html .= '<p><em>' . esc_html__('Refunds are counted against the original booking\'s period, matching the Reimbursement figure; see the Refund date column for refunds made after the selected end date.', 'intersoccer-reports-rosters') . '</em></p>';
+    $event_note = intersoccer_brp_event_filter_note($summary, $options);
+    if ($event_note !== '') {
+        $html .= '<p><em>' . esc_html($event_note) . '</em></p>';
+    }
     foreach ($sections as $section) {
         [$title, $label_headers, $lines] = $section;
         $html .= '<h4>' . esc_html($title) . '</h4><table class="widefat striped" style="max-width:900px;"><thead><tr>';

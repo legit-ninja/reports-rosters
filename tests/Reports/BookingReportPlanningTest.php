@@ -396,5 +396,41 @@ class BookingReportPlanningTest extends TestCase {
         $this->assertContains('By venue group', $flat);
         $this->assertContains('Camps by week', $flat);
         $this->assertContains('Geneva centre', $flat);
+        $this->assertContains('Refunds are counted against the original booking\'s period, matching the Reimbursement figure; see the Refund date column for refunds made after the selected end date.', $flat);
+    }
+
+    public function test_shared_mini_camp_helper_matches_half_day_variants() {
+        foreach (['half day', 'Half Day', 'half-day', 'Half-Day', 'HALF-DAY', 'halfday', 'HalfDay', '3-5y', '3-5Y', '3-5y (Half-Day)', '4-6y half day'] as $age_group) {
+            $this->assertTrue(intersoccer_reports_is_mini_camp($age_group), $age_group);
+        }
+        foreach (['5-13y (Full Day)', 'full day', '5-8y', '', 'N/A', null] as $age_group) {
+            $this->assertFalse(intersoccer_reports_is_mini_camp($age_group), (string) $age_group);
+        }
+    }
+
+    public function test_planning_camp_type_uses_the_shared_helper() {
+        $this->assertSame('Mini - Half Day', intersoccer_brp_camp_type_label('5-8y Half Day'));
+        $this->assertSame('Mini - Half Day', intersoccer_brp_camp_type_label('halfday'));
+        $this->assertSame('Full Day', intersoccer_brp_camp_type_label('5-13y (Full Day)'));
+    }
+
+    public function test_event_filter_reports_lines_dropped_for_no_event_date() {
+        $report = self::fixtureReport();
+        $report['data'][] = self::serviceRow(['ref' => '1005-505', 'order_id' => 1005, 'product_type' => 'Birthday', 'class_name' => 'Birthday']);
+        $out = intersoccer_brp_apply(
+            $report,
+            ['event_from' => '2026-01-01', 'event_to' => '2026-12-31'],
+            '', '', '2026',
+            self::fixtureContext()
+        );
+        $this->assertArrayHasKey('event_filter_dropped_no_date', $out['planning_summary']);
+        $dropped = $out['planning_summary']['event_filter_dropped_no_date'];
+        $this->assertGreaterThanOrEqual(1, $dropped);
+
+        $note = intersoccer_brp_event_filter_note($out['planning_summary'], ['event_from' => '2026-01-01', 'event_to' => '2026-12-31']);
+        $this->assertStringContainsString('no event date', $note);
+        $this->assertStringContainsString((string) $dropped, $note);
+        $this->assertStringContainsString($note, intersoccer_brp_render_summary_html($out['planning_summary'], ['event_from' => '2026-01-01', 'event_to' => '2026-12-31']));
+        $this->assertSame('', intersoccer_brp_event_filter_note($out['planning_summary'], []));
     }
 }

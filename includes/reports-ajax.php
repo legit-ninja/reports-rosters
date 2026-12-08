@@ -130,7 +130,7 @@ function intersoccer_filter_report_callback() {
         <?php
         if (!empty($planning_options['planning_summary']) && isset($report_data['planning_summary']) && function_exists('intersoccer_brp_render_summary_html')) {
             // Built from esc_html() pieces.
-            echo intersoccer_brp_render_summary_html((array) $report_data['planning_summary']); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+            echo intersoccer_brp_render_summary_html((array) $report_data['planning_summary'], (array) $planning_options); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
         }
         ?>
     </div>
