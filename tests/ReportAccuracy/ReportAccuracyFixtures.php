@@ -298,10 +298,12 @@ namespace InterSoccer\ReportsRosters\Tests\ReportAccuracy {
     }
 
     class FakeRefundLine {
-        private $refunded_item_id; private $total;
-        public function __construct(int $refunded_item_id, float $total) { $this->refunded_item_id = $refunded_item_id; $this->total = $total; }
+        private $refunded_item_id; private $total; private $tax;
+        /** @param float|null $tax Tax recorded on the refund line; null = not recorded. */
+        public function __construct(int $refunded_item_id, float $total, ?float $tax = null) { $this->refunded_item_id = $refunded_item_id; $this->total = $total; $this->tax = $tax; }
         public function get_meta($key, $single = true) { return $key === '_refunded_item_id' ? $this->refunded_item_id : ''; }
         public function get_total() { return $this->total; }
+        public function get_total_tax() { return $this->tax === null ? 0.0 : -abs($this->tax); }
     }
 
     class FakeOrder extends \WC_Order {

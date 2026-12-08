@@ -166,6 +166,57 @@ class BookingReportRefundSourceTest extends TestCase {
         $this->assertSame(90.0, self::sumReimbursement($result, 9007));
     }
 
+    /**
+     * Taxed, item-linked refund with tax recorded on the refund line. The refund total
+     * includes tax; Reimbursement must be the tax-exclusive amount, like Final Price.
+     */
+    public function test_taxed_item_linked_refund_uses_refund_line_tax(): void {
+        $order = $this->attributedOrder(9011)->addLine(new FakeLineItem(90111, ['subtotal' => 100.0, 'total' => 100.0], [
+            '_line_tax' => '10.00',
+        ]));
+        // Refund total 55 = 50 excluding tax + 5 tax, linked to the line.
+        $order->addRefund(new FakeRefund(90119, 55.0, [new FakeRefundLine(90111, -50.0, 5.0)]));
+        ReportAccuracyStore::addOrder($order);
+
+        $result = $this->report();
+
+        $this->assertSame(50.0, self::money($result['by_ref']['9011-90111']['reimbursement']));
+        $this->assertSame(50.0, self::money($result['totals']['reimbursement']));
+    }
+
+    /**
+     * Taxed, item-linked refund with no tax recorded on the refund line: the original
+     * line's tax ratio is used to find the tax inside the refund total.
+     */
+    public function test_taxed_item_linked_refund_without_refund_line_tax_uses_line_ratio(): void {
+        $order = $this->attributedOrder(9012)->addLine(new FakeLineItem(90121, ['subtotal' => 200.0, 'total' => 200.0], [
+            '_line_tax' => '20.00',
+        ]));
+        // Refund total 110 = 100 excluding tax + 10 tax.
+        $order->addRefund(new FakeRefund(90129, 110.0, [new FakeRefundLine(90121, -100.0)]));
+        ReportAccuracyStore::addOrder($order);
+
+        $result = $this->report();
+
+        $this->assertSame(100.0, self::money($result['by_ref']['9012-90121']['reimbursement']));
+    }
+
+    /** Taxed order-level refund with no item links, split proportionally, on the tax-exclusive basis. */
+    public function test_taxed_order_level_refund_is_split_proportionally_excluding_tax(): void {
+        $order = $this->attributedOrder(9013)
+            ->addLine(new FakeLineItem(90131, ['subtotal' => 100.0, 'total' => 100.0], ['_line_tax' => '10.00']))
+            ->addLine(new FakeLineItem(90132, ['subtotal' => 300.0, 'total' => 300.0], ['_line_tax' => '30.00']));
+        // Order-level refund 88 = 80 excluding tax + 8 tax.
+        $order->addRefund(new FakeRefund(90139, 88.0, []));
+        ReportAccuracyStore::addOrder($order);
+
+        $result = $this->report();
+
+        $this->assertSame(20.0, self::money($result['by_ref']['9013-90131']['reimbursement']));
+        $this->assertSame(60.0, self::money($result['by_ref']['9013-90132']['reimbursement']));
+        $this->assertSame(80.0, self::sumReimbursement($result, 9013));
+    }
+
     /** No WooCommerce refund records: fall back to the stored item refund meta. */
     public function test_stored_item_refund_meta_is_fallback_without_wc_refunds(): void {
         $order = $this->attributedOrder(9008)->addLine(new FakeLineItem(90081, ['subtotal' => 100.0, 'total' => 100.0], [

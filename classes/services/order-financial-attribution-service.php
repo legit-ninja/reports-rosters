@@ -125,6 +125,21 @@ class OrderFinancialAttributionService {
     /**
      * Compute per-line refund attribution without persisting (read-only report path).
      *
+     * Tax basis rule: the Booking Report's Final Price comes from the WooCommerce
+     * line total (_line_total), which excludes tax. Reimbursement is put on the
+     * same tax-exclusive basis, so Net = Final - Reimbursement compares like with
+     * like. A WooCommerce refund total (the refund's amount) includes tax, so for
+     * each refund:
+     * - an item-linked refund line counts its own line total (excluding tax); its
+     *   tax is the refund line's own tax when recorded, otherwise the original
+     *   order line's tax ratio applied to the refunded amount;
+     * - whatever is left of the refund total after the linked lines (amount plus
+     *   their tax) is an unlinked, tax-inclusive remainder. It is split across the
+     *   product lines by line total, and each line's share is scaled down to its
+     *   tax-exclusive part with that line's tax ratio.
+     * The per-line shares for an order therefore add up to the order's WooCommerce
+     * refund total on the tax-exclusive basis, and never more.
+     *
      * @param \WC_Order|int $order
      * @return array<int,float>
      */
@@ -146,9 +161,11 @@ class OrderFinancialAttributionService {
                 continue;
             }
 
-            // Amounts on this refund that name a product line (via _refunded_item_id).
+            // Amounts on this refund that name a product line (via _refunded_item_id),
+            // excluding tax, plus the tax recorded on those refund lines.
             $linked = [];
             $linked_sum = 0.0;
+            $linked_incl_sum = 0.0;
             $refund_items = $refund->get_items('line_item');
             if (!empty($refund_items)) {
                 foreach ($refund_items as $refund_item) {
@@ -166,28 +183,42 @@ class OrderFinancialAttributionService {
                         continue;
                     }
 
+                    $tax = $this->getRecordedItemTax($refund_item);
+                    if ($tax === null || $tax <= 0.0) {
+                        // No tax recorded on the refund line: use the original line's tax ratio.
+                        $tax = $amount * $this->getLineTaxRatio($line_items[$original_item_id]);
+                    }
+
                     if (!isset($linked[$original_item_id])) {
                         $linked[$original_item_id] = 0.0;
                     }
                     $linked[$original_item_id] += $amount;
                     $linked_sum += $amount;
+                    $linked_incl_sum += $amount + $tax;
                 }
             }
 
+            // The refund total (amount refunded) includes tax.
             $refund_total = abs((float) $refund->get_total());
             if ($refund_total <= 0.0) {
                 // No usable refund total: keep whatever the refund lines name.
-                $refund_total = $linked_sum;
+                $refund_total = $linked_incl_sum;
             }
 
             if ($linked_sum > $refund_total + 0.005 && $linked_sum > 0.0) {
-                // Refund lines add up to more than the refund itself: scale them down
-                // so this refund is never counted for more than its own total.
+                // Linked line amounts (excluding tax) add up to more than the refund
+                // itself: scale them down so this refund is never counted for more
+                // than its own total.
                 $scale = $refund_total / $linked_sum;
                 foreach ($linked as $item_id => $amount) {
                     $linked[$item_id] = $amount * $scale;
                 }
                 $linked_sum = $refund_total;
+            }
+            if ($linked_incl_sum > $refund_total) {
+                // Tax-inclusive linked amount above the refund total (for example the
+                // tax was estimated): cap it, but keep the excluding-tax amounts.
+                $linked_incl_sum = $refund_total;
             }
 
             foreach ($linked as $item_id => $amount) {
@@ -198,14 +229,15 @@ class OrderFinancialAttributionService {
             }
 
             // Anything on the refund that no product line names (an order-level
-            // amount, or lines without a link) is split by line total.
-            $remainder = round($refund_total - $linked_sum, 2);
+            // amount, or lines without a link) is split by line total, then each
+            // line's share is put on the tax-exclusive basis.
+            $remainder = round($refund_total - $linked_incl_sum, 2);
             if ($remainder > 0.005) {
                 foreach ($this->buildProportionalAllocations($line_items, $remainder, 'line_total') as $item_id => $amount) {
                     if (!isset($allocations[$item_id])) {
                         $allocations[$item_id] = 0.0;
                     }
-                    $allocations[$item_id] += $amount;
+                    $allocations[$item_id] += $amount / (1.0 + $this->getLineTaxRatio($line_items[$item_id]));
                 }
             }
         }
@@ -215,6 +247,46 @@ class OrderFinancialAttributionService {
         }
 
         return $allocations;
+    }
+
+    /**
+     * Tax recorded on an order or refund line item, or null when it cannot be read.
+     *
+     * @param object $item
+     * @return float|null
+     */
+    private function getRecordedItemTax($item): ?float {
+        if (is_object($item) && method_exists($item, 'get_total_tax')) {
+            return abs((float) $item->get_total_tax());
+        }
+
+        return null;
+    }
+
+    /**
+     * Tax ratio of an original order line: line tax divided by line total
+     * (both excluding-tax base for the total). 0 when the line has no tax.
+     *
+     * @param object $item
+     * @return float
+     */
+    private function getLineTaxRatio($item): float {
+        if (!is_object($item) || !method_exists($item, 'get_total')) {
+            return 0.0;
+        }
+
+        $total = abs((float) $item->get_total());
+        $tax = $this->getRecordedItemTax($item);
+        if ($tax === null && method_exists($item, 'get_meta')) {
+            $meta_tax = $item->get_meta('_line_tax', true);
+            $tax = ($meta_tax === '' || $meta_tax === null) ? null : abs((float) $meta_tax);
+        }
+
+        if ($total <= 0.0 || $tax === null || $tax <= 0.0) {
+            return 0.0;
+        }
+
+        return $tax / $total;
     }
 
     /**

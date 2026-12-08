@@ -619,6 +619,11 @@ class FinancialReportService {
      * that meta can be doubled (refund attribution adds to the stored value) or
      * missing (refunds made after the order was attributed).
      *
+     * Tax basis: Final Price is built from the WooCommerce line total, which
+     * excludes tax. Reimbursement uses the same tax-exclusive basis (see
+     * OrderFinancialAttributionService::computeItemRefundsForOrder), so
+     * Net = Final - Reimbursement compares like with like.
+     *
      * Read-only: nothing is written to the order or its items.
      */
     private function resolveLineReimbursement(int $order_id, int $item_id, array $meta_map): float {
