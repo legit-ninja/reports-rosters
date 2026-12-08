@@ -793,6 +793,7 @@ function intersoccer_get_financial_booking_report($start_date = '', $end_date = 
         'places' => 0,
         'base_price' => 0,
         'discount_amount' => 0,
+        'discount_real' => 0.0,
         'final_price' => 0,
         'reimbursement' => 0
     ];
@@ -929,16 +930,22 @@ function intersoccer_get_financial_booking_report($start_date = '', $end_date = 
                 $discount_amount = floatval(strip_tags($discount_amount_html));
             }
             
-            // Get discount name from "Discount" key
-            if (isset($meta_data['Discount']) && !empty($meta_data['Discount'])) {
-                $discount_name = trim($meta_data['Discount']);
-                
-                // Create breakdown array from legacy format
+            // Get discount name from "Discount" key. A line with an amount but no name
+            // still gets the entry, so the amount is not taken off again.
+            if ($discount_amount > 0.01) {
+                $discount_name = isset($meta_data['Discount']) ? trim((string) $meta_data['Discount']) : '';
+                if ($discount_name === '') {
+                    $discount_name = 'Line Item Discount';
+                }
+
+                // Create breakdown array from legacy format. Line item meta is a price
+                // set on the line, never taken off again.
                 $item_discount_breakdown = [
                     [
                         'name' => $discount_name,
                         'type' => intersoccer_determine_discount_type_from_name($discount_name),
-                        'amount' => $discount_amount
+                        'amount' => $discount_amount,
+                        'source' => 'legacy_item_meta',
                     ]
                 ];
             }
@@ -1037,8 +1044,15 @@ function intersoccer_get_financial_booking_report($start_date = '', $end_date = 
             $reimbursement = floatval($meta_data['_intersoccer_item_refund']);
         }
 
+        // Legacy fallback for the Booking Report: it uses the shared final-price helper, so
+        // it gets the no-double-deduction rule. Final here is before refunds ($line_final);
+        // $final_price below is net of refunds. The Real Discount is Base minus the Final
+        // before refunds, so a refund is never counted as a discount. The footer total
+        // comes from these per-line values.
         $line_final = intersoccer_financial_line_final_price($base_price, floatval($row->line_total), $discount_amount, $item_discount_breakdown);
         $final_price = max(0.0, $line_final - $reimbursement);
+        $real_discount = intersoccer_financial_real_discount($base_price, $line_final);
+        $discount_in_price = intersoccer_financial_discount_already_in_price($discount_amount, $base_price, $line_final);
 
         // Calculate Stripe fee (approximate 2.9% + 0.30 CHF)
         $stripe_fee = $final_price > 0 ? ($final_price * 0.029) + 0.30 : 0;
@@ -1052,6 +1066,10 @@ function intersoccer_get_financial_booking_report($start_date = '', $end_date = 
             'booked' => date('Y-m-d', strtotime($row->order_date)),
             'base_price' => number_format($base_price, 2),
             'discount_amount' => number_format($discount_amount, 2),
+            'discount_real' => number_format($real_discount, 2),
+            'discount_in_price' => $discount_in_price ? __('Yes', 'intersoccer-reports-rosters') : '',
+            'discount_real_raw' => $real_discount,
+            'discount_in_price_raw' => $discount_in_price,
             'reimbursement' => number_format($reimbursement, 2),
             'stripe_fee' => number_format($stripe_fee, 2),
             'final_price' => number_format($final_price, 2),
@@ -1077,6 +1095,7 @@ function intersoccer_get_financial_booking_report($start_date = '', $end_date = 
         // We don't sum quantities here - bookings = count of order items
         $totals['base_price'] += $base_price;
         $totals['discount_amount'] += $discount_amount;
+        $totals['discount_real'] += $real_discount;
         $totals['final_price'] += $final_price;
         $totals['reimbursement'] += $reimbursement;
     }

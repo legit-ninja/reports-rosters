@@ -9602,6 +9602,25 @@ function intersoccer_reports_camp_term_is_seasonless_week($camp_terms) {
     return false;
 }
 
+if (!function_exists('intersoccer_reports_is_mini_camp')) {
+    /**
+     * Whether an age group means a mini (half-day) camp.
+     *
+     * Matches, ignoring case, "half day", "half-day", "halfday" and "3-5y".
+     *
+     * @param mixed $age_group
+     * @return bool
+     */
+    function intersoccer_reports_is_mini_camp($age_group) {
+        $age_group = trim((string) $age_group);
+        if ($age_group === '') {
+            return false;
+        }
+
+        return preg_match('/half[\s-]*day/i', $age_group) === 1 || stripos($age_group, '3-5y') !== false;
+    }
+}
+
 /**
  * Week number, day count, and calendar dates from a camp term.
  *

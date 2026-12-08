@@ -79,6 +79,9 @@ class FinancialReportService {
      *   window. Every other basis keeps the booking-report status list. The
      *   default call, with no date_basis, still filters post_date and the
      *   booking-report statuses.
+     * - post_date_statuses: with the default post_date basis, replaces the
+     *   booking-report status list (for example ['wc-cancelled']). Omitted, the
+     *   status list is unchanged.
      *
      * Net, discount, and refund math is unchanged. The paid basis only changes which
      * rows are read and adds raw amount fields used by the daily sales email.
@@ -115,6 +118,14 @@ class FinancialReportService {
         $select_extra = '';
         $join_extra = '';
         $status_in = "('wc-completed', 'wc-processing', 'wc-on-hold', 'wc-refunded')";
+        if ($date_basis === 'post_date' && isset($options['post_date_statuses'])) {
+            // Booking-date filter with a caller-chosen status list (the Booking
+            // Report's "Include cancelled orders" reads cancelled lines this way).
+            $custom_status = $this->orderStatusInSql($options['post_date_statuses']);
+            if ($custom_status !== '') {
+                $status_in = $custom_status;
+            }
+        }
         if ($date_basis === 'paid_only' || $date_basis === 'paid_or_created') {
             $paid_start = isset($options['paid_start_unix']) ? (int) $options['paid_start_unix'] : 0;
             $paid_end = isset($options['paid_end_unix']) ? (int) $options['paid_end_unix'] : 0;
@@ -228,6 +239,7 @@ class FinancialReportService {
             'zero_total_buyclub_bookings' => 0,
             'base_price' => 0.0,
             'discount_amount' => 0.0,
+            'discount_real' => 0.0,
             'final_price' => 0.0,
             'reimbursement' => 0.0,
         ];
@@ -331,6 +343,10 @@ class FinancialReportService {
             );
             // Net = Final - attributed line refund (once)
             $net_price = max(0.0, $final_price - $reimbursement);
+            // The real discount is what was taken off the line price (Base - Final).
+            // The stored amount and labels stay for description only.
+            $real_discount = intersoccer_financial_real_discount($base_price, $final_price);
+            $discount_in_price = intersoccer_financial_discount_already_in_price($discount_amount, $base_price, $final_price);
 
             // Aggregate by product type
             $revenueByType[$productType]['gross'] += $base_price;
@@ -364,6 +380,8 @@ class FinancialReportService {
                 'discounts_applied' => $discounts_applied,
                 'discount_type' => $discount_type,
                 'discount_breakdown' => $item_discount_breakdown,
+                'discount_real' => number_format($real_discount, 2),
+                'discount_in_price' => $discount_in_price ? __('Yes', 'intersoccer-reports-rosters') : '',
                 'reimbursement' => number_format($reimbursement, 2),
                 'stripe_fee' => number_format($stripe_fee, 2),
                 'final_price' => number_format($final_price, 2),
@@ -391,6 +409,8 @@ class FinancialReportService {
                 'net_ex_vat' => $net_price,
                 'base_price_raw' => $base_price,
                 'discount_raw' => $discount_amount,
+                'discount_real_raw' => $real_discount,
+                'discount_in_price_raw' => $discount_in_price,
                 'final_price_raw' => $final_price,
                 'reimbursement_raw' => $reimbursement,
                 'line_tax_amount' => (isset($row->line_tax) && $row->line_tax !== '' && $row->line_tax !== null) ? (float) $row->line_tax : 0.0,
@@ -410,6 +430,7 @@ class FinancialReportService {
 
             $totals['base_price'] += $base_price;
             $totals['discount_amount'] += $discount_amount;
+            $totals['discount_real'] += $real_discount;
             $totals['final_price'] += $final_price;
             $totals['reimbursement'] += $reimbursement;
         }
@@ -503,15 +524,40 @@ class FinancialReportService {
                     $item_discount_breakdown = [];
                 }
             }
+
+            // A stored total with no breakdown that equals the line's own discount meta is that
+            // line-level discount: a price already set on the line, never taken off again.
+            if ($item_discount_breakdown === []
+                && isset($meta_map['Discount Amount']) && $meta_map['Discount Amount'] !== ''
+            ) {
+                $legacy_amount = intersoccer_parse_legacy_discount_amount($meta_map['Discount Amount']);
+                if ($legacy_amount > 0.01 && abs($legacy_amount - $discount_amount) <= 0.02) {
+                    $legacy_name = isset($meta_map['Discount']) && trim((string) $meta_map['Discount']) !== ''
+                        ? trim((string) $meta_map['Discount'])
+                        : 'Line Item Discount';
+                    $item_discount_breakdown = [[
+                        'name' => $legacy_name,
+                        'type' => intersoccer_determine_discount_type_from_name($legacy_name),
+                        'amount' => $discount_amount,
+                        'source' => 'legacy_item_meta',
+                    ]];
+                }
+            }
         } elseif (isset($meta_map['Discount Amount']) && $meta_map['Discount Amount'] !== '') {
             $discount_amount = intersoccer_parse_legacy_discount_amount($meta_map['Discount Amount']);
 
-            if (isset($meta_map['Discount']) && $meta_map['Discount'] !== '') {
-                $discount_name = trim((string) $meta_map['Discount']);
+            // Line item meta: a price set on the line, never taken off again. A line with an
+            // amount but no discount name still gets the entry, so it is not taken off again.
+            if ($discount_amount > 0.01) {
+                $discount_name = isset($meta_map['Discount']) ? trim((string) $meta_map['Discount']) : '';
+                if ($discount_name === '') {
+                    $discount_name = 'Line Item Discount';
+                }
                 $item_discount_breakdown = [[
                     'name' => $discount_name,
                     'type' => intersoccer_determine_discount_type_from_name($discount_name),
                     'amount' => $discount_amount,
+                    'source' => 'legacy_item_meta',
                 ]];
             }
         } else {
