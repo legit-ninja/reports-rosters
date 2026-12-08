@@ -51,6 +51,14 @@ class FinancialReportService {
     private $wcRefundAllocationCache = [];
 
     /**
+     * Orders that have at least one WooCommerce refund record, for the current
+     * report run only (order ID => true). Null until loaded for the run.
+     *
+     * @var array<int,bool>|null
+     */
+    private $ordersWithRefunds = null;
+
+    /**
      * Constructor.
      */
     public function __construct(Logger $logger = null, Database $database = null, ProductTypeClassifierService $productTypeClassifier = null) {
@@ -96,6 +104,10 @@ class FinancialReportService {
         if (!function_exists('intersoccer_booking_report_date_bounds')) {
             require_once dirname(__DIR__, 2) . '/includes/financial-attribution-helpers.php';
         }
+        // Refund caches are scoped to this report run.
+        $this->wcRefundAllocationCache = [];
+        $this->ordersWithRefunds = null;
+
         $this->logger->info('FinancialReportService: Generating financial report', [
             'start_date' => $start_date,
             'end_date' => $end_date,
@@ -227,6 +239,9 @@ class FinancialReportService {
         ";
 
         $order_rows = $this->wpdb->get_results($query);
+
+        // One query for the orders that have refund records, so only those are loaded.
+        $this->ordersWithRefunds = $this->loadOrdersWithRefunds();
 
         $data = [];
         $totals = [
@@ -654,6 +669,12 @@ class FinancialReportService {
         }
 
         $result = null;
+        if (is_array($this->ordersWithRefunds) && !isset($this->ordersWithRefunds[$order_id])) {
+            // No refund records for this order: do not load it.
+            $this->wcRefundAllocationCache[$order_id] = null;
+            return null;
+        }
+
         if (function_exists('intersoccer_oop_get_order_financial_attribution_service') && function_exists('wc_get_order')) {
             try {
                 $order = wc_get_order($order_id);
@@ -684,6 +705,44 @@ class FinancialReportService {
 
         $this->wcRefundAllocationCache[$order_id] = $result;
         return $result;
+    }
+
+    /**
+     * Parent order IDs that have at least one WooCommerce refund record, in one query.
+     *
+     * Reads the HPOS orders table when HPOS is the authoritative store, otherwise
+     * the posts table. Returns null when the lookup fails, so the caller loads
+     * each order as before.
+     *
+     * @return array<int,bool>|null
+     */
+    private function loadOrdersWithRefunds(): ?array {
+        $use_hpos = false;
+        if (class_exists('\\Automattic\\WooCommerce\\Utilities\\OrderUtil')) {
+            try {
+                $use_hpos = (bool) \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
+            } catch (\Throwable $e) {
+                $use_hpos = false;
+            }
+        }
+
+        $sql = $use_hpos
+            ? "SELECT DISTINCT parent_order_id FROM {$this->wpdb->prefix}wc_orders WHERE type = 'shop_order_refund' AND parent_order_id > 0"
+            : "SELECT DISTINCT post_parent FROM {$this->wpdb->posts} WHERE post_type = 'shop_order_refund' AND post_parent > 0";
+
+        $ids = $this->wpdb->get_col($sql);
+        if (!is_array($ids)) {
+            return null;
+        }
+
+        $set = [];
+        foreach ($ids as $id) {
+            $id = (int) $id;
+            if ($id > 0) {
+                $set[$id] = true;
+            }
+        }
+        return $set;
     }
 
     /**
