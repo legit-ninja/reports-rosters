@@ -1037,6 +1037,10 @@ function intersoccer_get_financial_booking_report($start_date = '', $end_date = 
             $reimbursement = floatval($meta_data['_intersoccer_item_refund']);
         }
 
+        // Legacy fallback for the Booking Report: it gets only the no-double-deduction
+        // rule, because it uses the shared final-price helper (a line-level discount is
+        // never taken off again). It does not get the new Real Discount column or the
+        // "Listed discount not taken from price" flag column.
         $line_final = intersoccer_financial_line_final_price($base_price, floatval($row->line_total), $discount_amount, $item_discount_breakdown);
         $final_price = max(0.0, $line_final - $reimbursement);
 

@@ -198,6 +198,9 @@ class BookingReportRealDiscountTest extends TestCase {
         $this->assertStringNotContainsString('Final = Gross − discounts.', $html);
         $this->assertStringContainsString('the real discount is Gross − Final', $html);
         $this->assertStringContainsString('Stripe fees are not deducted', $html);
+        $this->assertStringContainsString('The "Listed discount not taken from price" column shows Yes in two cases', $html);
+        $this->assertStringContainsString('a listed discount that was never taken off the price', $html);
+        $this->assertStringContainsString('a discount that is already in the line price and is not deducted again', $html);
 
         ob_start();
         intersoccer_render_enhanced_booking_totals([
@@ -206,6 +209,10 @@ class BookingReportRealDiscountTest extends TestCase {
         ]);
         $footer = (string) ob_get_clean();
         $this->assertStringContainsString('Real Discounts (Base − Final):', $footer);
+        $this->assertStringContainsString('Listed discounts (description only, not money)', $footer);
+        $listed_pos = strpos($footer, 'Listed discounts (description only, not money)');
+        $real_pos = strpos($footer, 'Real Discounts (Base − Final):');
+        $this->assertGreaterThan($listed_pos, $real_pos, 'The Real Discounts money figure sits right after the listed group');
         $this->assertStringContainsString('CHF 10.00', $footer);
         $this->assertStringContainsString('Stripe fees are not deducted', $footer);
     }
@@ -226,7 +233,7 @@ class BookingReportRealDiscountTest extends TestCase {
         unlink($file);
 
         $this->assertSame('Real Discount (Base − Final) (CHF)', $cells[0][3]);
-        $this->assertSame('Discount Already In Price', $cells[0][4]);
+        $this->assertSame('Listed discount not taken from price', $cells[0][4]);
         $by_ref = [];
         foreach (array_slice($cells, 1, 2) as $row) {
             $by_ref[$row[0]] = $row;
@@ -243,5 +250,13 @@ class BookingReportRealDiscountTest extends TestCase {
         }
         $this->assertEquals(10.0, $summary['Real Discounts (Base - Final):'][1]);
         $this->assertEquals(77.0, $summary['Total Discounts:'][1]);
+        $this->assertArrayHasKey('Listed discounts (description only, not money)', $summary);
+
+        $labels = array_map(static function ($row) { return $row[0] ?? null; }, $cells);
+        $listed_row = array_search('Listed discounts (description only, not money)', $labels, true);
+        $other_row = array_search('- Other Discounts:', $labels, true);
+        $real_row = array_search('Real Discounts (Base - Final):', $labels, true);
+        $this->assertLessThan($other_row, $listed_row);
+        $this->assertSame($other_row + 1, $real_row, 'Real Discounts is the row right after the listed category rows');
     }
 }

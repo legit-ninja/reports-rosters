@@ -300,13 +300,10 @@ function intersoccer_render_enhanced_booking_totals($totals, $report_data = null
             <div class="summary-item">
                 <strong>Gross Revenue:</strong> CHF <?php echo number_format($totals['base_price'], 2); ?>
             </div>
-            <div class="summary-item">
-                <strong>Total Discounts:</strong> CHF <?php echo number_format($totals['discount_amount'], 2); ?>
-                <span style="display:block;font-size:11px;color:#666;"><?php esc_html_e('Listed discount amounts, for description only.', 'intersoccer-reports-rosters'); ?></span>
-            </div>
-            <div class="summary-item">
-                <strong><?php esc_html_e('Real Discounts (Base − Final):', 'intersoccer-reports-rosters'); ?></strong> CHF <?php echo number_format(function_exists('intersoccer_reports_totals_real_discount') ? intersoccer_reports_totals_real_discount((array) $totals) : max(0.0, (float) $totals['base_price'] - (float) $totals['final_price']), 2); ?>
-            </div>
+            <div class="summary-item" style="border-top:1px solid #eee;padding-top:6px;margin-top:6px;">
+                <strong><?php esc_html_e('Listed discounts (description only, not money)', 'intersoccer-reports-rosters'); ?></strong>
+                <div style="padding-left:14px;font-size:12px;">
+                    <strong>Total Discounts:</strong> CHF <?php echo number_format($totals['discount_amount'], 2); ?>
             <?php if (!empty($discount_type_totals)) : ?>
                 <div class="summary-item">
                     <strong>Sibling Discounts:</strong> CHF <?php echo number_format($discount_type_totals['sibling'], 2); ?>
@@ -327,6 +324,11 @@ function intersoccer_render_enhanced_booking_totals($totals, $report_data = null
                     <strong>Other Discounts:</strong> CHF <?php echo number_format($discount_type_totals['other'], 2); ?>
                 </div>
             <?php endif; ?>
+                </div>
+            </div>
+            <div class="summary-item">
+                <strong><?php esc_html_e('Real Discounts (Base − Final):', 'intersoccer-reports-rosters'); ?></strong> CHF <?php echo number_format(function_exists('intersoccer_reports_totals_real_discount') ? intersoccer_reports_totals_real_discount((array) $totals) : max(0.0, (float) $totals['base_price'] - (float) $totals['final_price']), 2); ?>
+            </div>
             <div class="summary-item">
                 <strong>Final Revenue:</strong> CHF <?php echo number_format($totals['final_price'], 2); ?>
             </div>
@@ -402,6 +404,7 @@ function intersoccer_render_revenue_by_type_table($revenue_by_type, $totals) {
         <h3 style="margin-top: 0; color: #0073aa;"><?php _e('Revenue Breakdown', 'intersoccer-reports-rosters'); ?></h3>
         <p style="margin: 0 0 15px; font-size: 12px; color: #666;">
             <?php _e('Gross = line subtotal (pre-discount). Final = the line total after the discounts really taken off the price, so the real discount is Gross − Final. Discount labels and listed amounts are for description only, and a discount already in the line price is never taken off again. Net = Final − refunds. Stripe fees are not deducted.', 'intersoccer-reports-rosters'); ?>
+            <?php _e('The "Listed discount not taken from price" column shows Yes in two cases: a listed discount that was never taken off the price, and a discount that is already in the line price and is not deducted again.', 'intersoccer-reports-rosters'); ?>
         </p>
         <table class="widefat fixed" style="margin-bottom: 0;">
             <thead>

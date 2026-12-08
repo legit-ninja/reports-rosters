@@ -428,7 +428,7 @@ function intersoccer_financial_discount_already_in_price(float $listed_discount,
 function intersoccer_reports_discount_check_columns(): array {
     return [
         'discount_real' => __('Real Discount (Base − Final) (CHF)', 'intersoccer-reports-rosters'),
-        'discount_in_price' => __('Discount Already In Price', 'intersoccer-reports-rosters'),
+        'discount_in_price' => __('Listed discount not taken from price', 'intersoccer-reports-rosters'),
     ];
 }
 

@@ -11,7 +11,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-08T23:12:44+00:00\n"
+"POT-Creation-Date: 2026-12-08T23:20:01+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: intersoccer-reports-rosters\n"
@@ -3420,7 +3420,7 @@ msgstr ""
 
 #: includes/booking-report-planning.php:1533
 #: includes/booking-report-planning.php:1613
-#: includes/reports-ajax.php:412
+#: includes/reports-ajax.php:415
 msgid "Net (CHF)"
 msgstr ""
 
@@ -4027,7 +4027,7 @@ msgid "Real Discount (Base − Final) (CHF)"
 msgstr ""
 
 #: includes/financial-attribution-helpers.php:431
-msgid "Discount Already In Price"
+msgid "Listed discount not taken from price"
 msgstr ""
 
 #: includes/live-snapshot.php:62
@@ -4644,7 +4644,7 @@ msgid "You do not have sufficient permissions to access this report."
 msgstr ""
 
 #: includes/reports-ajax.php:138
-#: includes/reports-ajax.php:393
+#: includes/reports-ajax.php:395
 msgid "No data available for the selected filters."
 msgstr ""
 
@@ -4699,68 +4699,73 @@ msgstr ""
 msgid "Total Bookings:"
 msgstr ""
 
-#: includes/reports-ajax.php:305
-msgid "Listed discount amounts, for description only."
+#: includes/reports-ajax.php:304
+#: includes/reports.php:876
+msgid "Listed discounts (description only, not money)"
 msgstr ""
 
-#: includes/reports-ajax.php:308
+#: includes/reports-ajax.php:330
 msgid "Real Discounts (Base − Final):"
 msgstr ""
 
-#: includes/reports-ajax.php:344
+#: includes/reports-ajax.php:346
 msgid "Stripe fees are not deducted from Final Revenue or Net Revenue. Real Discounts are Gross minus Final."
 msgstr ""
 
-#: includes/reports-ajax.php:360
-#: includes/reports-ajax.php:473
+#: includes/reports-ajax.php:362
+#: includes/reports-ajax.php:476
 #: includes/roster-editor-ajax.php:21
 #: includes/roster-editor-ajax.php:255
 #: includes/roster-editor-ajax.php:389
 msgid "You do not have sufficient permissions."
 msgstr ""
 
-#: includes/reports-ajax.php:402
+#: includes/reports-ajax.php:404
 msgid "Revenue Breakdown"
 msgstr ""
 
-#: includes/reports-ajax.php:404
+#: includes/reports-ajax.php:406
 msgid "Gross = line subtotal (pre-discount). Final = the line total after the discounts really taken off the price, so the real discount is Gross − Final. Discount labels and listed amounts are for description only, and a discount already in the line price is never taken off again. Net = Final − refunds. Stripe fees are not deducted."
 msgstr ""
 
-#: includes/reports-ajax.php:409
+#: includes/reports-ajax.php:407
+msgid "The \"Listed discount not taken from price\" column shows Yes in two cases: a listed discount that was never taken off the price, and a discount that is already in the line price and is not deducted again."
+msgstr ""
+
+#: includes/reports-ajax.php:412
 msgid "Product Type"
 msgstr ""
 
-#: includes/reports-ajax.php:410
+#: includes/reports-ajax.php:413
 msgid "Gross (CHF)"
 msgstr ""
 
-#: includes/reports-ajax.php:411
+#: includes/reports-ajax.php:414
 msgid "Final (CHF)"
 msgstr ""
 
-#: includes/reports-ajax.php:413
+#: includes/reports-ajax.php:416
 msgid "% of Net"
 msgstr ""
 
-#: includes/reports-ajax.php:414
+#: includes/reports-ajax.php:417
 msgid "Bookings"
 msgstr ""
 
-#: includes/reports-ajax.php:433
+#: includes/reports-ajax.php:436
 #: includes/reports-ui.php:993
 msgid "TOTAL"
 msgstr ""
 
-#: includes/reports-ajax.php:485
+#: includes/reports-ajax.php:488
 msgid "No data to export."
 msgstr ""
 
-#: includes/reports-ajax.php:492
+#: includes/reports-ajax.php:495
 msgid "Failed to generate Excel file."
 msgstr ""
 
-#: includes/reports-ajax.php:505
+#: includes/reports-ajax.php:508
 msgid "Unknown sync error"
 msgstr ""
 
@@ -5297,15 +5302,15 @@ msgstr ""
 msgid "Discount Details"
 msgstr ""
 
-#: includes/reports.php:1146
+#: includes/reports.php:1147
 msgid "You do not have sufficient permissions to export this report."
 msgstr ""
 
-#: includes/reports.php:1174
+#: includes/reports.php:1175
 msgid "No data available for export with current filters."
 msgstr ""
 
-#: includes/reports.php:1207
+#: includes/reports.php:1208
 msgid "Enhanced export failed: "
 msgstr ""
 
