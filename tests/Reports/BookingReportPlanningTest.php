@@ -1,0 +1,400 @@
+<?php
+/**
+ * Booking Report planning fields: camp length and type, venue folding and
+ * grouping, child keys and unique counts, net after refunds, options, and
+ * an unchanged default export.
+ */
+
+use PHPUnit\Framework\TestCase;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+
+class BookingReportPlanningTest extends TestCase {
+    public static function setUpBeforeClass(): void {
+        require_once dirname(__DIR__, 2) . '/includes/booking-report-planning.php';
+        require_once dirname(__DIR__, 2) . '/includes/reports.php';
+    }
+
+    private static function hasher() {
+        return static function ($alias) {
+            return 'K(' . $alias . ')';
+        };
+    }
+
+    private static function resolver() {
+        $map = [
+            'geneve-varembe' => 'Varembé',
+            'Genève Varembé' => 'Varembé',
+            'Genf Varembé' => 'Varembé',
+        ];
+        return static function ($raw) use ($map) {
+            return $map[$raw] ?? $raw;
+        };
+    }
+
+    /** Rows shaped like FinancialReportService::getFinancialBookingReport() output. */
+    private static function serviceRow(array $overrides) {
+        return array_merge([
+            'line_quantity' => 1,
+            'ref' => '1001-501',
+            'booked' => '2026-11-02',
+            'base_price' => '500.00',
+            'discount_amount' => '0.00',
+            'discounts_applied' => 'None',
+            'discount_type' => 'none',
+            'discount_breakdown' => [],
+            'reimbursement' => '0.00',
+            'stripe_fee' => '14.80',
+            'final_price' => '500.00',
+            'discount_codes' => '',
+            'class_name' => 'Summer Camp',
+            'venue' => 'Varembé',
+            'booker_email' => 'parent@example.test',
+            'booker_phone' => '000',
+            'attendee_name' => 'Kid One',
+            'attendee_age' => '7',
+            'attendee_gender' => 'male',
+            'parent_phone' => '000',
+            'selected_days' => 'N/A',
+            'age_group' => '5-13y (Full Day)',
+            'activity_type' => 'Camp',
+            'product_type' => 'Camp',
+            'order_id' => 1001,
+            'product_id' => 10,
+            'variation_id' => 11,
+            'order_item_name' => 'Summer Camp',
+            'net_ex_vat' => 500.0,
+            'base_price_raw' => 500.0,
+            'discount_raw' => 0.0,
+            'final_price_raw' => 500.0,
+            'reimbursement_raw' => 0.0,
+            'line_tax_amount' => 0.0,
+            'used_created_date' => false,
+        ], $overrides);
+    }
+
+    private static function fixtureReport() {
+        $rows = [
+            self::serviceRow([]),
+            self::serviceRow([
+                'ref' => '1002-502', 'order_id' => 1002, 'booked' => '2026-11-01', 'class_name' => 'Autumn Course',
+                'product_type' => 'Course', 'activity_type' => 'Course', 'venue' => 'Genf Varembé',
+                'base_price_raw' => 300.0, 'final_price_raw' => 300.0, 'net_ex_vat' => 200.0,
+                'reimbursement_raw' => 100.0, 'reimbursement' => '100.00', 'base_price' => '300.00', 'final_price' => '300.00',
+            ]),
+            self::serviceRow([
+                'ref' => '1003-503', 'order_id' => 1003, 'booked' => '2026-10-30', 'age_group' => '3-5y (Half-Day)',
+                'attendee_name' => 'Kid Two',
+            ]),
+        ];
+        $totals = [
+            'bookings' => 3, 'places' => 3, 'zero_total_buyclub_bookings' => 0,
+            'base_price' => 1300.0, 'discount_amount' => 0.0, 'final_price' => 1300.0, 'reimbursement' => 100.0,
+        ];
+        $revenue = [
+            'Course' => ['gross' => 300.0, 'final' => 300.0, 'net' => 200.0, 'count' => 1, 'net_percent' => 16.7],
+            'Camp' => ['gross' => 1000.0, 'final' => 1000.0, 'net' => 1000.0, 'count' => 2, 'net_percent' => 83.3],
+            'Birthday' => ['gross' => 0.0, 'final' => 0.0, 'net' => 0.0, 'count' => 0, 'net_percent' => 0.0],
+            'Tournament' => ['gross' => 0.0, 'final' => 0.0, 'net' => 0.0, 'count' => 0, 'net_percent' => 0.0],
+            'Other/Unmapped' => ['gross' => 0.0, 'final' => 0.0, 'net' => 0.0, 'count' => 0, 'net_percent' => 0.0],
+        ];
+        return ['data' => $rows, 'totals' => $totals, 'revenue_by_type' => $revenue];
+    }
+
+    private static function fixtureContext() {
+        return [
+            'roster' => [
+                501 => [
+                    'order_item_id' => 501, 'venue' => 'Varembé', 'camp_terms' => 'Week 3: July 6-10 (5 days)',
+                    'season' => 'Summer 2026', 'start_date' => '2026-07-06', 'end_date' => '2026-07-10',
+                    'age_group' => '5-13y (Full Day)', 'activity_type' => 'Camp', 'times' => '09:00-17:00',
+                    'customer_id' => 7, 'player_index' => 0, 'player_first_name' => 'Kid', 'player_last_name' => 'One',
+                ],
+                502 => [
+                    'order_item_id' => 502, 'venue' => 'Genève Varembé', 'course_day' => 'lundi', 'times' => '',
+                    'course_times' => '16:30-17:30', 'start_date' => '2026-09-07', 'end_date' => '2026-12-14',
+                    'activity_type' => 'Course', 'customer_id' => 7, 'player_index' => 0,
+                    'player_first_name' => 'Kid', 'player_last_name' => 'One',
+                ],
+            ],
+            'item_meta' => [
+                501 => ['assigned_player_id' => 'uuid-a'],
+                503 => ['pa_camp-terms' => 'Week 2: June 29-July 2 (4 days)', 'Season' => 'Summer 2026', 'assigned_player' => '1'],
+            ],
+            'order_status' => [1001 => 'wc-completed', 1002 => 'wc-refunded', 1003 => 'wc-processing'],
+            'order_customer' => [1001 => 7, 1002 => 7, 1003 => 7],
+            'item_refund_dates' => [502 => '2026-11-20'],
+            'order_refund_dates' => [1002 => '2026-11-21'],
+            'venue_groups' => intersoccer_brp_get_venue_groups(['Varembé' => 'Geneva centre']),
+            'venue_resolver' => self::resolver(),
+            'hasher' => self::hasher(),
+        ];
+    }
+
+    public function test_camp_type_uses_the_final_reports_rule() {
+        $this->assertSame('Mini - Half Day', intersoccer_brp_camp_type_label('3-5y (Half-Day)'));
+        $this->assertSame('Mini - Half Day', intersoccer_brp_camp_type_label('4-6y half-day'));
+        $this->assertSame('Full Day', intersoccer_brp_camp_type_label('5-13y (Full Day)'));
+        $this->assertSame('Full Day', intersoccer_brp_camp_type_label(''));
+    }
+
+    public function test_camp_length_from_terms_then_roster_dates() {
+        $from_terms = intersoccer_brp_camp_details('Week 1: March 22-25 (4 days)', 'Easter 2026');
+        $this->assertSame(4, $from_terms['length']);
+        $this->assertSame(1, $from_terms['week']);
+        $this->assertSame('2026-03-22', $from_terms['start']);
+
+        // No day count in the term: count weekdays between roster dates.
+        $five = intersoccer_brp_camp_details('', '', '2026-07-06', '2026-07-10');
+        $this->assertSame(5, $five['length']);
+        $four = intersoccer_brp_camp_details('N/A', '', '2026-07-06', '2026-07-09');
+        $this->assertSame(4, $four['length']);
+        $this->assertNull(intersoccer_brp_camp_details('', '', '', '')['length']);
+
+        // Roster dates win for the start date when present.
+        $both = intersoccer_brp_camp_details('Week 1: March 22-25 (4 days)', 'Easter 2026', '2026-03-23', '2026-03-26');
+        $this->assertSame('2026-03-23', $both['start']);
+        $this->assertSame(4, $both['length']);
+
+        $this->assertSame(5, intersoccer_brp_weekday_count('2026-07-06', '2026-07-12'));
+        $this->assertNull(intersoccer_brp_weekday_count('2026-07-10', '2026-07-06'));
+        $this->assertSame('Week 3 (2026-07-06)', intersoccer_brp_camp_week_label(3, '2026-07-06'));
+        $this->assertSame('Starts 2026-07-06', intersoccer_brp_camp_week_label(null, '2026-07-06'));
+    }
+
+    public function test_venue_spellings_fold_and_group() {
+        $resolver = self::resolver();
+        $this->assertSame('Varembé', intersoccer_brp_fold_venue('Genève Varembé', $resolver));
+        $this->assertSame('Varembé', intersoccer_brp_fold_venue('Genf Varembé', $resolver));
+        $this->assertSame('', intersoccer_brp_fold_venue('N/A', $resolver));
+
+        $map = intersoccer_brp_get_venue_groups(['Versoix' => 'Versoix area', 'Belle-Idée' => 'Versoix area', 'Empty' => '']);
+        $this->assertCount(2, $map);
+        $this->assertSame('Versoix area', intersoccer_brp_venue_group_for('Belle-Idée', $map));
+        $this->assertSame('Versoix area', intersoccer_brp_venue_group_for('belle idee', $map));
+        $this->assertSame('Versoix area', intersoccer_brp_venue_group_for('VERSOIX', $map));
+        $this->assertSame('Sismondi', intersoccer_brp_venue_group_for('Sismondi', $map));
+
+        $clean = intersoccer_brp_sanitize_venue_groups(
+            ['Versoix', ' Belle-Idée ', 'Sismondi', ''],
+            ['Versoix area', 'Versoix area', '', 'Orphan']
+        );
+        $this->assertSame(['Belle-Idée' => 'Versoix area', 'Versoix' => 'Versoix area'], $clean);
+    }
+
+    public function test_child_keys_join_lines_that_share_any_lookup_key() {
+        $keys = intersoccer_brp_assign_child_keys([
+            'a' => ['uuid:x', 'idx:7:0'],
+            'b' => ['idx:7:0', 'name:7:kid|one'],
+            'c' => ['name:7:kid|one'],
+            'd' => ['idx:8:0'],
+            'e' => [],
+        ], self::hasher());
+        $this->assertSame('K(uuid:x)', $keys['a']);
+        $this->assertSame($keys['a'], $keys['b']);
+        $this->assertSame($keys['a'], $keys['c']);
+        $this->assertSame('K(idx:8:0)', $keys['d']);
+        $this->assertSame('', $keys['e']);
+
+        $rows = [
+            ['child_key' => $keys['a']], ['child_key' => $keys['b']], ['child_key' => $keys['d']],
+            ['child_key' => ''], ['child_key' => ''],
+        ];
+        $this->assertSame(4, intersoccer_brp_unique_children($rows));
+    }
+
+    public function test_default_child_key_hides_ids_and_names() {
+        $keys = intersoccer_brp_assign_child_keys([['name:7:kid|one']]);
+        $this->assertMatchesRegularExpression('/^C-[0-9a-f]{12}$/', $keys[0]);
+        $this->assertStringNotContainsString('kid', $keys[0]);
+        $this->assertSame($keys, intersoccer_brp_assign_child_keys([['name:7:kid|one']]));
+    }
+
+    public function test_net_uses_line_refunds_and_ignores_cancelled_lines() {
+        $this->assertSame(200.0, intersoccer_brp_row_net(['net_ex_vat' => 200.0]));
+        $this->assertSame(70.0, intersoccer_brp_row_net(['final_price_raw' => 100.0, 'reimbursement_raw' => 30.0]));
+        $this->assertSame(0.0, intersoccer_brp_row_net(['final_price_raw' => 100.0, 'reimbursement_raw' => 130.0]));
+        $this->assertSame(0.0, intersoccer_brp_row_net(['net_ex_vat' => 100.0, '_brp_cancelled' => true]));
+    }
+
+    public function test_enrich_keeps_every_existing_value_except_event_start_date() {
+        $report = self::fixtureReport();
+        $rows = intersoccer_brp_enrich_rows($report['data'], self::fixtureContext());
+
+        foreach ($report['data'] as $i => $original) {
+            foreach ($original as $key => $value) {
+                if ($key === 'start_date') {
+                    continue;
+                }
+                $this->assertSame($value, $rows[$i][$key], "row $i key $key");
+            }
+        }
+
+        // Camp with roster row.
+        $this->assertSame('2026-07-06', $rows[0]['start_date']);
+        $this->assertSame('Week 3 (2026-07-06)', $rows[0]['camp_week']);
+        $this->assertSame(5, $rows[0]['camp_length']);
+        $this->assertSame('Full Day', $rows[0]['camp_type']);
+        $this->assertSame('09:00-17:00', $rows[0]['time_slot']);
+        $this->assertSame('Geneva centre', $rows[0]['venue_group']);
+        $this->assertSame('Completed', $rows[0]['order_status']);
+        $this->assertSame('', $rows[0]['refund_date']);
+        $this->assertSame('', $rows[0]['course_day']);
+
+        // Course: FR day folded to English, times fall back to course_times, FR venue folded.
+        $this->assertSame('Monday', $rows[1]['course_day']);
+        $this->assertSame('16:30-17:30', $rows[1]['time_slot']);
+        $this->assertSame('2026-09-07', $rows[1]['start_date']);
+        $this->assertSame('Geneva centre', $rows[1]['venue_group']);
+        $this->assertSame('Refunded', $rows[1]['order_status']);
+        $this->assertSame('2026-11-20', $rows[1]['refund_date']);
+        $this->assertSame('', $rows[1]['camp_week']);
+
+        // Camp with no roster row: terms from line meta.
+        $this->assertSame('2026-06-29', $rows[2]['start_date']);
+        $this->assertSame(4, $rows[2]['camp_length']);
+        $this->assertSame('Mini - Half Day', $rows[2]['camp_type']);
+
+        // Same child (uuid + idx 7:0) on lines 0 and 1; line 2 is another child (idx 7:1).
+        $this->assertSame($rows[0]['child_key'], $rows[1]['child_key']);
+        $this->assertNotSame($rows[0]['child_key'], $rows[2]['child_key']);
+        $this->assertNotSame('', $rows[2]['child_key']);
+    }
+
+    public function test_apply_with_no_options_keeps_rows_and_totals() {
+        $report = self::fixtureReport();
+        $out = intersoccer_brp_apply($report, [], '', '', '2026', self::fixtureContext());
+        $this->assertCount(3, $out['data']);
+        $this->assertSame($report['totals'], $out['totals']);
+        $this->assertSame($report['revenue_by_type'], $out['revenue_by_type']);
+        $this->assertSame(array_column($report['data'], 'ref'), array_column($out['data'], 'ref'));
+
+        $summary = $out['planning_summary'];
+        $this->assertSame([2, 3, 0, 1200.0], $summary['total']);
+        $this->assertSame([['Geneva centre', 2, 3, 0, 1200.0]], $summary['by_group']);
+        $this->assertCount(1, $summary['courses']);
+        $this->assertSame(['Varembé', 'Monday', '16:30-17:30', 'Autumn Course', 1, 1, 0, 200.0], $summary['courses'][0]);
+        $this->assertCount(2, $summary['camps']);
+    }
+
+    public function test_event_date_filter_and_cancelled_rows_change_rows_and_totals_only_when_asked() {
+        $report = self::fixtureReport();
+        $cancelled = [self::serviceRow([
+            'ref' => '1004-504', 'order_id' => 1004, 'booked' => '2026-11-01', 'attendee_name' => 'Kid Three',
+        ])];
+        $out = intersoccer_brp_apply(
+            $report,
+            ['include_cancelled' => true, '_cancelled_rows' => $cancelled],
+            '', '', '2026',
+            self::fixtureContext()
+        );
+        $this->assertSame(['1001-501', '1004-504', '1002-502', '1003-503'], array_column($out['data'], 'ref'));
+        $this->assertSame('Cancelled', $out['data'][1]['order_status']);
+        $this->assertSame($report['totals'], $out['totals'], 'Cancelled lines never reach the totals');
+        $this->assertSame([2, 3, 1, 1200.0], $out['planning_summary']['total']);
+
+        $filtered = intersoccer_brp_apply(
+            $report,
+            ['event_from' => '2026-07-01', 'event_to' => '2026-07-31'],
+            '', '', '2026',
+            self::fixtureContext()
+        );
+        $this->assertSame(['1001-501'], array_column($filtered['data'], 'ref'));
+        $this->assertSame(1, $filtered['totals']['bookings']);
+        $this->assertSame(500.0, $filtered['totals']['final_price']);
+        $this->assertSame(0.0, $filtered['totals']['reimbursement']);
+        $this->assertSame(500.0, $filtered['revenue_by_type']['Camp']['net']);
+        $this->assertSame(0, $filtered['revenue_by_type']['Course']['count']);
+    }
+
+    public function test_recomputed_totals_match_the_service_totals_for_the_same_rows() {
+        $report = self::fixtureReport();
+        $recomputed = intersoccer_brp_recompute_totals($report['data'], $report['revenue_by_type']);
+        foreach (['bookings', 'places', 'base_price', 'discount_amount', 'final_price', 'reimbursement'] as $key) {
+            $this->assertEquals($report['totals'][$key], $recomputed['totals'][$key], $key);
+        }
+        $this->assertSame($report['revenue_by_type'], $recomputed['revenue_by_type']);
+    }
+
+    public function test_read_options_are_off_by_default() {
+        $this->assertSame(
+            ['include_cancelled' => false, 'event_from' => '', 'event_to' => '', 'planning_summary' => false],
+            intersoccer_brp_read_options([])
+        );
+        $on = intersoccer_brp_read_options(['include_cancelled' => '1', 'event_start_from' => '2027-01-01', 'event_start_to' => 'bad', 'planning_summary' => '1']);
+        $this->assertTrue($on['include_cancelled']);
+        $this->assertSame('2027-01-01', $on['event_from']);
+        $this->assertSame('', $on['event_to']);
+    }
+
+    private static function sheetCells($content, $index = 0) {
+        if (!class_exists('ZipArchive')) {
+            self::markTestSkipped('Reading .xlsx back needs the zip extension.');
+        }
+        $file = tempnam(sys_get_temp_dir(), 'brp');
+        file_put_contents($file, $content);
+        $book = IOFactory::load($file);
+        unlink($file);
+        $names = $book->getSheetNames();
+        $cells = $book->getSheet($index)->toArray(null, false, false, false);
+        return [$names, $cells];
+    }
+
+    public function test_default_export_is_unchanged_except_event_start_date() {
+        $report = self::fixtureReport();
+        $default_columns = [
+            'ref', 'booked', 'base_price', 'discount_amount', 'reimbursement', 'stripe_fee', 'final_price', 'discount_codes',
+            'class_name', 'start_date', 'venue', 'booker_email', 'attendee_name', 'attendee_age', 'attendee_gender', 'parent_phone',
+        ];
+        $before = intersoccer_office365_build_booking_report_xlsx($report, '', '', 2026, $default_columns);
+        $enriched = intersoccer_brp_apply($report, [], '', '', '2026', self::fixtureContext());
+        $after = intersoccer_office365_build_booking_report_xlsx($enriched, '', '', 2026, $default_columns);
+
+        [$names_before, $cells_before] = self::sheetCells($before['content']);
+        [$names_after, $cells_after] = self::sheetCells($after['content']);
+        $this->assertSame($names_before, $names_after);
+        $this->assertCount(1, $names_after);
+        $this->assertCount(count($cells_before), $cells_after);
+
+        $start_col = array_search('start_date', $default_columns, true);
+        foreach ($cells_before as $r => $row) {
+            foreach ($row as $c => $value) {
+                if (is_string($value) && strpos($value, 'Enhanced Report Generated:') === 0) {
+                    continue; // timestamp
+                }
+                if ($c === $start_col && $r >= 1 && $r <= 3) {
+                    continue;
+                }
+                $this->assertSame($value, $cells_after[$r][$c], "cell r$r c$c");
+            }
+        }
+        $this->assertSame('Event Start Date', $cells_after[0][$start_col]);
+        $this->assertSame(['2026-07-06', '2026-09-07', '2026-06-29'], [
+            $cells_after[1][$start_col], $cells_after[2][$start_col], $cells_after[3][$start_col],
+        ]);
+    }
+
+    public function test_export_with_planning_columns_and_summary_sheet() {
+        $report = intersoccer_brp_apply(self::fixtureReport(), [], '', '', '2026', self::fixtureContext());
+        $columns = array_merge(['ref', 'booked', 'final_price'], array_keys(intersoccer_brp_planning_columns()));
+        $built = intersoccer_office365_build_booking_report_xlsx($report, '', '', 2026, $columns, ['summary' => true]);
+        [$names, $cells] = self::sheetCells($built['content']);
+        $this->assertSame('Summary', $names[1]);
+        $this->assertSame('Course Day', $cells[0][3]);
+        $this->assertSame('Child Key', $cells[0][11]);
+        $this->assertSame('Monday', $cells[2][3]);
+
+        [, $summary] = self::sheetCells($built['content'], 1);
+        $flat = [];
+        foreach ($summary as $row) {
+            foreach ($row as $value) {
+                if ($value !== null && $value !== '') {
+                    $flat[] = (string) $value;
+                }
+            }
+        }
+        $this->assertContains('Pitch-side payments are not recorded by the plugins and are not included.', $flat);
+        $this->assertContains('By venue group', $flat);
+        $this->assertContains('Camps by week', $flat);
+        $this->assertContains('Geneva centre', $flat);
+    }
+}

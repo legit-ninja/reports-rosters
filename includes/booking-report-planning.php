@@ -1051,7 +1051,10 @@ function intersoccer_brp_merge_cancelled_rows(array $rows, array $cancelled) {
     if ($cancelled === []) {
         return $rows;
     }
-    $merged = array_merge($rows, $cancelled);
+    foreach ($cancelled as $i => $row) {
+        $cancelled[$i]['_brp_cancelled'] = true;
+    }
+    $merged = array_merge($rows, array_values($cancelled));
     $position = array_flip(array_keys($merged));
     uksort($merged, static function ($a, $b) use ($merged, $position) {
         $da = (string) ($merged[$a]['booked'] ?? '');
