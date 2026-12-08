@@ -300,6 +300,17 @@ function intersoccer_map_discount_type_to_report_bucket(string $type): string {
  */
 function intersoccer_financial_discount_entry_is_baked_line_sibling(array $entry): bool {
     $source = strtolower(trim((string) ($entry['source'] ?? '')));
+    // Line-level entries (the old flat sibling amount, same-season, pro-rata and
+    // similar) describe a price that was set on the line itself. They are
+    // already in the line price, or were never taken off it, whatever their
+    // type is. They are never taken off again.
+    if (in_array($source, [
+        'legacy_item_meta',
+        'woocommerce_line_item',
+        'line_item_precise',
+    ], true)) {
+        return true;
+    }
     if (in_array($source, [
         'order_fee',
         'woocommerce_coupon',
@@ -320,7 +331,8 @@ function intersoccer_financial_discount_entry_is_baked_line_sibling(array $entry
 }
 
 /**
- * Portion of an attributed discount that is a baked-in line sibling discount.
+ * Portion of an attributed discount that is already in the line price (a line-level
+ * entry: sibling, same-season, pro-rata, flat amount).
  *
  * @param array<int,mixed> $discount_breakdown
  */
@@ -348,11 +360,12 @@ function intersoccer_financial_baked_line_sibling_discount_amount(array $discoun
  * Post-discount line revenue before refunds (WooCommerce line total semantics).
  *
  * Subtract attributed discount that is not already reflected in the line:
- * a product-variation sibling baked into the subtotal, and the WooCommerce
- * subtotal-to-total gap. Order-level fees and coupons not reflected in the
- * line are still subtracted. With no breakdown, a baked sibling cannot be
- * distinguished from an order-level fee, so only the gap is treated as already
- * in the line (same as subtotal minus attributed).
+ * a line-level entry (sibling, same-season, pro-rata, flat amount) already in
+ * the line price, and the WooCommerce subtotal-to-total gap. Order-level fees
+ * and coupons not reflected in the line are still subtracted. With no
+ * breakdown, a line-level entry cannot be distinguished from an order-level
+ * fee, so only the gap is treated as already in the line (same as subtotal
+ * minus attributed).
  *
  * @param array<int,array<string,mixed>> $discount_breakdown
  */
@@ -384,6 +397,69 @@ function intersoccer_financial_line_final_price(
     }
 
     return max(0.0, $line_total - ($attributed_discount_amount - $already_in_line));
+}
+
+/**
+ * The discount that was really taken off a line: Base minus Final, never below zero.
+ * Stored discount labels and amounts are not used for this figure.
+ */
+function intersoccer_financial_real_discount(float $base, float $final): float {
+    return round(max(0.0, $base - $final), 2);
+}
+
+/**
+ * Whether a discount is listed on the line but is already in the line price (or was
+ * never taken off it): the listed amount is more than the real reduction.
+ */
+function intersoccer_financial_discount_already_in_price(float $listed_discount, float $base, float $final): bool {
+    if ($listed_discount <= 0.01) {
+        return false;
+    }
+
+    return ($listed_discount - intersoccer_financial_real_discount($base, $final)) > 0.02;
+}
+
+/**
+ * Booking Report columns for the real discount (Base minus Final) and the
+ * "already in price" flag. Opt-in; they are not in the default list.
+ *
+ * @return array<string,string> key => English label
+ */
+function intersoccer_reports_discount_check_columns(): array {
+    return [
+        'discount_real' => __('Real Discount (Base − Final) (CHF)', 'intersoccer-reports-rosters'),
+        'discount_in_price' => __('Discount Already In Price', 'intersoccer-reports-rosters'),
+    ];
+}
+
+/**
+ * Real discount for a report row: the stored figure when the row has one, else Base minus Final.
+ *
+ * @param array<string,mixed> $row
+ */
+function intersoccer_reports_row_real_discount(array $row): float {
+    if (isset($row['discount_real_raw']) && is_numeric($row['discount_real_raw'])) {
+        return (float) $row['discount_real_raw'];
+    }
+    if (isset($row['base_price_raw'], $row['final_price_raw'])) {
+        return intersoccer_financial_real_discount((float) $row['base_price_raw'], (float) $row['final_price_raw']);
+    }
+
+    return 0.0;
+}
+
+/**
+ * Real discount total for a report: the total from the service when present,
+ * else Gross minus Final.
+ *
+ * @param array<string,mixed> $totals
+ */
+function intersoccer_reports_totals_real_discount(array $totals): float {
+    if (isset($totals['discount_real']) && is_numeric($totals['discount_real'])) {
+        return (float) $totals['discount_real'];
+    }
+
+    return round(max(0.0, (float) ($totals['base_price'] ?? 0) - (float) ($totals['final_price'] ?? 0)), 2);
 }
 
 /**

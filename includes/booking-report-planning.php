@@ -754,6 +754,7 @@ function intersoccer_brp_recompute_totals(array $rows, array $revenue_template =
         'zero_total_buyclub_bookings' => 0,
         'base_price' => 0.0,
         'discount_amount' => 0.0,
+        'discount_real' => 0.0,
         'final_price' => 0.0,
         'reimbursement' => 0.0,
     ];
@@ -780,6 +781,9 @@ function intersoccer_brp_recompute_totals(array $rows, array $revenue_template =
             : max(1, (int) ($row['line_quantity'] ?? 1));
         $totals['base_price'] += $base;
         $totals['discount_amount'] += (float) ($row['discount_raw'] ?? 0);
+        $totals['discount_real'] += function_exists('intersoccer_reports_row_real_discount')
+            ? intersoccer_reports_row_real_discount($row)
+            : max(0.0, $base - $final);
         $totals['final_price'] += $final;
         $totals['reimbursement'] += $refund;
         $line_is_buyclub = function_exists('intersoccer_reports_line_is_buyclub')

@@ -507,7 +507,11 @@ function intersoccer_render_booking_report_tab() {
         'attendee_gender' => __('Attendee Gender', 'intersoccer-reports-rosters'),
         'parent_phone' => __('Emergency Phone', 'intersoccer-reports-rosters'),
     ];
-    $all_columns = array_merge($all_columns, intersoccer_brp_planning_columns());
+    $all_columns = array_merge(
+        $all_columns,
+        intersoccer_brp_planning_columns(),
+        function_exists('intersoccer_reports_discount_check_columns') ? intersoccer_reports_discount_check_columns() : []
+    );
     ?>
     <div class="wrap intersoccer-reports-rosters-reports-tab">
         <h1><?php _e('Booking Report Dashboard', 'intersoccer-reports-rosters'); ?></h1>
@@ -721,6 +725,9 @@ function intersoccer_office365_build_booking_report_xlsx($report_data, $start_da
         if (function_exists('intersoccer_brp_planning_columns')) {
             $all_columns = array_merge($all_columns, intersoccer_brp_planning_columns());
         }
+        if (function_exists('intersoccer_reports_discount_check_columns')) {
+            $all_columns = array_merge($all_columns, intersoccer_reports_discount_check_columns());
+        }
 
         // Create header row
         $header_row = [];
@@ -750,7 +757,7 @@ function intersoccer_office365_build_booking_report_xlsx($report_data, $start_da
                 $value = $data_row[$key] ?? '';
                 
                 // Clean numeric values for Excel
-                if (in_array($key, ['base_price', 'discount_amount', 'reimbursement', 'final_price'])) {
+                if (in_array($key, ['base_price', 'discount_amount', 'discount_real', 'reimbursement', 'final_price'])) {
                     $excel_row[] = floatval(str_replace([',', ' CHF'], '', $value));
                 } else {
                     if ($key === $brp_marker_column
@@ -768,7 +775,7 @@ function intersoccer_office365_build_booking_report_xlsx($report_data, $start_da
 
         // Format currency columns
         foreach ($visible_columns as $col_index => $key) {
-            if (in_array($key, ['base_price', 'discount_amount', 'reimbursement', 'final_price'])) {
+            if (in_array($key, ['base_price', 'discount_amount', 'discount_real', 'reimbursement', 'final_price'])) {
                 $col_letter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($col_index + 1);
                 $range = $col_letter . '2:' . $col_letter . ($row_index - 1);
                 $sheet->getStyle($range)->getNumberFormat()->setFormatCode('#,##0.00 "CHF"');
@@ -810,7 +817,11 @@ function intersoccer_office365_build_booking_report_xlsx($report_data, $start_da
         $avg_order_value = function_exists('intersoccer_brp_average_order_value')
             ? intersoccer_brp_average_order_value((array) $report_data['totals'])
             : ($report_data['totals']['bookings'] > 0 ? (float)$report_data['totals']['final_price'] / (float)$report_data['totals']['bookings'] : 0);
-        $discount_rate = $report_data['totals']['base_price'] > 0 ? ((float)$report_data['totals']['discount_amount'] / (float)$report_data['totals']['base_price']) * 100 : 0;
+        // Real discounts (Gross - Final); the listed amounts are for description only.
+        $real_discount_total = function_exists('intersoccer_reports_totals_real_discount')
+            ? intersoccer_reports_totals_real_discount((array) $report_data['totals'])
+            : max(0.0, (float) $report_data['totals']['base_price'] - (float) $report_data['totals']['final_price']);
+        $discount_rate = $report_data['totals']['base_price'] > 0 ? ($real_discount_total / (float)$report_data['totals']['base_price']) * 100 : 0;
         $refund_rate = $report_data['totals']['final_price'] > 0 ? ((float)$report_data['totals']['reimbursement'] / (float)$report_data['totals']['final_price']) * 100 : 0;
         
         // Ensure all calculated values are finite numbers
@@ -862,19 +873,20 @@ function intersoccer_office365_build_booking_report_xlsx($report_data, $start_da
                 '',
             ],
             ['Gross Revenue:', (float)$report_data['totals']['base_price'], 'Before any discounts applied'],
-            ['Total Discounts:', (float)$report_data['totals']['discount_amount'], 'All discount types combined'],
+            ['Total Discounts:', (float)$report_data['totals']['discount_amount'], 'Listed discount amounts, for description only'],
+            ['Real Discounts (Base - Final):', $real_discount_total, 'Reduction actually taken off the line prices'],
             ['- Sibling Discounts:', (float)$discount_type_totals['sibling'], 'Multi-child camp/course discounts'],
             ['- Same Season Discounts:', (float)$discount_type_totals['same_season'], '50% second course same season'],
             ['- Coupon Discounts:', (float)$discount_type_totals['coupon'], 'Promotional codes used'],
             ['- Referral Code Discounts:', (float)$discount_type_totals['referral_first_order'], 'First-order referral code discounts'],
             ['- Points Redemption:', (float)$discount_type_totals['referral_points'], 'Loyalty points redeemed at checkout'],
             ['- Other Discounts:', (float)$discount_type_totals['other'], 'Legacy and other discount types'],
-            ['Final Revenue:', (float)$report_data['totals']['final_price'], 'After all discounts applied'],
+            ['Final Revenue:', (float)$report_data['totals']['final_price'], 'Line totals after the real discounts (Gross - Final)'],
             ['Reimbursements:', (float)$report_data['totals']['reimbursement'], 'Refunds processed'],
-            ['NET REVENUE:', $net_revenue, 'Final revenue minus refunds'],
+            ['NET REVENUE:', $net_revenue, 'Final revenue minus refunds. Stripe fees are not deducted'],
             ['', '', ''], // Spacer
             ['Average Order Value:', $avg_order_value, 'Final revenue per booking'],
-            ['Discount Rate:', $discount_rate, 'Percentage of gross revenue discounted'],
+            ['Discount Rate:', $discount_rate, 'Real discounts as a percentage of gross revenue'],
             ['Refund Rate:', $refund_rate, 'Percentage of final revenue refunded'],
             ['Discount Effectiveness:', $discount_effectiveness, 'Percentage of discounts from sibling policy']
         ];
