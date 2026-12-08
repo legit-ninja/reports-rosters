@@ -11,7 +11,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-08T16:11:23+00:00\n"
+"POT-Creation-Date: 2026-12-08T16:42:28+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: intersoccer-reports-rosters\n"
@@ -262,7 +262,7 @@ msgstr ""
 
 #: classes/Admin/menu-manager.php:346
 #: classes/Admin/menu-manager.php:347
-#: includes/booking-report-planning.php:1448
+#: includes/booking-report-planning.php:1628
 msgid "Venue groups"
 msgstr ""
 
@@ -608,7 +608,7 @@ msgstr ""
 #: includes/event-reports.php:156
 #: includes/player-camp-status.php:939
 #: includes/player-course-status-admin.php:814
-#: includes/reports.php:707
+#: includes/reports.php:719
 #: includes/roster-details.php:1172
 #: includes/roster-editor-ajax.php:157
 #: includes/winback-report-admin.php:1045
@@ -623,7 +623,7 @@ msgstr ""
 #: classes/ui/pages/reports-page.php:319
 #: includes/event-reports.php:157
 #: includes/reports-data.php:102
-#: includes/reports.php:708
+#: includes/reports.php:720
 #: includes/roster-details.php:1169
 #: includes/roster-editor-ajax.php:158
 msgid "Gender"
@@ -1075,7 +1075,7 @@ msgid "Access Denied"
 msgstr ""
 
 #: classes/ui/pages/abstract-page.php:66
-#: includes/booking-report-planning.php:1428
+#: includes/booking-report-planning.php:1608
 #: includes/event-reports.php:131
 #: includes/live-snapshot.php:15
 #: includes/player-camp-status.php:801
@@ -1176,6 +1176,7 @@ msgstr ""
 
 #: classes/ui/pages/abstract-page.php:297
 #: includes/booking-report-planning.php:305
+#: includes/booking-report-planning.php:1376
 msgid "Cancelled"
 msgstr ""
 
@@ -1255,16 +1256,16 @@ msgstr ""
 #: classes/ui/pages/reports-page.php:385
 #: classes/ui/pages/reports-page.php:410
 #: includes/advanced.php:2551
-#: includes/booking-report-planning.php:1261
-#: includes/booking-report-planning.php:1262
-#: includes/booking-report-planning.php:1263
-#: includes/booking-report-planning.php:1331
-#: includes/booking-report-planning.php:1463
+#: includes/booking-report-planning.php:1441
+#: includes/booking-report-planning.php:1442
+#: includes/booking-report-planning.php:1443
+#: includes/booking-report-planning.php:1511
+#: includes/booking-report-planning.php:1643
 #: includes/reports-ajax.php:173
 #: includes/reports-data.php:99
 #: includes/reports-ui.php:644
-#: includes/reports.php:490
-#: includes/reports.php:703
+#: includes/reports.php:502
+#: includes/reports.php:715
 #: includes/roster-details.php:1361
 #: includes/roster-editor-ajax.php:159
 #: includes/rosters.php:3200
@@ -1937,7 +1938,7 @@ msgstr ""
 #: includes/reports-ui.php:364
 #: includes/reports-ui.php:1149
 #: includes/reports-ui.php:1333
-#: includes/reports.php:584
+#: includes/reports.php:596
 msgid "Export to Excel"
 msgstr ""
 
@@ -2158,7 +2159,7 @@ msgstr ""
 #: includes/advanced.php:2370
 #: includes/advanced.php:2412
 #: includes/reports-data.php:93
-#: includes/reports.php:692
+#: includes/reports.php:704
 #: includes/roster-editor-ajax.php:162
 #: includes/roster-editor.php:1104
 msgid "Order ID"
@@ -3024,7 +3025,7 @@ msgstr ""
 
 #: includes/advanced.php:2620
 #: includes/booking-report-planning.php:29
-#: includes/booking-report-planning.php:1262
+#: includes/booking-report-planning.php:1442
 #: includes/reports-ui.php:646
 msgid "Course Day"
 msgstr ""
@@ -3269,17 +3270,17 @@ msgid "Time Slot"
 msgstr ""
 
 #: includes/booking-report-planning.php:31
-#: includes/booking-report-planning.php:1263
+#: includes/booking-report-planning.php:1443
 msgid "Camp Week"
 msgstr ""
 
 #: includes/booking-report-planning.php:32
-#: includes/booking-report-planning.php:1263
+#: includes/booking-report-planning.php:1443
 msgid "Camp Length (days)"
 msgstr ""
 
 #: includes/booking-report-planning.php:33
-#: includes/booking-report-planning.php:1263
+#: includes/booking-report-planning.php:1443
 msgid "Mini / Full Day"
 msgstr ""
 
@@ -3327,132 +3328,149 @@ msgstr ""
 msgid "Refunded"
 msgstr ""
 
-#: includes/booking-report-planning.php:856
+#: includes/booking-report-planning.php:937
 msgid "No venue"
 msgstr ""
 
-#: includes/booking-report-planning.php:1201
+#: includes/booking-report-planning.php:1301
 #, php-format
 msgid "Event start date filter: %1$s to %2$s. Lines without an event date are left out."
 msgstr ""
 
-#: includes/booking-report-planning.php:1208
+#: includes/booking-report-planning.php:1307
+#, php-format
+msgid "Event start date filter: from %s onwards. Lines without an event date are left out."
+msgstr ""
+
+#: includes/booking-report-planning.php:1312
+#, php-format
+msgid "Event start date filter: up to %s. Lines without an event date are left out."
+msgstr ""
+
+#: includes/booking-report-planning.php:1319
 #, php-format
 msgid "%d line was left out because it has no event date."
 msgid_plural "%d lines were left out because they have no event date."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/booking-report-planning.php:1231
-#: includes/booking-report-planning.php:1340
+#: includes/booking-report-planning.php:1391
+#, php-format
+msgid "(incl. %d cancelled)"
+msgid_plural "(incl. %d cancelled)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/booking-report-planning.php:1411
+#: includes/booking-report-planning.php:1520
 msgid "Planning summary"
 msgstr ""
 
-#: includes/booking-report-planning.php:1235
+#: includes/booking-report-planning.php:1415
 msgid "Pitch-side payments are not recorded by the plugins and are not included."
 msgstr ""
 
-#: includes/booking-report-planning.php:1236
+#: includes/booking-report-planning.php:1416
 msgid "Unique children counts each child once per summary line; a booking line with no child key counts as one child. Booking lines count order lines."
 msgstr ""
 
-#: includes/booking-report-planning.php:1237
+#: includes/booking-report-planning.php:1417
 msgid "Net (CHF) is final price minus the refunds linked to the line, the same net as Revenue by Type. Cancelled lines are counted separately and add nothing to net."
 msgstr ""
 
-#: includes/booking-report-planning.php:1239
-#: includes/booking-report-planning.php:1342
+#: includes/booking-report-planning.php:1419
+#: includes/booking-report-planning.php:1522
 msgid "Refunds are counted against the original booking's period, matching the Reimbursement figure; see the Refund date column for refunds made after the selected end date."
 msgstr ""
 
-#: includes/booking-report-planning.php:1241
+#: includes/booking-report-planning.php:1421
 msgid "Cancelled orders are included in the booking rows, flagged by Order Status."
 msgstr ""
 
-#: includes/booking-report-planning.php:1254
-#: includes/booking-report-planning.php:1334
+#: includes/booking-report-planning.php:1434
+#: includes/booking-report-planning.php:1514
 msgid "Unique children"
 msgstr ""
 
-#: includes/booking-report-planning.php:1255
-#: includes/booking-report-planning.php:1335
+#: includes/booking-report-planning.php:1435
+#: includes/booking-report-planning.php:1515
 msgid "Booking lines"
 msgstr ""
 
-#: includes/booking-report-planning.php:1256
-#: includes/booking-report-planning.php:1336
+#: includes/booking-report-planning.php:1436
+#: includes/booking-report-planning.php:1516
 msgid "Cancelled lines"
 msgstr ""
 
-#: includes/booking-report-planning.php:1257
-#: includes/booking-report-planning.php:1337
-#: includes/reports-ajax.php:387
+#: includes/booking-report-planning.php:1437
+#: includes/booking-report-planning.php:1517
+#: includes/reports-ajax.php:404
 msgid "Net (CHF)"
 msgstr ""
 
-#: includes/booking-report-planning.php:1260
-#: includes/booking-report-planning.php:1330
+#: includes/booking-report-planning.php:1440
+#: includes/booking-report-planning.php:1510
 msgid "By venue group"
 msgstr ""
 
-#: includes/booking-report-planning.php:1260
-#: includes/booking-report-planning.php:1261
-#: includes/booking-report-planning.php:1330
-#: includes/booking-report-planning.php:1331
+#: includes/booking-report-planning.php:1440
+#: includes/booking-report-planning.php:1441
+#: includes/booking-report-planning.php:1510
+#: includes/booking-report-planning.php:1511
 msgid "Venue group"
 msgstr ""
 
-#: includes/booking-report-planning.php:1261
-#: includes/booking-report-planning.php:1331
+#: includes/booking-report-planning.php:1441
+#: includes/booking-report-planning.php:1511
 msgid "By venue"
 msgstr ""
 
-#: includes/booking-report-planning.php:1262
+#: includes/booking-report-planning.php:1442
 msgid "Courses by slot"
 msgstr ""
 
-#: includes/booking-report-planning.php:1262
+#: includes/booking-report-planning.php:1442
 msgid "Start Time"
 msgstr ""
 
-#: includes/booking-report-planning.php:1263
+#: includes/booking-report-planning.php:1443
 msgid "Camps by week"
 msgstr ""
 
-#: includes/booking-report-planning.php:1268
+#: includes/booking-report-planning.php:1448
 msgid "All lines"
 msgstr ""
 
-#: includes/booking-report-planning.php:1274
+#: includes/booking-report-planning.php:1454
 msgid "Total"
 msgstr ""
 
-#: includes/booking-report-planning.php:1299
-#: includes/booking-report-planning.php:1364
+#: includes/booking-report-planning.php:1479
+#: includes/booking-report-planning.php:1544
 msgid "No lines"
 msgstr ""
 
-#: includes/booking-report-planning.php:1341
+#: includes/booking-report-planning.php:1521
 msgid "Pitch-side payments are not recorded by the plugins and are not included. Course and camp breakdowns are in the Excel export."
 msgstr ""
 
-#: includes/booking-report-planning.php:1449
+#: includes/booking-report-planning.php:1629
 msgid "Group venues for the Booking Report planning columns and Summary sheet. Leave a group empty to keep the venue on its own. Venue names are shown in English; French and German spellings of the same venue are folded into the English name."
 msgstr ""
 
-#: includes/booking-report-planning.php:1451
+#: includes/booking-report-planning.php:1631
 msgid "Venue groups saved."
 msgstr ""
 
-#: includes/booking-report-planning.php:1464
+#: includes/booking-report-planning.php:1644
 msgid "Group"
 msgstr ""
 
-#: includes/booking-report-planning.php:1476
+#: includes/booking-report-planning.php:1656
 msgid "Other venue name"
 msgstr ""
 
-#: includes/booking-report-planning.php:1482
+#: includes/booking-report-planning.php:1662
 msgid "Save venue groups"
 msgstr ""
 
@@ -3940,7 +3958,7 @@ msgid "Export Report"
 msgstr ""
 
 #: includes/event-reports.php:155
-#: includes/reports.php:706
+#: includes/reports.php:718
 msgid "Attendee Name"
 msgstr ""
 
@@ -4605,7 +4623,7 @@ msgid "You do not have sufficient permissions to access this report."
 msgstr ""
 
 #: includes/reports-ajax.php:139
-#: includes/reports-ajax.php:368
+#: includes/reports-ajax.php:385
 msgid "No data available for the selected filters."
 msgstr ""
 
@@ -4622,8 +4640,8 @@ msgid "Discount"
 msgstr ""
 
 #: includes/reports-ajax.php:168
-#: includes/reports.php:483
-#: includes/reports.php:696
+#: includes/reports.php:495
+#: includes/reports.php:708
 msgid "Discounts Applied"
 msgstr ""
 
@@ -4651,65 +4669,65 @@ msgid "Email"
 msgstr ""
 
 #: includes/reports-ajax.php:175
-#: includes/reports.php:492
-#: includes/reports.php:705
+#: includes/reports.php:504
+#: includes/reports.php:717
 msgid "Customer Phone"
 msgstr ""
 
-#: includes/reports-ajax.php:260
+#: includes/reports-ajax.php:274
 msgid "Total Bookings:"
 msgstr ""
 
-#: includes/reports-ajax.php:335
-#: includes/reports-ajax.php:448
+#: includes/reports-ajax.php:352
+#: includes/reports-ajax.php:465
 #: includes/roster-editor-ajax.php:21
 #: includes/roster-editor-ajax.php:255
 #: includes/roster-editor-ajax.php:389
 msgid "You do not have sufficient permissions."
 msgstr ""
 
-#: includes/reports-ajax.php:377
+#: includes/reports-ajax.php:394
 msgid "Revenue Breakdown"
 msgstr ""
 
-#: includes/reports-ajax.php:379
+#: includes/reports-ajax.php:396
 msgid "Gross = line subtotal (pre-discount). Final = Gross − discounts. Net = Final − refunds."
 msgstr ""
 
-#: includes/reports-ajax.php:384
+#: includes/reports-ajax.php:401
 msgid "Product Type"
 msgstr ""
 
-#: includes/reports-ajax.php:385
+#: includes/reports-ajax.php:402
 msgid "Gross (CHF)"
 msgstr ""
 
-#: includes/reports-ajax.php:386
+#: includes/reports-ajax.php:403
 msgid "Final (CHF)"
 msgstr ""
 
-#: includes/reports-ajax.php:388
+#: includes/reports-ajax.php:405
 msgid "% of Net"
 msgstr ""
 
-#: includes/reports-ajax.php:389
+#: includes/reports-ajax.php:406
 msgid "Bookings"
 msgstr ""
 
-#: includes/reports-ajax.php:408
+#: includes/reports-ajax.php:425
 #: includes/reports-ui.php:993
 msgid "TOTAL"
 msgstr ""
 
-#: includes/reports-ajax.php:460
+#: includes/reports-ajax.php:477
 msgid "No data to export."
 msgstr ""
 
-#: includes/reports-ajax.php:467
+#: includes/reports-ajax.php:484
 msgid "Failed to generate Excel file."
 msgstr ""
 
-#: includes/reports-ajax.php:480
+#: includes/reports-ajax.php:497
 msgid "Unknown sync error"
 msgstr ""
 
@@ -4827,7 +4845,7 @@ msgstr ""
 
 #: includes/reports-ui.php:360
 #: includes/reports-ui.php:1151
-#: includes/reports.php:586
+#: includes/reports.php:598
 #: includes/roster-details.php:1572
 msgid "Also sync to Office 365"
 msgstr ""
@@ -5034,21 +5052,21 @@ msgid "Filter by Order Date"
 msgstr ""
 
 #: includes/reports-ui.php:1110
-#: includes/reports.php:511
+#: includes/reports.php:523
 #: includes/roster-editor.php:291
 #: includes/roster-editor.php:665
 msgid "Start Date:"
 msgstr ""
 
 #: includes/reports-ui.php:1115
-#: includes/reports.php:516
+#: includes/reports.php:528
 #: includes/roster-editor.php:299
 #: includes/roster-editor.php:673
 msgid "End Date:"
 msgstr ""
 
 #: includes/reports-ui.php:1120
-#: includes/reports.php:521
+#: includes/reports.php:533
 msgid "Year (if no dates):"
 msgstr ""
 
@@ -5057,37 +5075,37 @@ msgid "Apply Filter"
 msgstr ""
 
 #: includes/reports-ui.php:1129
-#: includes/reports.php:529
+#: includes/reports.php:541
 msgid "Quick Ranges:"
 msgstr ""
 
 #: includes/reports-ui.php:1131
-#: includes/reports.php:531
+#: includes/reports.php:543
 msgid "Today"
 msgstr ""
 
 #: includes/reports-ui.php:1132
-#: includes/reports.php:532
+#: includes/reports.php:544
 msgid "Last 7 Days"
 msgstr ""
 
 #: includes/reports-ui.php:1133
-#: includes/reports.php:533
+#: includes/reports.php:545
 msgid "Last 30 Days"
 msgstr ""
 
 #: includes/reports-ui.php:1134
-#: includes/reports.php:534
+#: includes/reports.php:546
 msgid "Last 3 Months"
 msgstr ""
 
 #: includes/reports-ui.php:1135
-#: includes/reports.php:535
+#: includes/reports.php:547
 msgid "Last Year"
 msgstr ""
 
 #: includes/reports-ui.php:1136
-#: includes/reports.php:536
+#: includes/reports.php:548
 msgid "Clear Dates"
 msgstr ""
 
@@ -5124,137 +5142,137 @@ msgstr ""
 msgid "Export completed!"
 msgstr ""
 
-#: includes/reports.php:479
-#: includes/reports.php:691
+#: includes/reports.php:491
+#: includes/reports.php:703
 msgid "Reference"
 msgstr ""
 
-#: includes/reports.php:480
-#: includes/reports.php:693
+#: includes/reports.php:492
+#: includes/reports.php:705
 msgid "Booking Date"
 msgstr ""
 
-#: includes/reports.php:481
-#: includes/reports.php:694
+#: includes/reports.php:493
+#: includes/reports.php:706
 msgid "Base Price (CHF)"
 msgstr ""
 
-#: includes/reports.php:482
-msgid "Discount (CHF)"
-msgstr ""
-
-#: includes/reports.php:484
-#: includes/reports.php:697
-msgid "Reimbursement (CHF)"
-msgstr ""
-
-#: includes/reports.php:485
-#: includes/reports.php:698
-msgid "Stripe Fee (CHF)"
-msgstr ""
-
-#: includes/reports.php:486
-#: includes/reports.php:699
-msgid "Final Price (CHF)"
-msgstr ""
-
-#: includes/reports.php:487
-msgid "Discount Codes Used"
-msgstr ""
-
-#: includes/reports.php:488
-#: includes/reports.php:701
-msgid "Event/Class Name"
-msgstr ""
-
-#: includes/reports.php:489
-#: includes/reports.php:702
-msgid "Event Start Date"
-msgstr ""
-
-#: includes/reports.php:491
-#: includes/reports.php:704
-msgid "Booker Email"
-msgstr ""
-
-#: includes/reports.php:493
-msgid "Child/Attendee Name"
-msgstr ""
-
 #: includes/reports.php:494
-msgid "Attendee Age"
-msgstr ""
-
-#: includes/reports.php:495
-msgid "Attendee Gender"
+msgid "Discount (CHF)"
 msgstr ""
 
 #: includes/reports.php:496
 #: includes/reports.php:709
-msgid "Emergency Phone"
+msgid "Reimbursement (CHF)"
+msgstr ""
+
+#: includes/reports.php:497
+#: includes/reports.php:710
+msgid "Stripe Fee (CHF)"
+msgstr ""
+
+#: includes/reports.php:498
+#: includes/reports.php:711
+msgid "Final Price (CHF)"
+msgstr ""
+
+#: includes/reports.php:499
+msgid "Discount Codes Used"
+msgstr ""
+
+#: includes/reports.php:500
+#: includes/reports.php:713
+msgid "Event/Class Name"
 msgstr ""
 
 #: includes/reports.php:501
-msgid "Booking Report Dashboard"
+#: includes/reports.php:714
+msgid "Event Start Date"
 msgstr ""
 
-#: includes/reports.php:502
-msgid "Filter and export detailed booking data with revenue analysis."
+#: includes/reports.php:503
+#: includes/reports.php:716
+msgid "Booker Email"
+msgstr ""
+
+#: includes/reports.php:505
+msgid "Child/Attendee Name"
 msgstr ""
 
 #: includes/reports.php:506
+msgid "Attendee Age"
+msgstr ""
+
+#: includes/reports.php:507
+msgid "Attendee Gender"
+msgstr ""
+
+#: includes/reports.php:508
+#: includes/reports.php:721
+msgid "Emergency Phone"
+msgstr ""
+
+#: includes/reports.php:513
+msgid "Booking Report Dashboard"
+msgstr ""
+
+#: includes/reports.php:514
+msgid "Filter and export detailed booking data with revenue analysis."
+msgstr ""
+
+#: includes/reports.php:518
 msgid "Filter Options"
 msgstr ""
 
-#: includes/reports.php:545
+#: includes/reports.php:557
 msgid "Columns to Display"
 msgstr ""
 
-#: includes/reports.php:547
+#: includes/reports.php:559
 msgid "Show/Hide Columns"
 msgstr ""
 
-#: includes/reports.php:563
+#: includes/reports.php:575
 msgid "Planning options:"
 msgstr ""
 
-#: includes/reports.php:564
+#: includes/reports.php:576
 msgid "Include cancelled orders (flagged)"
 msgstr ""
 
-#: includes/reports.php:565
+#: includes/reports.php:577
 msgid "Event start from:"
 msgstr ""
 
-#: includes/reports.php:567
+#: includes/reports.php:579
 msgid "to:"
 msgstr ""
 
-#: includes/reports.php:569
+#: includes/reports.php:581
 msgid "Show planning summary"
 msgstr ""
 
-#: includes/reports.php:581
+#: includes/reports.php:593
 msgid "Note: All columns available in Excel export"
 msgstr ""
 
-#: includes/reports.php:695
+#: includes/reports.php:707
 msgid "Total Discount (CHF)"
 msgstr ""
 
-#: includes/reports.php:700
+#: includes/reports.php:712
 msgid "Discount Details"
 msgstr ""
 
-#: includes/reports.php:1107
+#: includes/reports.php:1134
 msgid "You do not have sufficient permissions to export this report."
 msgstr ""
 
-#: includes/reports.php:1135
+#: includes/reports.php:1162
 msgid "No data available for export with current filters."
 msgstr ""
 
-#: includes/reports.php:1167
+#: includes/reports.php:1194
 msgid "Enhanced export failed: "
 msgstr ""
 

@@ -289,7 +289,11 @@ class BookingReportPlanningTest extends TestCase {
         );
         $this->assertSame(['1001-501', '1004-504', '1002-502', '1003-503'], array_column($out['data'], 'ref'));
         $this->assertSame('Cancelled', $out['data'][1]['order_status']);
-        $this->assertSame($report['totals'], $out['totals'], 'Cancelled lines never reach the totals');
+        // Total Bookings counts the listed cancelled line; money totals do not.
+        $expected_totals = $report['totals'];
+        $expected_totals['bookings'] += 1;
+        $expected_totals['cancelled_listed'] = 1;
+        $this->assertSame($expected_totals, $out['totals'], 'Cancelled lines reach only the Total Bookings count');
         $this->assertSame([2, 3, 1, 1200.0], $out['planning_summary']['total']);
 
         $filtered = intersoccer_brp_apply(
@@ -599,5 +603,94 @@ class BookingReportPlanningTest extends TestCase {
         $this->assertFalse(intersoccer_brp_row_is_girls_only($row, ['girls_only' => 0], []));
         // An explicit "No" flag wins over a girls wording in the name.
         $this->assertFalse(intersoccer_brp_row_is_girls_only(['class_name' => 'Girls Only Course'], [], ['pa_girls-only' => 'no']));
+    }
+
+    public function test_every_start_time_format_normalises_and_folds() {
+        $formats = [
+            '16h00-17h00', '1600-1700', '16:00-17:00', '16.00-17.00', '4:00 PM - 5:00 PM',
+            '16h-17h', '16h00 - 17h00', '16:00 – 17:00', '1600', '4pm', '16H00-17H00',
+        ];
+        foreach ($formats as $format) {
+            $this->assertSame('16:00', intersoccer_brp_start_time($format), $format);
+        }
+        $this->assertSame('09:30', intersoccer_brp_start_time('0930-1030'));
+        $this->assertSame('12:15', intersoccer_brp_start_time('12:15 PM'));
+
+        $rows = [];
+        foreach ($formats as $i => $format) {
+            $rows[] = [
+                '_brp_activity' => 'course', '_brp_venue' => 'Montbrillant', 'course_day' => 'Wednesday',
+                'time_slot' => $format, 'child_key' => 'C-' . $i, 'net_ex_vat' => 10.0,
+            ];
+        }
+        $summary = intersoccer_brp_build_summary($rows);
+        $this->assertCount(1, $summary['courses']);
+        $this->assertSame(['Montbrillant', 'Wednesday', '16:00'], array_slice($summary['courses'][0], 0, 3));
+        $this->assertSame(count($formats), $summary['courses'][0][4]);
+    }
+
+    public function test_total_bookings_counts_listed_cancelled_lines_with_a_note() {
+        $report = self::fixtureReport();
+        $cancelled = [
+            self::serviceRow(['ref' => '1004-504', 'order_id' => 1004, 'booked' => '2026-11-01']),
+            self::serviceRow(['ref' => '1005-505', 'order_id' => 1005, 'booked' => '2026-10-29']),
+        ];
+        $out = intersoccer_brp_apply($report, ['include_cancelled' => true, '_cancelled_rows' => $cancelled], '', '', '2026', self::fixtureContext());
+        $this->assertCount(5, $out['data']);
+        $this->assertSame(5, $out['totals']['bookings'], 'Total Bookings matches the lines listed');
+        $this->assertSame(2, $out['totals']['cancelled_listed']);
+        $this->assertSame(' (incl. 2 cancelled)', intersoccer_brp_cancelled_included_note($out['totals']));
+
+        $plain = intersoccer_brp_apply($report, [], '', '', '2026', self::fixtureContext());
+        $this->assertSame($report['totals'], $plain['totals']);
+        $this->assertSame('', intersoccer_brp_cancelled_included_note($plain['totals']));
+    }
+
+    public function test_footer_money_totals_unchanged_when_cancelled_lines_included() {
+        $report = self::fixtureReport();
+        $cancelled = [
+            self::serviceRow([
+                'ref' => '1004-504', 'order_id' => 1004, 'booked' => '2026-11-01',
+                'discount_amount' => '72.00', 'discount_type' => 'coupon', 'discount_codes' => 'COUPON',
+                'base_price_raw' => 200.0, 'discount_raw' => 72.0, 'final_price_raw' => 128.0,
+            ]),
+        ];
+        $plain = intersoccer_brp_apply($report, [], '', '', '2026', self::fixtureContext());
+        $with = intersoccer_brp_apply($report, ['include_cancelled' => true, '_cancelled_rows' => $cancelled], '', '', '2026', self::fixtureContext());
+
+        foreach (['base_price', 'discount_amount', 'final_price', 'reimbursement'] as $key) {
+            $this->assertEquals($plain['totals'][$key], $with['totals'][$key], $key);
+        }
+        $this->assertSame($plain['revenue_by_type'], $with['revenue_by_type']);
+
+        $plain_types = intersoccer_calculate_discount_type_breakdown(intersoccer_brp_rows_for_money_totals($plain['data']));
+        $with_types = intersoccer_calculate_discount_type_breakdown(intersoccer_brp_rows_for_money_totals($with['data']));
+        $this->assertSame($plain_types, $with_types);
+        $raw_with_types = intersoccer_calculate_discount_type_breakdown($with['data']);
+        $this->assertEquals($plain_types['coupon'] + 72.0, $raw_with_types['coupon'], 'without the filter the cancelled coupon would count');
+
+        $this->assertSame($plain['planning_summary']['total'][3], $with['planning_summary']['total'][3], 'summary net');
+    }
+
+    public function test_cancelled_marker_goes_in_reference_unless_order_status_is_shown() {
+        $cancelled = ['ref' => '1004-504', '_brp_cancelled' => true];
+        $this->assertTrue(intersoccer_brp_row_needs_cancelled_marker($cancelled, ['ref', 'booked']));
+        $this->assertFalse(intersoccer_brp_row_needs_cancelled_marker($cancelled, ['ref', 'order_status']));
+        $this->assertFalse(intersoccer_brp_row_needs_cancelled_marker(['ref' => '1001-501'], ['ref']));
+        $this->assertSame('ref', intersoccer_brp_cancelled_marker_column(['booked', 'ref']));
+        $this->assertSame('booked', intersoccer_brp_cancelled_marker_column(['booked', 'venue']));
+        $this->assertSame('[Cancelled] 1004-504', intersoccer_brp_cancelled_marker_text('1004-504'));
+    }
+
+    public function test_open_ended_event_filter_note_uses_real_wording() {
+        $only_from = intersoccer_brp_event_filter_note([], ['event_from' => '2027-01-01', 'event_to' => '']);
+        $this->assertStringContainsString('from 2027-01-01 onwards', $only_from);
+        $only_to = intersoccer_brp_event_filter_note([], ['event_from' => '', 'event_to' => '2027-06-30']);
+        $this->assertStringContainsString('up to 2027-06-30', $only_to);
+        $both = intersoccer_brp_event_filter_note([], ['event_from' => '2027-01-01', 'event_to' => '2027-06-30']);
+        $this->assertStringContainsString('2027-01-01 to 2027-06-30', $both);
+        foreach ([$only_from, $only_to, $both] as $note) {
+            $this->assertStringNotContainsString('…', $note);
+        }
     }
 }

@@ -181,6 +181,11 @@ function intersoccer_filter_report_callback() {
                     </tr>
                 </thead>
                 <tbody>
+                    <?php
+                    $brp_marker_column = function_exists('intersoccer_brp_cancelled_marker_column')
+                        ? intersoccer_brp_cancelled_marker_column((array) $visible_columns)
+                        : '';
+                    ?>
                     <?php foreach ($report_data['data'] as $row): ?>
                         <tr>
                             <?php foreach ($visible_columns as $key): ?>
@@ -189,6 +194,11 @@ function intersoccer_filter_report_callback() {
                                     // Check if key exists in row data
                                     if (isset($row[$key])) {
                                         $value = $row[$key];
+                                        if ($key === $brp_marker_column
+                                            && function_exists('intersoccer_brp_row_needs_cancelled_marker')
+                                            && intersoccer_brp_row_needs_cancelled_marker((array) $row, (array) $visible_columns)) {
+                                            $value = intersoccer_brp_cancelled_marker_text($value);
+                                        }
                                         // Enhanced display for discount-related columns
                                         if ($key === 'discounts_applied' || $key === 'discount_codes') {
                                             // Show full text on hover for long discount strings
@@ -249,7 +259,11 @@ function intersoccer_render_enhanced_booking_totals($totals, $report_data = null
     $discount_type_totals = [];
 
     if (is_array($report_data) && !empty($report_data) && function_exists('intersoccer_calculate_discount_type_breakdown')) {
-        $discount_type_totals = intersoccer_calculate_discount_type_breakdown($report_data);
+        $discount_type_totals = intersoccer_calculate_discount_type_breakdown(
+            function_exists('intersoccer_brp_rows_for_money_totals') && is_array($report_data)
+                ? intersoccer_brp_rows_for_money_totals($report_data)
+                : $report_data
+        );
     }
     
     ?>
@@ -262,9 +276,12 @@ function intersoccer_render_enhanced_booking_totals($totals, $report_data = null
                 $booking_rows = (int) ($totals['bookings'] ?? 0);
                 $booking_places = (int) ($totals['places'] ?? $booking_rows);
                 echo esc_html(
-                    function_exists('intersoccer_reports_booking_footer_bookings_places_display')
+                    (function_exists('intersoccer_reports_booking_footer_bookings_places_display')
                         ? intersoccer_reports_booking_footer_bookings_places_display($booking_rows, $booking_places)
-                        : number_format($booking_rows) . ' (' . number_format($booking_places) . ' places)'
+                        : number_format($booking_rows) . ' (' . number_format($booking_places) . ' places)')
+                    . (function_exists('intersoccer_brp_cancelled_included_note')
+                        ? intersoccer_brp_cancelled_included_note($totals)
+                        : '')
                 );
                 ?>
             </div>

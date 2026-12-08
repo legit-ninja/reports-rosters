@@ -32,7 +32,7 @@ function intersoccer_enqueue_datepicker() {
     if (isset($_GET['page']) && $_GET['page'] === 'intersoccer-reports') {
         wp_enqueue_script('jquery-ui-datepicker');
         wp_enqueue_style('jquery-ui-css', '//code.jquery.com/ui/1.12.1/themes/base/jquery-ui.css');
-        wp_enqueue_script('intersoccer-reports', plugin_dir_url(__FILE__) . '../js/reports.js', ['jquery'], '1.4.2', true);
+        wp_enqueue_script('intersoccer-reports', plugin_dir_url(__FILE__) . '../js/reports.js', ['jquery'], '1.4.3', true);
         wp_localize_script('intersoccer-reports', 'intersoccer_reports_ajax', [
             'ajaxurl' => admin_url('admin-ajax.php'),
             'nonce' => wp_create_nonce('intersoccer_reports_filter'),
@@ -44,6 +44,8 @@ function intersoccer_enqueue_datepicker() {
                 console.log("InterSoccer: Reports JavaScript loaded and document ready");
                 // Debounce timer shared by the column picker and planning options.
                 let updateTimeout = null;
+                // One filter request at a time: a new request aborts the one in flight.
+                let intersoccerReportRequest = null;
                 
                 // Enhanced datepicker with better options
                 $("#start_date, #end_date").datepicker({
@@ -190,7 +192,10 @@ function intersoccer_enqueue_datepicker() {
                     
                     console.log("InterSoccer: Sending AJAX request with data:", formData);
                     
-                    $.ajax({
+                    if (intersoccerReportRequest && typeof intersoccerReportRequest.abort === "function") {
+                        intersoccerReportRequest.abort();
+                    }
+                    intersoccerReportRequest = $.ajax({
                         url: intersoccer_reports_ajax.ajaxurl,
                         type: "POST",
                         data: formData,
@@ -212,11 +217,17 @@ function intersoccer_enqueue_datepicker() {
                             }
                         },
                         error: function(xhr, status, error) {
+                            if (status === "abort") {
+                                return; // Replaced by a newer request.
+                            }
                             console.error("AJAX error:", error, xhr.responseText);
                             $tableContainer.html("<p class=\"error\">Connection error. Please try again.</p>");
                             console.error("AJAX error:", error);
                         },
-                        complete: function() {
+                        complete: function(xhr, status) {
+                            if (status === "abort") {
+                                return;
+                            }
                             $loadingIndicator.hide();
                             $("#export-booking-report").prop("disabled", false).text("Export to Excel");
                         }
@@ -732,6 +743,9 @@ function intersoccer_office365_build_booking_report_xlsx($report_data, $start_da
 
         // Add data rows
         $row_index = 2;
+        $brp_marker_column = function_exists('intersoccer_brp_cancelled_marker_column')
+            ? intersoccer_brp_cancelled_marker_column((array) $visible_columns)
+            : '';
         foreach ($report_data['data'] as $data_row) {
             $excel_row = [];
             foreach ($visible_columns as $key) {
@@ -741,6 +755,12 @@ function intersoccer_office365_build_booking_report_xlsx($report_data, $start_da
                 if (in_array($key, ['base_price', 'discount_amount', 'reimbursement', 'final_price'])) {
                     $excel_row[] = floatval(str_replace([',', ' CHF'], '', $value));
                 } else {
+                    if ($key === $brp_marker_column
+                        && is_array($data_row)
+                        && function_exists('intersoccer_brp_row_needs_cancelled_marker')
+                        && intersoccer_brp_row_needs_cancelled_marker($data_row, (array) $visible_columns)) {
+                        $value = intersoccer_brp_cancelled_marker_text($value);
+                    }
                     $excel_row[] = $value;
                 }
             }
@@ -800,7 +820,11 @@ function intersoccer_office365_build_booking_report_xlsx($report_data, $start_da
         $refund_rate = is_finite($refund_rate) ? $refund_rate : 0;
         
         // Calculate discount type breakdowns
-        $discount_type_totals = intersoccer_calculate_discount_type_breakdown($report_data['data']);
+        $discount_type_totals = intersoccer_calculate_discount_type_breakdown(
+            function_exists('intersoccer_brp_rows_for_money_totals')
+                ? intersoccer_brp_rows_for_money_totals((array) $report_data['data'])
+                : $report_data['data']
+        );
         
         // Safely calculate discount effectiveness
         $discount_effectiveness = 0;
@@ -821,7 +845,9 @@ function intersoccer_office365_build_booking_report_xlsx($report_data, $start_da
 
         $summary_data = [
             ['Metric', 'Value', 'Notes'],
-            $booking_count_rows[0],
+            function_exists('intersoccer_brp_cancelled_included_note') && isset($report_data['totals'])
+                ? array_replace($booking_count_rows[0], [2 => trim($booking_count_rows[0][2] . intersoccer_brp_cancelled_included_note((array) $report_data['totals']))])
+                : $booking_count_rows[0],
             $booking_count_rows[1],
             [
                 function_exists('intersoccer_reports_zero_total_buyclub_bookings_footer_label')

@@ -779,8 +779,8 @@ function intersoccer_brp_recompute_totals(array $rows, array $revenue_template =
 /**
  * Start time of a times value, normalised to HH:MM (24-hour).
  *
- * "09:30-10:30" -> "09:30", "9h30" -> "09:30", "9:30" -> "09:30",
- * "9:30 am - 10:30 am" -> "09:30", "2:30pm" -> "14:30", "9h" -> "09:00".
+ * Covers "16h00-17h00", "1600-1700", "16:00-17:00", "16.00-17.00",
+ * "4:00 PM - 5:00 PM", "16h-17h", "9h30", "9:30", "0930".
  * A value with no readable time is returned trimmed.
  */
 function intersoccer_brp_start_time($times) {
@@ -788,22 +788,36 @@ function intersoccer_brp_start_time($times) {
     if ($text === '' || strcasecmp($text, 'N/A') === 0) {
         return '';
     }
-    if (preg_match('/(?<!\d)(\d{1,2})\s*(?:(?:[:hH.]\s*(\d{2})(?!\d))|(h))?\s*(a\.?m\.?|p\.?m\.?)?/i', $text, $m, PREG_OFFSET_CAPTURE) === 1
-        && ((isset($m[2][0]) && $m[2][0] !== '') || (isset($m[3][0]) && $m[3][0] !== '') || (isset($m[4][0]) && $m[4][0] !== ''))) {
-        $hour = (int) $m[1][0];
-        $minute = isset($m[2][0]) && $m[2][0] !== '' ? (int) $m[2][0] : 0;
-        $meridiem = isset($m[4][0]) ? strtolower(str_replace('.', '', $m[4][0])) : '';
-        if ($meridiem === 'pm' && $hour < 12) {
-            $hour += 12;
-        } elseif ($meridiem === 'am' && $hour === 12) {
-            $hour = 0;
-        }
-        if ($hour <= 23 && $minute <= 59) {
-            return sprintf('%02d:%02d', $hour, $minute);
-        }
+    $hour = null;
+    $minute = 0;
+    $meridiem = '';
+    if (preg_match('/(?<!\d)(\d{1,2})\s*[:hH.]\s*(\d{2})(?!\d)\s*(a\.?m\.?|p\.?m\.?)?/i', $text, $m) === 1) {
+        // 16:00, 16h00, 16.00, 9h30, 4:00 PM
+        $hour = (int) $m[1];
+        $minute = (int) $m[2];
+        $meridiem = isset($m[3]) ? strtolower(str_replace('.', '', $m[3])) : '';
+    } elseif (preg_match('/(?<!\d)(\d{1,2})(\d{2})(?!\d)/', $text, $m) === 1) {
+        // 1600, 0930
+        $hour = (int) $m[1];
+        $minute = (int) $m[2];
+    } elseif (preg_match('/(?<!\d)(\d{1,2})\s*(?:h\b|(a\.?m\.?|p\.?m\.?))/i', $text, $m) === 1) {
+        // 16h, 4 PM
+        $hour = (int) $m[1];
+        $meridiem = isset($m[2]) ? strtolower(str_replace('.', '', $m[2])) : '';
+    }
+    if ($hour === null) {
+        return $text;
+    }
+    if ($meridiem === 'pm' && $hour < 12) {
+        $hour += 12;
+    } elseif ($meridiem === 'am' && $hour === 12) {
+        $hour = 0;
+    }
+    if ($hour > 23 || $minute > 59) {
+        return $text;
     }
 
-    return $text;
+    return sprintf('%02d:%02d', $hour, $minute);
 }
 
 /**
@@ -1247,6 +1261,19 @@ function intersoccer_brp_apply(array $report_data, array $options, $start_date =
     }
     $report_data['data'] = $rows;
     $report_data['planning_summary'] = intersoccer_brp_build_summary($rows);
+
+    // Cancelled lines are listed, so Total Bookings counts them, with a
+    // "(incl. N cancelled)" note. Money totals keep leaving them out.
+    $cancelled_listed = 0;
+    foreach ($rows as $row) {
+        if (is_array($row) && intersoccer_brp_row_is_cancelled($row)) {
+            $cancelled_listed++;
+        }
+    }
+    if ($cancelled_listed > 0) {
+        $report_data['totals']['cancelled_listed'] = $cancelled_listed;
+        $report_data['totals']['bookings'] = (int) ($report_data['totals']['bookings'] ?? 0) + $cancelled_listed;
+    }
     if ($event_filter) {
         $report_data['planning_summary']['event_filter_dropped_no_date'] = (int) $dropped_no_date;
         $options['event_filter_dropped_no_date'] = (int) $dropped_no_date;
@@ -1267,11 +1294,25 @@ function intersoccer_brp_event_filter_note(array $summary, array $options) {
     if (empty($options['event_from']) && empty($options['event_to'])) {
         return '';
     }
-    $note = sprintf(
-        __('Event start date filter: %1$s to %2$s. Lines without an event date are left out.', 'intersoccer-reports-rosters'),
-        !empty($options['event_from']) ? $options['event_from'] : '…',
-        !empty($options['event_to']) ? $options['event_to'] : '…'
-    );
+    $from = (string) ($options['event_from'] ?? '');
+    $to = (string) ($options['event_to'] ?? '');
+    if ($from !== '' && $to !== '') {
+        $note = sprintf(
+            __('Event start date filter: %1$s to %2$s. Lines without an event date are left out.', 'intersoccer-reports-rosters'),
+            $from,
+            $to
+        );
+    } elseif ($from !== '') {
+        $note = sprintf(
+            __('Event start date filter: from %s onwards. Lines without an event date are left out.', 'intersoccer-reports-rosters'),
+            $from
+        );
+    } else {
+        $note = sprintf(
+            __('Event start date filter: up to %s. Lines without an event date are left out.', 'intersoccer-reports-rosters'),
+            $to
+        );
+    }
     if (isset($summary['event_filter_dropped_no_date'])) {
         $dropped = (int) $summary['event_filter_dropped_no_date'];
         $note .= ' ' . sprintf(
@@ -1281,6 +1322,75 @@ function intersoccer_brp_event_filter_note(array $summary, array $options) {
     }
 
     return $note;
+}
+
+/**
+ * Rows that count in footer money totals: cancelled lines are left out.
+ *
+ * @param array<int,array<string,mixed>> $rows
+ * @return array<int,array<string,mixed>>
+ */
+function intersoccer_brp_rows_for_money_totals(array $rows) {
+    $kept = [];
+    foreach ($rows as $index => $row) {
+        if (is_array($row) && intersoccer_brp_row_is_cancelled($row)) {
+            continue;
+        }
+        $kept[$index] = $row;
+    }
+
+    return $kept;
+}
+
+/**
+ * Whether a visible "Cancelled" marker is needed for a row. Only when the
+ * Order Status column, which already shows the status, is not shown.
+ *
+ * @param array<string,mixed> $row
+ * @param string[]            $visible_columns
+ */
+function intersoccer_brp_row_needs_cancelled_marker(array $row, array $visible_columns) {
+    return intersoccer_brp_row_is_cancelled($row) && !in_array('order_status', (array) $visible_columns, true);
+}
+
+/**
+ * Cell that carries the "Cancelled" marker: Reference when shown, otherwise
+ * the first shown column.
+ *
+ * @param string[] $visible_columns
+ * @return string
+ */
+function intersoccer_brp_cancelled_marker_column(array $visible_columns) {
+    $visible_columns = array_values((array) $visible_columns);
+    if (in_array('ref', $visible_columns, true)) {
+        return 'ref';
+    }
+
+    return (string) ($visible_columns[0] ?? '');
+}
+
+/**
+ * Text with the cancelled marker in front.
+ */
+function intersoccer_brp_cancelled_marker_text($value) {
+    return '[' . __('Cancelled', 'intersoccer-reports-rosters') . '] ' . (string) $value;
+}
+
+/**
+ * " (incl. N cancelled)" for the Total Bookings footer, or '' when none.
+ *
+ * @param array<string,mixed> $totals
+ */
+function intersoccer_brp_cancelled_included_note(array $totals) {
+    $count = (int) ($totals['cancelled_listed'] ?? 0);
+    if ($count <= 0) {
+        return '';
+    }
+
+    return ' ' . sprintf(
+        _n('(incl. %d cancelled)', '(incl. %d cancelled)', $count, 'intersoccer-reports-rosters'),
+        $count
+    );
 }
 
 /**
