@@ -11,7 +11,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-08T23:20:01+00:00\n"
+"POT-Creation-Date: 2026-12-08T23:38:10+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: intersoccer-reports-rosters\n"
@@ -829,6 +829,7 @@ msgstr ""
 #: includes/player-camp-status.php:960
 #: includes/player-course-status-admin.php:53
 #: includes/player-course-status-admin.php:316
+#: includes/reporting-discounts.php:1070
 #: includes/rosters.php:1142
 #: includes/rosters.php:1358
 #: includes/signature-drift-report.php:152
@@ -4022,11 +4023,11 @@ msgstr ""
 msgid "Optimal (30+)"
 msgstr ""
 
-#: includes/financial-attribution-helpers.php:430
+#: includes/financial-attribution-helpers.php:464
 msgid "Real Discount (Base − Final) (CHF)"
 msgstr ""
 
-#: includes/financial-attribution-helpers.php:431
+#: includes/financial-attribution-helpers.php:465
 msgid "Listed discount not taken from price"
 msgstr ""
 
@@ -4657,7 +4658,7 @@ msgid "Base Price"
 msgstr ""
 
 #: includes/reports-ajax.php:166
-msgid "Discount"
+msgid "Discount (listed)"
 msgstr ""
 
 #: includes/reports-ajax.php:167
@@ -4705,6 +4706,7 @@ msgid "Listed discounts (description only, not money)"
 msgstr ""
 
 #: includes/reports-ajax.php:330
+#: includes/reports.php:885
 msgid "Real Discounts (Base − Final):"
 msgstr ""
 
@@ -5196,7 +5198,7 @@ msgid "Base Price (CHF)"
 msgstr ""
 
 #: includes/reports.php:494
-msgid "Discount (CHF)"
+msgid "Discount (listed) (CHF)"
 msgstr ""
 
 #: includes/reports.php:496
@@ -5295,7 +5297,7 @@ msgid "Note: All columns available in Excel export"
 msgstr ""
 
 #: includes/reports.php:709
-msgid "Total Discount (CHF)"
+msgid "Total Discount (listed) (CHF)"
 msgstr ""
 
 #: includes/reports.php:714

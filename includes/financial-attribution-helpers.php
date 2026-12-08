@@ -322,12 +322,19 @@ function intersoccer_financial_discount_entry_is_baked_line_sibling(array $entry
         return false;
     }
 
+    // No source (older writers). A line-level type (sibling, same-season, pro-rata or
+    // other) is treated as already in the line price, the same as a tagged entry.
+    // Only coupon and referral types can be order-level, so those are not baked.
     $type = strtolower(trim((string) ($entry['type'] ?? '')));
     if ($type === '' && isset($entry['name']) && (string) $entry['name'] !== '') {
         $type = intersoccer_determine_discount_type_from_name($entry['name']);
     }
 
-    return intersoccer_map_discount_type_to_report_bucket($type) === 'sibling';
+    return !in_array(
+        intersoccer_map_discount_type_to_report_bucket($type),
+        ['coupon', 'referral_first_order', 'referral_points'],
+        true
+    );
 }
 
 /**
@@ -337,7 +344,26 @@ function intersoccer_financial_discount_entry_is_baked_line_sibling(array $entry
  * @param array<int,mixed> $discount_breakdown
  */
 function intersoccer_financial_baked_line_sibling_discount_amount(array $discount_breakdown): float {
-    $baked = 0.0;
+    $parts = intersoccer_financial_line_level_discount_parts($discount_breakdown);
+
+    return $parts['price_set'] + $parts['other'];
+}
+
+/**
+ * Split the line-level (baked) entries of a breakdown in two.
+ *
+ * price_set: entries read from the line's own discount meta. The subtotal was already
+ * set to the reduced price, so they are never part of the subtotal-to-total gap.
+ *
+ * other: line-level entries with another source or no source. They may describe the
+ * same reduction as the gap, so they are not counted on top of it unless they are
+ * bigger than the gap.
+ *
+ * @param array<int,mixed> $discount_breakdown
+ * @return array{price_set: float, other: float}
+ */
+function intersoccer_financial_line_level_discount_parts(array $discount_breakdown): array {
+    $parts = ['price_set' => 0.0, 'other' => 0.0];
 
     foreach ($discount_breakdown as $entry) {
         if (is_object($entry)) {
@@ -348,12 +374,19 @@ function intersoccer_financial_baked_line_sibling_discount_amount(array $discoun
         }
 
         $amount = isset($entry['amount']) ? (float) $entry['amount'] : 0.0;
-        if ($amount > 0.0) {
-            $baked += $amount;
+        if ($amount <= 0.0) {
+            continue;
+        }
+
+        $source = strtolower(trim((string) ($entry['source'] ?? '')));
+        if ($source === 'legacy_item_meta') {
+            $parts['price_set'] += $amount;
+        } else {
+            $parts['other'] += $amount;
         }
     }
 
-    return $baked;
+    return $parts;
 }
 
 /**
@@ -379,18 +412,19 @@ function intersoccer_financial_line_final_price(
         return max(0.0, $line_total);
     }
 
-    $baked = intersoccer_financial_baked_line_sibling_discount_amount($discount_breakdown);
-    if ($baked > $attributed_discount_amount) {
-        $baked = $attributed_discount_amount;
-    }
+    $parts = intersoccer_financial_line_level_discount_parts($discount_breakdown);
+    $price_set = min($parts['price_set'], $attributed_discount_amount);
+    $other_baked = min($parts['other'], max(0.0, $attributed_discount_amount - $price_set));
 
     $gap = max(0.0, $line_subtotal - $line_total);
-    // When the sibling is already in the subtotal, it is not part of the gap,
-    // so count both. When the sibling is the gap, do not count it twice.
-    if ($baked > $gap + 0.02) {
-        $already_in_line = $baked + $gap;
-    } else {
-        $already_in_line = $gap;
+    // The gap is what WooCommerce already took off (coupons and line discounts), so it
+    // is in the line total. A price set from the line's own discount meta is separate
+    // from the gap: count both. Another line-level entry that is bigger than the gap is
+    // in the subtotal, so count it with the gap; if it is not bigger, it is the gap
+    // and is not counted twice.
+    $already_in_line = $price_set + $gap;
+    if ($other_baked > $gap + 0.02) {
+        $already_in_line = $price_set + $other_baked + $gap;
     }
     if ($already_in_line > $attributed_discount_amount) {
         $already_in_line = $attributed_discount_amount;

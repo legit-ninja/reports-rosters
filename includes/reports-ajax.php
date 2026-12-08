@@ -163,7 +163,7 @@ function intersoccer_filter_report_callback() {
                             'ref' => __('Ref', 'intersoccer-reports-rosters'),
                             'booked' => __('Booked', 'intersoccer-reports-rosters'),
                             'base_price' => __('Base Price', 'intersoccer-reports-rosters'),
-                            'discount_amount' => __('Discount', 'intersoccer-reports-rosters'),
+                            'discount_amount' => __('Discount (listed)', 'intersoccer-reports-rosters'),
                             'discounts_applied' => __('Discounts Applied', 'intersoccer-reports-rosters'),
                             'stripe_fee' => __('Stripe Fee', 'intersoccer-reports-rosters'),
                             'final_price' => __('Final Price', 'intersoccer-reports-rosters'),

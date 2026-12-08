@@ -232,6 +232,7 @@ class BookingReportRealDiscountTest extends TestCase {
         $cells = IOFactory::load($file)->getSheet(0)->toArray(null, false, false, false);
         unlink($file);
 
+        $this->assertSame('Total Discount (listed) (CHF)', $cells[0][2]);
         $this->assertSame('Real Discount (Base − Final) (CHF)', $cells[0][3]);
         $this->assertSame('Listed discount not taken from price', $cells[0][4]);
         $by_ref = [];
@@ -248,15 +249,175 @@ class BookingReportRealDiscountTest extends TestCase {
                 $summary[$row[0]] = $row;
             }
         }
-        $this->assertEquals(10.0, $summary['Real Discounts (Base - Final):'][1]);
+        $this->assertEquals(10.0, $summary['Real Discounts (Base − Final):'][1]);
         $this->assertEquals(77.0, $summary['Total Discounts:'][1]);
         $this->assertArrayHasKey('Listed discounts (description only, not money)', $summary);
 
         $labels = array_map(static function ($row) { return $row[0] ?? null; }, $cells);
         $listed_row = array_search('Listed discounts (description only, not money)', $labels, true);
         $other_row = array_search('- Other Discounts:', $labels, true);
-        $real_row = array_search('Real Discounts (Base - Final):', $labels, true);
+        $real_row = array_search('Real Discounts (Base − Final):', $labels, true);
         $this->assertLessThan($other_row, $listed_row);
         $this->assertSame($other_row + 1, $real_row, 'Real Discounts is the row right after the listed category rows');
+    }
+
+    /** The review's example: a flat line-level 67 plus a coupon that also takes 67 off the total. */
+    public function test_line_level_entry_and_a_coupon_gap_of_the_same_size_are_both_counted(): void {
+        $breakdown = [
+            ['name' => 'Sibling Discount', 'type' => 'sibling', 'amount' => 67.0, 'source' => 'legacy_item_meta'],
+            ['name' => 'SYNTH67', 'type' => 'coupon', 'amount' => 67.0, 'source' => 'woocommerce_coupon'],
+        ];
+        $this->assertEquals(433.0, intersoccer_financial_line_final_price(500.0, 433.0, 134.0, $breakdown));
+
+        // A bigger coupon gap works the same way.
+        $bigger = [
+            ['name' => 'Sibling Discount', 'type' => 'sibling', 'amount' => 67.0, 'source' => 'legacy_item_meta'],
+            ['name' => 'SYNTH90', 'type' => 'coupon', 'amount' => 90.0, 'source' => 'woocommerce_coupon'],
+        ];
+        $this->assertEquals(410.0, intersoccer_financial_line_final_price(500.0, 410.0, 157.0, $bigger));
+
+        // A line-level entry plus an order-level coupon that is not in the line total: only the coupon comes off.
+        $not_in_line = [
+            ['name' => 'Sibling Discount', 'type' => 'sibling', 'amount' => 67.0, 'source' => 'legacy_item_meta'],
+            ['name' => 'SYNTH20', 'type' => 'coupon', 'amount' => 20.0, 'source' => 'woocommerce_coupon'],
+        ];
+        $this->assertEquals(480.0, intersoccer_financial_line_final_price(500.0, 500.0, 87.0, $not_in_line));
+    }
+
+    public function test_line_level_entry_plus_coupon_gap_through_the_service(): void {
+        ReportAccuracyStore::addOrder($this->attributedOrder(206)->addLine(new FakeLineItem(2061, ['subtotal' => 500.0, 'total' => 433.0], [
+            Attr::META_ITEM_DISCOUNT_TOTAL => '134',
+            Attr::META_ITEM_DISCOUNTS => [
+                ['name' => 'Sibling Discount', 'type' => 'sibling', 'amount' => 67.0, 'source' => 'legacy_item_meta'],
+                ['name' => 'SYNTH67', 'type' => 'coupon', 'amount' => 67.0, 'source' => 'woocommerce_coupon'],
+            ],
+        ]))->addCoupon(new FakeCoupon('SYNTH67', 67.0)));
+        $row = $this->report()['by_ref']['206-2061'];
+
+        $this->assertSame('433.00', $row['final_price']);
+        $this->assertSame(433.0, $row['net_ex_vat']);
+        $this->assertSame('67.00', $row['discount_real']);
+        $this->assertSame('134.00', $row['discount_amount']);
+        $this->assertSame('Yes', $row['discount_in_price'], 'The listed amount is bigger than the real reduction');
+    }
+
+    public function test_breakdown_entries_with_no_source_follow_their_type(): void {
+        $same_season = [['name' => 'Same Season Discount', 'type' => 'same_season', 'amount' => 60.0]];
+        $pro_rata = [['name' => 'Pro-rata', 'type' => 'other', 'amount' => 30.0]];
+        $no_type = [['name' => 'Sibling Discount', 'amount' => 67.0]];
+        $coupon = [['name' => 'SYNTH10', 'type' => 'coupon', 'amount' => 10.0]];
+
+        $this->assertEquals(60.0, intersoccer_financial_line_final_price(60.0, 60.0, 60.0, $same_season));
+        $this->assertEquals(90.0, intersoccer_financial_line_final_price(90.0, 90.0, 30.0, $pro_rata));
+        $this->assertEquals(500.0, intersoccer_financial_line_final_price(500.0, 500.0, 67.0, $no_type));
+        // A coupon with no source is order-level: still taken off when it is not in the line total.
+        $this->assertEquals(90.0, intersoccer_financial_line_final_price(100.0, 100.0, 10.0, $coupon));
+        // And not taken off twice when the line total already has it.
+        $this->assertEquals(90.0, intersoccer_financial_line_final_price(100.0, 90.0, 10.0, $coupon));
+    }
+
+    public function test_same_season_entry_with_no_source_is_not_taken_off_again_through_the_service(): void {
+        ReportAccuracyStore::addOrder($this->attributedOrder(207)->addLine(new FakeLineItem(2071, ['subtotal' => 120.0, 'total' => 120.0], [
+            Attr::META_ITEM_DISCOUNT_TOTAL => '60',
+            Attr::META_ITEM_DISCOUNTS => [['name' => 'Same Season Discount', 'type' => 'same_season', 'amount' => 60.0]],
+        ])));
+        $row = $this->report()['by_ref']['207-2071'];
+
+        $this->assertSame('120.00', $row['final_price']);
+        $this->assertSame('0.00', $row['discount_real']);
+        $this->assertSame('Yes', $row['discount_in_price']);
+    }
+
+    public function test_line_discount_amount_with_no_discount_name_is_not_taken_off_again(): void {
+        ReportAccuracyStore::addOrder($this->attributedOrder(208)->addLine(new FakeLineItem(2081, ['subtotal' => 80.0, 'total' => 80.0], [
+            'Discount Amount' => '40.00',
+        ])));
+        $row = $this->report()['by_ref']['208-2081'];
+
+        $this->assertSame('80.00', $row['final_price']);
+        $this->assertSame('0.00', $row['discount_real']);
+        $this->assertSame('Yes', $row['discount_in_price']);
+    }
+
+    public function test_order_level_coupon_not_in_the_line_total_is_taken_off_once_through_the_service(): void {
+        ReportAccuracyStore::addOrder($this->attributedOrder(209)->addLine(new FakeLineItem(2091, ['subtotal' => 100.0, 'total' => 100.0], [
+            Attr::META_ITEM_DISCOUNT_TOTAL => '10',
+            Attr::META_ITEM_DISCOUNTS => [
+                ['name' => 'SYNTH10', 'type' => 'coupon', 'amount' => 10.0, 'source' => 'woocommerce_coupon'],
+            ],
+        ]))->addCoupon(new FakeCoupon('SYNTH10', 10.0)));
+        $row = $this->report()['by_ref']['209-2091'];
+
+        $this->assertSame('90.00', $row['final_price']);
+        $this->assertSame('10.00', $row['discount_real']);
+        $this->assertSame(90.0, $row['net_ex_vat']);
+        $this->assertFalse($row['discount_in_price_raw']);
+    }
+
+    public function test_zero_total_and_base_below_final_lines_through_the_service(): void {
+        // Zero total: the whole price was taken off by a coupon.
+        ReportAccuracyStore::addOrder($this->attributedOrder(210)->addLine(new FakeLineItem(2101, ['subtotal' => 100.0, 'total' => 0.0], [
+            Attr::META_ITEM_DISCOUNT_TOTAL => '100',
+            Attr::META_ITEM_DISCOUNTS => [
+                ['name' => 'SYNTH100', 'type' => 'coupon', 'amount' => 100.0, 'source' => 'woocommerce_coupon'],
+            ],
+        ]))->addCoupon(new FakeCoupon('SYNTH100', 100.0)));
+        // Base below Final: no discount and a total higher than the subtotal.
+        ReportAccuracyStore::addOrder($this->attributedOrder(211)->addLine(new FakeLineItem(2111, ['subtotal' => 50.0, 'total' => 80.0])));
+        $report = $this->report();
+
+        $zero = $report['by_ref']['210-2101'];
+        $this->assertSame('0.00', $zero['final_price']);
+        $this->assertSame('100.00', $zero['discount_real']);
+        $this->assertFalse($zero['discount_in_price_raw']);
+
+        $above = $report['by_ref']['211-2111'];
+        $this->assertSame('80.00', $above['final_price']);
+        $this->assertSame('0.00', $above['discount_real'], 'Real discount is never below zero');
+        $this->assertSame('', $above['discount_in_price']);
+        $this->assertEqualsWithDelta(100.0, $report['totals']['discount_real'], 0.001);
+    }
+
+    public function test_cancelled_lines_are_left_out_of_the_real_discount_total(): void {
+        $rows = [
+            ['base_price_raw' => 100.0, 'final_price_raw' => 90.0, 'discount_raw' => 10.0, 'discount_real_raw' => 10.0, 'reimbursement_raw' => 0.0, 'product_type' => 'Camp'],
+            ['base_price_raw' => 100.0, 'final_price_raw' => 40.0, 'discount_raw' => 60.0, 'discount_real_raw' => 60.0, 'reimbursement_raw' => 0.0, 'product_type' => 'Camp', '_brp_cancelled' => true],
+            ['base_price_raw' => 0.0, 'final_price_raw' => 0.0, 'discount_raw' => 0.0, 'discount_real_raw' => 0.0, 'reimbursement_raw' => 0.0, 'product_type' => 'Camp'],
+            ['base_price_raw' => 50.0, 'final_price_raw' => 80.0, 'discount_raw' => 0.0, 'discount_real_raw' => 0.0, 'reimbursement_raw' => 0.0, 'product_type' => 'Camp'],
+        ];
+        $result = intersoccer_brp_recompute_totals($rows, ['Camp' => []]);
+
+        $this->assertEqualsWithDelta(10.0, $result['totals']['discount_real'], 0.001);
+        $this->assertSame(3, $result['totals']['bookings']);
+        $this->assertEqualsWithDelta(170.0, $result['totals']['final_price'], 0.001);
+    }
+
+    public function test_excel_discount_rate_uses_the_real_discount_and_effectiveness_sits_in_the_listed_group(): void {
+        if (!class_exists('ZipArchive')) {
+            $this->markTestSkipped('Reading .xlsx back needs the zip extension.');
+        }
+        $this->addCouponLine(205, 2051);
+        $this->addFlatEntryLine(201, 2011);
+        $built = intersoccer_office365_build_booking_report_xlsx($this->report(), '', '', 2026, ['ref', 'base_price', 'final_price']);
+        $file = tempnam(sys_get_temp_dir(), 'brd');
+        file_put_contents($file, $built['content']);
+        $cells = IOFactory::load($file)->getSheet(0)->toArray(null, false, false, false);
+        unlink($file);
+
+        $labels = array_map(static function ($row) { return $row[0] ?? null; }, $cells);
+        $rate_row = array_search('Discount Rate:', $labels, true);
+        $this->assertNotFalse($rate_row);
+        // Real discounts 10 of gross 600; the listed 77 would give a different rate.
+        $this->assertEqualsWithDelta(10.0 / 600.0, (float) $cells[$rate_row][1], 0.000001);
+
+        $total_row = array_search('Total Discounts:', $labels, true);
+        $effectiveness_row = array_search('Discount Effectiveness (listed):', $labels, true);
+        $listed_row = array_search('Listed discounts (description only, not money)', $labels, true);
+        $real_row = array_search('Real Discounts (Base − Final):', $labels, true);
+        $this->assertNotFalse($effectiveness_row);
+        $this->assertGreaterThan($listed_row, $effectiveness_row);
+        $this->assertLessThan($real_row, $effectiveness_row);
+        $this->assertSame($total_row + 1, $effectiveness_row);
+        $this->assertFalse(array_search('Discount Effectiveness:', $labels, true));
     }
 }

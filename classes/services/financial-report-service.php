@@ -546,13 +546,17 @@ class FinancialReportService {
         } elseif (isset($meta_map['Discount Amount']) && $meta_map['Discount Amount'] !== '') {
             $discount_amount = intersoccer_parse_legacy_discount_amount($meta_map['Discount Amount']);
 
-            if (isset($meta_map['Discount']) && $meta_map['Discount'] !== '') {
-                $discount_name = trim((string) $meta_map['Discount']);
+            // Line item meta: a price set on the line, never taken off again. A line with an
+            // amount but no discount name still gets the entry, so it is not taken off again.
+            if ($discount_amount > 0.01) {
+                $discount_name = isset($meta_map['Discount']) ? trim((string) $meta_map['Discount']) : '';
+                if ($discount_name === '') {
+                    $discount_name = 'Line Item Discount';
+                }
                 $item_discount_breakdown = [[
                     'name' => $discount_name,
                     'type' => intersoccer_determine_discount_type_from_name($discount_name),
                     'amount' => $discount_amount,
-                    // Line item meta: a price set on the line, never taken off again.
                     'source' => 'legacy_item_meta',
                 ]];
             }

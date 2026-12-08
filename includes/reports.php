@@ -491,7 +491,7 @@ function intersoccer_render_booking_report_tab() {
         'ref' => __('Reference', 'intersoccer-reports-rosters'),
         'booked' => __('Booking Date', 'intersoccer-reports-rosters'),
         'base_price' => __('Base Price (CHF)', 'intersoccer-reports-rosters'),
-        'discount_amount' => __('Discount (CHF)', 'intersoccer-reports-rosters'),
+        'discount_amount' => __('Discount (listed) (CHF)', 'intersoccer-reports-rosters'),
         'discounts_applied' => __('Discounts Applied', 'intersoccer-reports-rosters'),
         'reimbursement' => __('Reimbursement (CHF)', 'intersoccer-reports-rosters'),
         'stripe_fee' => __('Stripe Fee (CHF)', 'intersoccer-reports-rosters'),
@@ -706,7 +706,7 @@ function intersoccer_office365_build_booking_report_xlsx($report_data, $start_da
             'order_id' => __('Order ID', 'intersoccer-reports-rosters'),
             'booked' => __('Booking Date', 'intersoccer-reports-rosters'),
             'base_price' => __('Base Price (CHF)', 'intersoccer-reports-rosters'),
-            'discount_amount' => __('Total Discount (CHF)', 'intersoccer-reports-rosters'),
+            'discount_amount' => __('Total Discount (listed) (CHF)', 'intersoccer-reports-rosters'),
             'discounts_applied' => __('Discounts Applied', 'intersoccer-reports-rosters'),
             'reimbursement' => __('Reimbursement (CHF)', 'intersoccer-reports-rosters'),
             'stripe_fee' => __('Stripe Fee (CHF)', 'intersoccer-reports-rosters'),
@@ -875,21 +875,21 @@ function intersoccer_office365_build_booking_report_xlsx($report_data, $start_da
             ['Gross Revenue:', (float)$report_data['totals']['base_price'], 'Before any discounts applied'],
             [__('Listed discounts (description only, not money)', 'intersoccer-reports-rosters'), '', ''],
             ['Total Discounts:', (float)$report_data['totals']['discount_amount'], 'Listed discount amounts, for description only'],
+            ['Discount Effectiveness (listed):', $discount_effectiveness, 'Sibling share of the listed discounts, in percent (listed amounts, not money)'],
             ['- Sibling Discounts:', (float)$discount_type_totals['sibling'], 'Multi-child camp/course discounts'],
             ['- Same Season Discounts:', (float)$discount_type_totals['same_season'], '50% second course same season'],
             ['- Coupon Discounts:', (float)$discount_type_totals['coupon'], 'Promotional codes used'],
             ['- Referral Code Discounts:', (float)$discount_type_totals['referral_first_order'], 'First-order referral code discounts'],
             ['- Points Redemption:', (float)$discount_type_totals['referral_points'], 'Loyalty points redeemed at checkout'],
             ['- Other Discounts:', (float)$discount_type_totals['other'], 'Legacy and other discount types'],
-            ['Real Discounts (Base - Final):', $real_discount_total, 'Reduction actually taken off the line prices'],
+            [__('Real Discounts (Base − Final):', 'intersoccer-reports-rosters'), $real_discount_total, 'Reduction actually taken off the line prices'],
             ['Final Revenue:', (float)$report_data['totals']['final_price'], 'Line totals after the real discounts (Gross - Final)'],
             ['Reimbursements:', (float)$report_data['totals']['reimbursement'], 'Refunds processed'],
             ['NET REVENUE:', $net_revenue, 'Final revenue minus refunds. Stripe fees are not deducted'],
             ['', '', ''], // Spacer
             ['Average Order Value:', $avg_order_value, 'Final revenue per booking'],
             ['Discount Rate:', $discount_rate, 'Real discounts as a percentage of gross revenue'],
-            ['Refund Rate:', $refund_rate, 'Percentage of final revenue refunded'],
-            ['Discount Effectiveness:', $discount_effectiveness, 'Percentage of discounts from sibling policy']
+            ['Refund Rate:', $refund_rate, 'Percentage of final revenue refunded']
         ];
         
         $current_row = $totals_start + 1;
