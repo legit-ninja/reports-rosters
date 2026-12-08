@@ -97,6 +97,8 @@ function intersoccer_filter_report_callback() {
         'ref', 'booked', 'base_price', 'discount_amount', 'discounts_applied', 'stripe_fee', 'final_price',
         'class_name', 'venue', 'booker_email', 'booker_phone',
     ];
+    $planning_columns = function_exists('intersoccer_brp_planning_columns') ? intersoccer_brp_planning_columns() : [];
+    $allowed_financial_columns = array_merge($allowed_financial_columns, array_keys($planning_columns));
     $requested_columns = isset($_POST['columns'])
         ? array_map('sanitize_text_field', (array) $_POST['columns'])
         : $default_columns;
@@ -107,12 +109,28 @@ function intersoccer_filter_report_callback() {
 
     // Use the simplified financial reporting function
     $report_data = intersoccer_get_financial_booking_report($start_date, $end_date, $year, $region);
+
+    // Planning fields: only when a planning column or option is asked for, so
+    // the default screen does no extra work and shows the same rows and totals.
+    $planning_options = function_exists('intersoccer_brp_read_options') ? intersoccer_brp_read_options($_POST) : [];
+    $wants_planning = function_exists('intersoccer_brp_wants_planning')
+        ? intersoccer_brp_wants_planning((array) $visible_columns, (array) $planning_options)
+        : false;
+    if ($wants_planning && function_exists('intersoccer_brp_apply')) {
+        $report_data = intersoccer_brp_apply($report_data, $planning_options, $start_date, $end_date, $year);
+    }
     $revenue_by_type = isset($report_data['revenue_by_type']) ? $report_data['revenue_by_type'] : null;
 
     ob_start();
     ?>
     <div id="intersoccer-report-totals" class="report-totals" style="margin-bottom: 20px;">
         <?php intersoccer_render_enhanced_booking_totals($report_data['totals'], $report_data['data'], $revenue_by_type); ?>
+        <?php
+        if (!empty($planning_options['planning_summary']) && isset($report_data['planning_summary']) && function_exists('intersoccer_brp_render_summary_html')) {
+            // Built from esc_html() pieces.
+            echo intersoccer_brp_render_summary_html((array) $report_data['planning_summary'], (array) $planning_options); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+        }
+        ?>
     </div>
     <div id="intersoccer-report-table">
         <?php if (empty($report_data['data'])): ?>
@@ -154,12 +172,18 @@ function intersoccer_filter_report_callback() {
                             'booker_email' => __('Email', 'intersoccer-reports-rosters'),
                             'booker_phone' => __('Customer Phone', 'intersoccer-reports-rosters'),
                         ];
+                        $all_columns = array_merge($all_columns, $planning_columns);
                         foreach ($visible_columns as $key): ?>
                             <th><?php echo esc_html($all_columns[$key]); ?></th>
                         <?php endforeach; ?>
                     </tr>
                 </thead>
                 <tbody>
+                    <?php
+                    $brp_marker_column = function_exists('intersoccer_brp_cancelled_marker_column')
+                        ? intersoccer_brp_cancelled_marker_column((array) $visible_columns)
+                        : '';
+                    ?>
                     <?php foreach ($report_data['data'] as $row): ?>
                         <tr>
                             <?php foreach ($visible_columns as $key): ?>
@@ -168,6 +192,11 @@ function intersoccer_filter_report_callback() {
                                     // Check if key exists in row data
                                     if (isset($row[$key])) {
                                         $value = $row[$key];
+                                        if ($key === $brp_marker_column
+                                            && function_exists('intersoccer_brp_row_needs_cancelled_marker')
+                                            && intersoccer_brp_row_needs_cancelled_marker((array) $row, (array) $visible_columns)) {
+                                            $value = intersoccer_brp_cancelled_marker_text($value);
+                                        }
                                         // Enhanced display for discount-related columns
                                         if ($key === 'discounts_applied' || $key === 'discount_codes') {
                                             // Show full text on hover for long discount strings
@@ -224,11 +253,17 @@ function intersoccer_render_enhanced_booking_totals($totals, $report_data = null
     }
     
     $net_revenue = $totals['final_price'] - $totals['reimbursement'];
-    $avg_order_value = $totals['bookings'] > 0 ? $totals['final_price'] / $totals['bookings'] : 0;
+    $avg_order_value = function_exists('intersoccer_brp_average_order_value')
+        ? intersoccer_brp_average_order_value((array) $totals)
+        : ($totals['bookings'] > 0 ? $totals['final_price'] / $totals['bookings'] : 0);
     $discount_type_totals = [];
 
     if (is_array($report_data) && !empty($report_data) && function_exists('intersoccer_calculate_discount_type_breakdown')) {
-        $discount_type_totals = intersoccer_calculate_discount_type_breakdown($report_data);
+        $discount_type_totals = intersoccer_calculate_discount_type_breakdown(
+            function_exists('intersoccer_brp_rows_for_money_totals') && is_array($report_data)
+                ? intersoccer_brp_rows_for_money_totals($report_data)
+                : $report_data
+        );
     }
     
     ?>
@@ -241,9 +276,12 @@ function intersoccer_render_enhanced_booking_totals($totals, $report_data = null
                 $booking_rows = (int) ($totals['bookings'] ?? 0);
                 $booking_places = (int) ($totals['places'] ?? $booking_rows);
                 echo esc_html(
-                    function_exists('intersoccer_reports_booking_footer_bookings_places_display')
+                    (function_exists('intersoccer_reports_booking_footer_bookings_places_display')
                         ? intersoccer_reports_booking_footer_bookings_places_display($booking_rows, $booking_places)
-                        : number_format($booking_rows) . ' (' . number_format($booking_places) . ' places)'
+                        : number_format($booking_rows) . ' (' . number_format($booking_places) . ' places)')
+                    . (function_exists('intersoccer_brp_cancelled_included_note')
+                        ? intersoccer_brp_cancelled_included_note($totals)
+                        : '')
                 );
                 ?>
             </div>

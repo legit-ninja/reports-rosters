@@ -79,6 +79,9 @@ class FinancialReportService {
      *   window. Every other basis keeps the booking-report status list. The
      *   default call, with no date_basis, still filters post_date and the
      *   booking-report statuses.
+     * - post_date_statuses: with the default post_date basis, replaces the
+     *   booking-report status list (for example ['wc-cancelled']). Omitted, the
+     *   status list is unchanged.
      *
      * Net, discount, and refund math is unchanged. The paid basis only changes which
      * rows are read and adds raw amount fields used by the daily sales email.
@@ -115,6 +118,14 @@ class FinancialReportService {
         $select_extra = '';
         $join_extra = '';
         $status_in = "('wc-completed', 'wc-processing', 'wc-on-hold', 'wc-refunded')";
+        if ($date_basis === 'post_date' && isset($options['post_date_statuses'])) {
+            // Booking-date filter with a caller-chosen status list (the Booking
+            // Report's "Include cancelled orders" reads cancelled lines this way).
+            $custom_status = $this->orderStatusInSql($options['post_date_statuses']);
+            if ($custom_status !== '') {
+                $status_in = $custom_status;
+            }
+        }
         if ($date_basis === 'paid_only' || $date_basis === 'paid_or_created') {
             $paid_start = isset($options['paid_start_unix']) ? (int) $options['paid_start_unix'] : 0;
             $paid_end = isset($options['paid_end_unix']) ? (int) $options['paid_end_unix'] : 0;
