@@ -32,7 +32,7 @@ function intersoccer_enqueue_datepicker() {
     if (isset($_GET['page']) && $_GET['page'] === 'intersoccer-reports') {
         wp_enqueue_script('jquery-ui-datepicker');
         wp_enqueue_style('jquery-ui-css', '//code.jquery.com/ui/1.12.1/themes/base/jquery-ui.css');
-        wp_enqueue_script('intersoccer-reports', plugin_dir_url(__FILE__) . '../js/reports.js', ['jquery'], '1.4.1', true);
+        wp_enqueue_script('intersoccer-reports', plugin_dir_url(__FILE__) . '../js/reports.js', ['jquery'], '1.4.2', true);
         wp_localize_script('intersoccer-reports', 'intersoccer_reports_ajax', [
             'ajaxurl' => admin_url('admin-ajax.php'),
             'nonce' => wp_create_nonce('intersoccer_reports_filter'),
@@ -42,6 +42,8 @@ function intersoccer_enqueue_datepicker() {
         wp_add_inline_script('intersoccer-reports', '
             jQuery(document).ready(function($) {
                 console.log("InterSoccer: Reports JavaScript loaded and document ready");
+                // Debounce timer shared by the column picker and planning options.
+                let updateTimeout = null;
                 
                 // Enhanced datepicker with better options
                 $("#start_date, #end_date").datepicker({
@@ -204,8 +206,6 @@ function intersoccer_enqueue_datepicker() {
                                 $("#record-count").text(recordCount + " records found");
                                 console.log("InterSoccer: Updated record count to " + recordCount);
                                 
-                                // Store current filters for export
-                                window.intersoccerCurrentFilters = formData;
                             } else {
                                 $tableContainer.html("<p class=\"error\">Error: " + (response.data.message || "Unknown error") + "</p>");
                                 console.error("Filter error:", response.data.message);
@@ -235,8 +235,9 @@ function intersoccer_enqueue_datepicker() {
                     var $exportBtn = $(this);
                     $exportBtn.prop("disabled", true).text("Exporting...");
                     
-                    // Use stored filters or current form state
-                    var exportData = window.intersoccerCurrentFilters || {
+                    // Always read the form as it is now: ticked columns, dates
+                    // and planning options. Stored filters can be stale.
+                    var exportData = {
                         start_date: $("#start_date").val(),
                         end_date: $("#end_date").val(),
                         year: $("#year").val(),

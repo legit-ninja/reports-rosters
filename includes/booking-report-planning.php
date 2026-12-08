@@ -634,6 +634,7 @@ function intersoccer_brp_enrich_rows(array $rows, array $context) {
         $row['order_status'] = intersoccer_brp_status_label($status);
         $row['refund_date'] = $refund_date;
         $row['_brp_activity'] = $activity;
+        $row['_brp_girls_only'] = $activity === 'course' && intersoccer_brp_row_is_girls_only($row, $roster, $meta);
         $row['_brp_venue'] = $venue_en;
         $row['_brp_event_start'] = $event_start;
 
@@ -825,6 +826,72 @@ function intersoccer_brp_weekday_order($day) {
 }
 
 /**
+ * Whether a booking line is a girls-only course or camp.
+ *
+ * The girls_only flag comes first: the roster girls_only column, then the
+ * language-neutral line meta, then the pa_girls-only attribute. The name
+ * (activity type or product name, EN/FR/DE) is only used when no flag is
+ * stored. The summary keys courses by slot only, so girls courses fold into
+ * the main course at the same venue, day and start time.
+ *
+ * @param array<string,mixed> $row    Booking report row.
+ * @param array<string,mixed> $roster Roster row for the line, if any.
+ * @param array<string,mixed> $meta   Order line meta.
+ * @return bool
+ */
+function intersoccer_brp_row_is_girls_only(array $row, array $roster, array $meta) {
+    $truthy = static function ($value) {
+        if (is_array($value)) {
+            $value = reset($value);
+        }
+        if ($value === true || $value === 1 || (string) $value === '1') {
+            return true;
+        }
+        $value = strtolower(trim((string) $value));
+        if (function_exists('intersoccer_pa_girls_only_slug_is_yes') && intersoccer_pa_girls_only_slug_is_yes($value)) {
+            return true;
+        }
+        return in_array($value, ['girls-only', 'yes', 'girls'], true);
+    };
+    $explicit_no = static function ($value) {
+        return in_array(strtolower(trim((string) $value)), ['no', 'mixed', 'false'], true);
+    };
+
+    $roster_flag = $roster['girls_only'] ?? null;
+    if ($roster_flag !== null && $roster_flag !== '') {
+        if ($truthy($roster_flag)) {
+            return true;
+        }
+        if ($explicit_no($roster_flag)) {
+            return false;
+        }
+        // A stored 0 on the roster is not decisive (legacy rows); keep looking.
+    }
+    foreach (['_intersoccer_canonical_girls_only', 'Girls Only', 'girls_only', 'pa_girls-only', 'attribute_pa_girls-only', 'girls-only', 'pa_girls_only', 'attribute_pa_girls_only'] as $key) {
+        if (!array_key_exists($key, $meta) || $meta[$key] === '' || $meta[$key] === null) {
+            continue;
+        }
+        if ($truthy($meta[$key])) {
+            return true;
+        }
+        if ($explicit_no($meta[$key])) {
+            return false;
+        }
+    }
+
+    if (!function_exists('intersoccer_text_indicates_girls_only')) {
+        return false;
+    }
+    foreach ([$roster['activity_type'] ?? '', $meta['Activity Type'] ?? '', $row['activity_type'] ?? '', $roster['product_name'] ?? '', $row['class_name'] ?? '', $row['order_item_name'] ?? ''] as $text) {
+        if ($text !== '' && intersoccer_text_indicates_girls_only($text)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
  * Summary tables for the Excel Summary sheet and the optional on-screen view.
  *
  * @param array<int,array<string,mixed>> $rows Enriched rows.
@@ -979,6 +1046,7 @@ function intersoccer_brp_load_context(array $rows) {
             'order_id', 'order_item_id', 'first_name', 'last_name', 'player_first_name', 'player_last_name',
             'venue', 'course_day', 'times', 'course_times', 'camp_times', 'camp_terms', 'age_group', 'season',
             'start_date', 'end_date', 'activity_type', 'customer_id', 'player_index', 'is_placeholder',
+            'girls_only', 'product_name',
         ];
         $select = array_values(array_intersect($wanted, $columns));
         $placeholder_sql = in_array('is_placeholder', $columns, true) ? ' AND (is_placeholder = 0 OR is_placeholder IS NULL)' : '';
@@ -1011,6 +1079,8 @@ function intersoccer_brp_load_context(array $rows) {
         'pa_camp-terms', 'attribute_pa_camp-terms', 'Camp Terms', 'pa_course-day', 'attribute_pa_course-day', 'Course Day',
         'pa_course-times', 'attribute_pa_course-times', 'Course Times', 'pa_camp-times', 'attribute_pa_camp-times', 'Camp Times',
         'Start Date', '_course_start_date',
+        '_intersoccer_canonical_girls_only', 'Girls Only', 'girls_only', 'pa_girls-only', 'attribute_pa_girls-only',
+        'girls-only', 'pa_girls_only', 'attribute_pa_girls_only', 'Activity Type',
     ];
     $meta_in = implode(',', array_map(static function ($k) use ($wpdb) {
         return "'" . esc_sql($k) . "'";

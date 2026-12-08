@@ -518,4 +518,86 @@ class BookingReportPlanningTest extends TestCase {
         $summary = intersoccer_brp_build_summary($enriched);
         $this->assertSame([['Belle-Idée', 1, 1, 0, 50.0], ['Versoix', 1, 1, 0, 50.0]], $summary['by_group']);
     }
+
+    private static function courseLine(string $ref, array $row, array $roster, array $meta = []) {
+        return [
+            'report' => self::serviceRow(array_merge([
+                'ref' => $ref,
+                'order_id' => (int) explode('-', $ref)[0],
+                'product_type' => 'Course',
+                'activity_type' => 'Course',
+            ], $row)),
+            'item' => (int) explode('-', $ref)[1],
+            'roster' => $roster,
+            'meta' => $meta,
+        ];
+    }
+
+    private static function courseContext(array $lines) {
+        $context = [
+            'roster' => [], 'item_meta' => [], 'order_status' => [], 'order_customer' => [],
+            'item_refund_dates' => [], 'order_refund_dates' => [],
+            'venue_groups' => [],
+            'venue_resolver' => static function ($raw) {
+                $map = ['geneve-montbrillant' => 'Montbrillant', 'Genève Montbrillant' => 'Montbrillant'];
+                return $map[$raw] ?? $raw;
+            },
+            'hasher' => self::hasher(),
+        ];
+        foreach ($lines as $line) {
+            $context['roster'][$line['item']] = $line['roster'];
+            $context['item_meta'][$line['item']] = $line['meta'];
+        }
+        return $context;
+    }
+
+    public function test_girls_only_flag_without_girls_in_name_folds_into_matching_main_slot() {
+        $lines = [
+            self::courseLine('3001-701', ['class_name' => 'Montbrillant Course', 'venue' => 'Montbrillant'], [
+                'order_item_id' => 701, 'venue' => 'Montbrillant', 'course_day' => 'Saturday', 'times' => '09:30-10:30',
+                'activity_type' => 'Course', 'girls_only' => 0,
+            ]),
+            self::courseLine('3002-702', ['class_name' => 'Montbrillant Stars', 'venue' => 'Genève Montbrillant'], [
+                'order_item_id' => 702, 'venue' => 'Genève Montbrillant', 'course_day' => 'samedi', 'times' => '9h30',
+                'activity_type' => 'Course', 'girls_only' => 1,
+            ]),
+        ];
+        $rows = array_column($lines, 'report');
+        $enriched = intersoccer_brp_enrich_rows($rows, self::courseContext($lines));
+        $this->assertFalse($enriched[0]['_brp_girls_only']);
+        $this->assertTrue($enriched[1]['_brp_girls_only'], 'roster girls_only flag marks the girls course');
+
+        $summary = intersoccer_brp_build_summary($enriched);
+        $this->assertCount(1, $summary['courses']);
+        $this->assertSame(['Montbrillant', 'Saturday', '09:30'], array_slice($summary['courses'][0], 0, 3));
+        $this->assertSame(2, $summary['courses'][0][4]);
+    }
+
+    public function test_girls_only_flag_at_a_different_start_time_stays_separate() {
+        $lines = [
+            self::courseLine('3001-701', ['class_name' => 'Montbrillant Course'], [
+                'order_item_id' => 701, 'venue' => 'Montbrillant', 'course_day' => 'Saturday', 'times' => '09:30-10:30',
+                'activity_type' => 'Course', 'girls_only' => 0,
+            ]),
+            self::courseLine('3002-702', ['class_name' => 'Montbrillant Stars'], [
+                'order_item_id' => 702, 'venue' => 'Montbrillant', 'course_day' => 'Saturday', 'times' => '10:30-11:30',
+                'activity_type' => 'Course', 'girls_only' => 1,
+            ]),
+        ];
+        $enriched = intersoccer_brp_enrich_rows(array_column($lines, 'report'), self::courseContext($lines));
+        $summary = intersoccer_brp_build_summary($enriched);
+        $this->assertCount(2, $summary['courses']);
+        $this->assertSame(['09:30', '10:30'], [$summary['courses'][0][2], $summary['courses'][1][2]]);
+    }
+
+    public function test_girls_detection_prefers_flag_and_falls_back_to_name() {
+        $row = ['class_name' => 'Montbrillant Course'];
+        $this->assertTrue(intersoccer_brp_row_is_girls_only($row, ['girls_only' => 1], []));
+        $this->assertTrue(intersoccer_brp_row_is_girls_only($row, [], ['_intersoccer_canonical_girls_only' => 'yes']));
+        $this->assertTrue(intersoccer_brp_row_is_girls_only($row, ['girls_only' => 0], ['pa_girls-only' => 'girls-only']));
+        $this->assertTrue(intersoccer_brp_row_is_girls_only(['class_name' => 'Girls Only Course'], [], []));
+        $this->assertFalse(intersoccer_brp_row_is_girls_only($row, ['girls_only' => 0], []));
+        // An explicit "No" flag wins over a girls wording in the name.
+        $this->assertFalse(intersoccer_brp_row_is_girls_only(['class_name' => 'Girls Only Course'], [], ['pa_girls-only' => 'no']));
+    }
 }
