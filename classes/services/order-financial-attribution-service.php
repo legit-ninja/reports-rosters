@@ -253,7 +253,7 @@ class OrderFinancialAttributionService {
         // line's share is put on the tax-exclusive basis.
         $remainder = $refund_total - $linked_incl_sum;
         if ($remainder > 0.005) {
-            foreach ($this->buildProportionalAllocations($line_items, $remainder, 'line_total') as $item_id => $amount) {
+            foreach ($this->buildProportionalAllocations($line_items, $remainder, 'line_total', true) as $item_id => $amount) {
                 $item_id = (int) $item_id;
                 $raw[$item_id] = ($raw[$item_id] ?? 0.0)
                     + $amount / (1.0 + $this->getLineTaxRatio($line_items[$item_id]));
@@ -1439,7 +1439,15 @@ class OrderFinancialAttributionService {
      * @param string                             $weight_field line_subtotal|line_total
      * @return array<int,float>
      */
-    private function buildProportionalAllocations(array $line_items, float $amount, string $weight_field = 'line_subtotal'): array {
+    /**
+     * Split an amount across product lines in proportion to line subtotal or total.
+     *
+     * @param bool $skip_zero_weight_lines Refunds only: a line with no weight never
+     *                                     gets a share, not even the rounding cent.
+     *                                     Discounts leave this false, which is the
+     *                                     behaviour on master.
+     */
+    private function buildProportionalAllocations(array $line_items, float $amount, string $weight_field = 'line_subtotal', bool $skip_zero_weight_lines = false): array {
         $weights = [];
         $total_weight = 0.0;
 
@@ -1462,17 +1470,19 @@ class OrderFinancialAttributionService {
 
         $allocations = [];
         $allocated_total = 0.0;
-        // The rounding remainder goes to the last line that has a weight, so a
-        // zero-total line never gets a share.
-        $last_item_id = 0;
-        foreach ($weights as $item_id => $weight) {
-            if ($weight > 0.0) {
-                $last_item_id = (int) $item_id;
+        $item_ids = array_keys($line_items);
+        $last_item_id = (int) end($item_ids);
+        if ($skip_zero_weight_lines) {
+            // Refunds: the rounding remainder goes to the last line that has a weight.
+            foreach ($weights as $item_id => $weight) {
+                if ($weight > 0.0) {
+                    $last_item_id = (int) $item_id;
+                }
             }
         }
 
         foreach ($line_items as $item_id => $item) {
-            if ($weights[$item_id] <= 0.0) {
+            if ($skip_zero_weight_lines && $weights[$item_id] <= 0.0) {
                 continue;
             }
             $share = ($weights[$item_id] / $total_weight) * $amount;

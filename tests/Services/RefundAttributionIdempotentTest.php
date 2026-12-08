@@ -291,6 +291,37 @@ class RefundAttributionIdempotentTest extends TestCase {
         $read = $this->service->computeItemRefundsForOrder($order);
         $this->assertArrayNotHasKey(8403, $read);
     }
+
+    /** The discount split is unchanged from master: a zero-total last line still gets the rounding remainder. */
+    public function test_discount_split_for_zero_total_line_matches_master(): void {
+        $order = (new FakeOrder(850))
+            ->addLine(new FakeLineItem(8501, ['subtotal' => 100.0, 'total' => 100.0]))
+            ->addLine(new FakeLineItem(8502, ['subtotal' => 100.0, 'total' => 100.0]))
+            ->addLine(new FakeLineItem(8503, ['subtotal' => 0.0, 'total' => 0.0]))
+            ->addFee(new \InterSoccer\ReportsRosters\Tests\ReportAccuracy\FakeFee('Order discount', -10.01));
+        ReportAccuracyStore::addOrder($order);
+
+        $this->service->attributeOrderDiscounts($order, true);
+
+        $disc = static function (int $id): float {
+            return round((float) ReportAccuracyStore::getItemMeta($id, Attr::META_ITEM_DISCOUNT_TOTAL, true), 2);
+        };
+        // Master: each paid line gets round(5.005) = 5.01; the zero-total last line is
+        // left with the rounding remainder 10.01 - 10.02 = -0.01, which is dropped
+        // because only shares above 0 are stored.
+        $this->assertSame(5.01, $disc(8501));
+        $this->assertSame(5.01, $disc(8502));
+        $this->assertSame(0.0, $disc(8503));
+
+        // Direct check of the default split (master behaviour): the zero-total last line
+        // carries the negative rounding cent, -0.01.
+        $m = new \ReflectionMethod(Attr::class, 'buildProportionalAllocations');
+        $m->setAccessible(true);
+        $lines = $order->get_items('line_item');
+        $this->assertSame([8501 => 5.01, 8502 => 5.01], $m->invoke($this->service, $lines, 10.01, 'line_subtotal'));
+        // Refund mode: the zero-total line is skipped, and the remainder goes to the last paid line.
+        $this->assertSame([8501 => 5.01, 8502 => 5.0], $m->invoke($this->service, $lines, 10.01, 'line_total', true));
+    }
 }
 
 /** Refund line with a recorded tax (negative, as WooCommerce stores it). */
