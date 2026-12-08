@@ -335,7 +335,7 @@ class FinancialReportService {
             $discount_amount = $discount_data['amount'];
             $item_discount_breakdown = $discount_data['breakdown'];
 
-            $reimbursement = $this->resolveLineReimbursement($order_id, $item_id, $meta_map);
+            $reimbursement = $this->resolveLineReimbursement($order_id, $item_id);
 
             // Final = line total, minus order-level fees that are not already in the line.
             $final_price = intersoccer_financial_line_final_price(
@@ -626,13 +626,13 @@ class FinancialReportService {
     /**
      * Reimbursement for one booking line.
      *
-     * The WooCommerce refund records of the order are the source of truth: when
-     * the order has any, the line gets its share from them (item-linked amounts
+     * The WooCommerce refund records of the order are the only source. When the
+     * order has any, the line gets its share from them (item-linked amounts
      * first, any unlinked remainder split by line total), and the per-line shares
-     * add up to the order's total refunds. The stored _intersoccer_item_refund
-     * meta is only used when the order has no WooCommerce refund records, because
-     * that meta can be doubled (refund attribution adds to the stored value) or
-     * missing (refunds made after the order was attributed).
+     * add up to the order's total refunds. An order with no WooCommerce refund
+     * records has a Reimbursement of 0. The stored _intersoccer_item_refund meta
+     * is never read, because it can be doubled (refund attribution adds to the
+     * stored value) or missing.
      *
      * Tax basis: Final Price is built from the WooCommerce line total, which
      * excludes tax. Reimbursement uses the same tax-exclusive basis (see
@@ -641,16 +641,10 @@ class FinancialReportService {
      *
      * Read-only: nothing is written to the order or its items.
      */
-    private function resolveLineReimbursement(int $order_id, int $item_id, array $meta_map): float {
+    private function resolveLineReimbursement(int $order_id, int $item_id): float {
         $wc_refunds = $this->getWcRefundAllocations($order_id);
         if ($wc_refunds !== null) {
             return (float) ($wc_refunds[$item_id] ?? 0.0);
-        }
-
-        $has_persisted_refund = isset($meta_map[OrderFinancialAttributionService::META_ITEM_REFUND])
-            && $meta_map[OrderFinancialAttributionService::META_ITEM_REFUND] !== '';
-        if ($has_persisted_refund) {
-            return (float) $meta_map[OrderFinancialAttributionService::META_ITEM_REFUND];
         }
 
         return 0.0;
@@ -660,8 +654,8 @@ class FinancialReportService {
      * Per-line refund shares computed from the order's WooCommerce refund records.
      *
      * @return array<int,float>|null Null when the order has no WooCommerce refund
-     *                               records (or cannot be loaded), so the caller
-     *                               falls back to the stored item refund meta.
+     *                               records (or cannot be loaded); the caller then
+     *                               uses 0.
      */
     private function getWcRefundAllocations(int $order_id): ?array {
         if (array_key_exists($order_id, $this->wcRefundAllocationCache)) {
@@ -730,7 +724,12 @@ class FinancialReportService {
             ? "SELECT DISTINCT parent_order_id FROM {$this->wpdb->prefix}wc_orders WHERE type = 'shop_order_refund' AND parent_order_id > 0"
             : "SELECT DISTINCT post_parent FROM {$this->wpdb->posts} WHERE post_type = 'shop_order_refund' AND post_parent > 0";
 
+        // Ask for errors to be suppressed so a failed query returns null instead of [].
+        $hide_errors = method_exists($this->wpdb, 'hide_errors') ? $this->wpdb->hide_errors() : null;
         $ids = $this->wpdb->get_col($sql);
+        if (method_exists($this->wpdb, 'show_errors') && $hide_errors === false) {
+            $this->wpdb->show_errors();
+        }
         if (!is_array($ids)) {
             return null;
         }

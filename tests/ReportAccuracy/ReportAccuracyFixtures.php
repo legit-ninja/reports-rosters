@@ -419,6 +419,8 @@ namespace InterSoccer\ReportsRosters\Tests\ReportAccuracy {
         public $queries = [];
         /** @var int[] Orders the refund-parent query leaves out (tests the one-query gate). */
         public $hiddenRefundParents = [];
+        /** @var bool The refund-parent query fails (returns null). */
+        public $refundParentQueryFails = false;
 
         public function get_results($query = null, $output = OBJECT) {
             $this->queries[] = (string) $query;
@@ -441,6 +443,9 @@ namespace InterSoccer\ReportsRosters\Tests\ReportAccuracy {
         public function get_col($query = null, $x = 0) {
             $this->queries[] = (string) $query;
             if (strpos((string) $query, "'shop_order_refund'") !== false) {
+                if ($this->refundParentQueryFails) {
+                    return null;
+                }
                 $ids = [];
                 foreach (ReportAccuracyStore::$orders as $order) {
                     if (count($order->get_refunds()) > 0 && !in_array($order->get_id(), $this->hiddenRefundParents, true)) {
