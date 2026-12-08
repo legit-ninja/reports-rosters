@@ -272,7 +272,7 @@ class BookingReportPlanningTest extends TestCase {
         $this->assertSame([2, 3, 0, 1200.0], $summary['total']);
         $this->assertSame([['Geneva centre', 2, 3, 0, 1200.0]], $summary['by_group']);
         $this->assertCount(1, $summary['courses']);
-        $this->assertSame(['Varembé', 'Monday', '16:30-17:30', 'Autumn Course', 1, 1, 0, 200.0], $summary['courses'][0]);
+        $this->assertSame(['Varembé', 'Monday', '16:30', 1, 1, 0, 200.0], $summary['courses'][0]);
         $this->assertCount(2, $summary['camps']);
     }
 
@@ -432,5 +432,90 @@ class BookingReportPlanningTest extends TestCase {
         $this->assertStringContainsString((string) $dropped, $note);
         $this->assertStringContainsString($note, intersoccer_brp_render_summary_html($out['planning_summary'], ['event_from' => '2026-01-01', 'event_to' => '2026-12-31']));
         $this->assertSame('', intersoccer_brp_event_filter_note($out['planning_summary'], []));
+    }
+
+    /** Enriched rows shaped as the summary sees them. */
+    private static function slotRows(array $lines) {
+        $rows = [];
+        foreach ($lines as $line) {
+            $rows[] = array_merge([
+                '_brp_activity' => 'course',
+                '_brp_venue' => 'Sismondi',
+                'venue_group' => 'Sismondi',
+                'course_day' => 'Sunday',
+                'time_slot' => '09:30-10:30',
+                'child_key' => '',
+                'net_ex_vat' => 100.0,
+            ], $line);
+        }
+        return $rows;
+    }
+
+    public function test_start_time_is_normalised() {
+        $this->assertSame('09:30', intersoccer_brp_start_time('09:30-10:30'));
+        $this->assertSame('09:30', intersoccer_brp_start_time('9h30'));
+        $this->assertSame('09:30', intersoccer_brp_start_time('9:30'));
+        $this->assertSame('09:00', intersoccer_brp_start_time('9h'));
+        $this->assertSame('09:30', intersoccer_brp_start_time('9:30 am - 10:30 am'));
+        $this->assertSame('14:30', intersoccer_brp_start_time('2:30pm'));
+        $this->assertSame('', intersoccer_brp_start_time('N/A'));
+    }
+
+    public function test_girls_course_folds_into_main_course_at_the_same_slot() {
+        $summary = intersoccer_brp_build_summary(self::slotRows([
+            ['class_name' => 'Football Course', 'child_key' => 'C-main'],
+            ['class_name' => 'Girls Only Football Course', 'activity_type' => 'Course, Girls Only', 'child_key' => 'C-girls'],
+        ]));
+        $this->assertCount(1, $summary['courses']);
+        $this->assertSame(['Sismondi', 'Sunday', '09:30', 2, 2, 0, 200.0], $summary['courses'][0]);
+    }
+
+    public function test_different_start_times_at_same_venue_and_day_stay_separate() {
+        $summary = intersoccer_brp_build_summary(self::slotRows([
+            ['time_slot' => '09:30-10:30'],
+            ['time_slot' => '10h30'],
+        ]));
+        $this->assertCount(2, $summary['courses']);
+        $this->assertSame('09:30', $summary['courses'][0][2]);
+        $this->assertSame('10:30', $summary['courses'][1][2]);
+    }
+
+    public function test_same_time_on_different_days_stays_separate_and_sorts_by_weekday() {
+        $summary = intersoccer_brp_build_summary(self::slotRows([
+            ['course_day' => 'Sunday'],
+            ['course_day' => 'dimanche'],
+            ['course_day' => 'Wednesday'],
+            ['_brp_venue' => 'Belle-Idée', 'course_day' => 'Monday'],
+        ]));
+        $this->assertSame(
+            [['Belle-Idée', 'Monday', '09:30'], ['Sismondi', 'Wednesday', '09:30'], ['Sismondi', 'Sunday', '09:30']],
+            array_map(static function ($line) {
+                return array_slice($line, 0, 3);
+            }, $summary['courses'])
+        );
+        $this->assertSame(2, $summary['courses'][2][4], 'FR "dimanche" folds into Sunday');
+    }
+
+    public function test_empty_or_missing_venue_group_setting_means_no_grouping() {
+        $this->assertSame([], intersoccer_brp_get_venue_groups([]));
+        $this->assertSame([], intersoccer_brp_get_venue_groups(['Versoix' => '', 'Belle-Idée' => '   ']));
+
+        $rows = [];
+        foreach (['Versoix', 'Belle-Idée'] as $i => $venue) {
+            $rows[] = [
+                'ref' => '200' . $i . '-60' . $i, 'order_id' => 2000 + $i, 'product_type' => 'Camp',
+                'venue' => $venue, 'net_ex_vat' => 50.0, 'final_price_raw' => 50.0, 'reimbursement_raw' => 0.0,
+            ];
+        }
+        $context = [
+            'venue_groups' => intersoccer_brp_get_venue_groups(['Versoix' => '', 'Belle-Idée' => '']),
+            'venue_resolver' => static function ($raw) { return $raw; },
+            'hasher' => self::hasher(),
+        ];
+        $enriched = intersoccer_brp_enrich_rows($rows, $context);
+        $this->assertSame('Versoix', $enriched[0]['venue_group']);
+        $this->assertSame('Belle-Idée', $enriched[1]['venue_group']);
+        $summary = intersoccer_brp_build_summary($enriched);
+        $this->assertSame([['Belle-Idée', 1, 1, 0, 50.0], ['Versoix', 1, 1, 0, 50.0]], $summary['by_group']);
     }
 }

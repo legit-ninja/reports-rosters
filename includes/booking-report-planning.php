@@ -776,6 +776,55 @@ function intersoccer_brp_recompute_totals(array $rows, array $revenue_template =
 }
 
 /**
+ * Start time of a times value, normalised to HH:MM (24-hour).
+ *
+ * "09:30-10:30" -> "09:30", "9h30" -> "09:30", "9:30" -> "09:30",
+ * "9:30 am - 10:30 am" -> "09:30", "2:30pm" -> "14:30", "9h" -> "09:00".
+ * A value with no readable time is returned trimmed.
+ */
+function intersoccer_brp_start_time($times) {
+    $text = trim((string) $times);
+    if ($text === '' || strcasecmp($text, 'N/A') === 0) {
+        return '';
+    }
+    if (preg_match('/(?<!\d)(\d{1,2})\s*(?:(?:[:hH.]\s*(\d{2})(?!\d))|(h))?\s*(a\.?m\.?|p\.?m\.?)?/i', $text, $m, PREG_OFFSET_CAPTURE) === 1
+        && ((isset($m[2][0]) && $m[2][0] !== '') || (isset($m[3][0]) && $m[3][0] !== '') || (isset($m[4][0]) && $m[4][0] !== ''))) {
+        $hour = (int) $m[1][0];
+        $minute = isset($m[2][0]) && $m[2][0] !== '' ? (int) $m[2][0] : 0;
+        $meridiem = isset($m[4][0]) ? strtolower(str_replace('.', '', $m[4][0])) : '';
+        if ($meridiem === 'pm' && $hour < 12) {
+            $hour += 12;
+        } elseif ($meridiem === 'am' && $hour === 12) {
+            $hour = 0;
+        }
+        if ($hour <= 23 && $minute <= 59) {
+            return sprintf('%02d:%02d', $hour, $minute);
+        }
+    }
+
+    return $text;
+}
+
+/**
+ * Weekday position (Monday = 1 ... Sunday = 7). 8 when the day is unknown.
+ */
+function intersoccer_brp_weekday_order($day) {
+    $day = trim((string) $day);
+    if ($day !== '' && function_exists('intersoccer_normalize_weekday_token')) {
+        $english = intersoccer_normalize_weekday_token($day);
+        if ($english) {
+            $day = (string) $english;
+        }
+    }
+    $order = [
+        'monday' => 1, 'tuesday' => 2, 'wednesday' => 3, 'thursday' => 4,
+        'friday' => 5, 'saturday' => 6, 'sunday' => 7,
+    ];
+
+    return $order[strtolower($day)] ?? 8;
+}
+
+/**
  * Summary tables for the Excel Summary sheet and the optional on-screen view.
  *
  * @param array<int,array<string,mixed>> $rows Enriched rows.
@@ -811,7 +860,11 @@ function intersoccer_brp_build_summary(array $rows) {
         $add($groups['by_venue'], $group . "\x1f" . $venue, [$group, $venue], $row);
         $activity = (string) ($row['_brp_activity'] ?? '');
         if ($activity === 'course') {
-            $labels = [$venue, (string) ($row['course_day'] ?? ''), (string) ($row['time_slot'] ?? ''), (string) ($row['class_name'] ?? '')];
+            // Course slot = venue (English) + course day + start time. The product
+            // name is left out, so a girls course folds into the main course.
+            $day = trim((string) ($row['course_day'] ?? ''));
+            $english_day = $day !== '' && function_exists('intersoccer_normalize_weekday_token') ? intersoccer_normalize_weekday_token($day) : null;
+            $labels = [$venue, $english_day ? (string) $english_day : $day, intersoccer_brp_start_time($row['time_slot'] ?? '')];
             $add($groups['courses'], implode("\x1f", $labels), $labels, $row);
         } elseif ($activity === 'camp') {
             $labels = [(string) ($row['camp_week'] ?? ''), $venue, (string) ($row['camp_length'] ?? ''), (string) ($row['camp_type'] ?? '')];
@@ -845,10 +898,23 @@ function intersoccer_brp_build_summary(array $rows) {
 
     $all_entry = $all[''] ?? ['rows' => [], 'lines' => 0, 'cancelled' => 0, 'net' => 0.0];
 
+    $courses = $finish($groups['courses']);
+    usort($courses, static function ($a, $b) {
+        $c = strnatcasecmp((string) $a[0], (string) $b[0]);
+        if ($c !== 0) {
+            return $c;
+        }
+        $c = intersoccer_brp_weekday_order($a[1]) <=> intersoccer_brp_weekday_order($b[1]);
+        if ($c !== 0) {
+            return $c;
+        }
+        return strcmp((string) $a[2], (string) $b[2]);
+    });
+
     return [
         'by_group' => $finish($groups['by_group']),
         'by_venue' => $finish($groups['by_venue']),
-        'courses' => $finish($groups['courses']),
+        'courses' => $courses,
         'camps' => $finish($groups['camps']),
         'total' => [
             intersoccer_brp_unique_children($all_entry['rows']),
@@ -1193,7 +1259,7 @@ function intersoccer_brp_add_summary_sheet($spreadsheet, array $summary, array $
     $sections = [
         [__('By venue group', 'intersoccer-reports-rosters'), [__('Venue group', 'intersoccer-reports-rosters')], $summary['by_group'] ?? []],
         [__('By venue', 'intersoccer-reports-rosters'), [__('Venue group', 'intersoccer-reports-rosters'), __('Venue', 'intersoccer-reports-rosters')], $summary['by_venue'] ?? []],
-        [__('Courses by slot', 'intersoccer-reports-rosters'), [__('Venue', 'intersoccer-reports-rosters'), __('Course Day', 'intersoccer-reports-rosters'), __('Time Slot', 'intersoccer-reports-rosters'), __('Event', 'intersoccer-reports-rosters')], $summary['courses'] ?? []],
+        [__('Courses by slot', 'intersoccer-reports-rosters'), [__('Venue', 'intersoccer-reports-rosters'), __('Course Day', 'intersoccer-reports-rosters'), __('Start Time', 'intersoccer-reports-rosters')], $summary['courses'] ?? []],
         [__('Camps by week', 'intersoccer-reports-rosters'), [__('Camp Week', 'intersoccer-reports-rosters'), __('Venue', 'intersoccer-reports-rosters'), __('Camp Length (days)', 'intersoccer-reports-rosters'), __('Mini / Full Day', 'intersoccer-reports-rosters')], $summary['camps'] ?? []],
     ];
 

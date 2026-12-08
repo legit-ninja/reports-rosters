@@ -11,7 +11,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-08T15:54:58+00:00\n"
+"POT-Creation-Date: 2026-12-08T16:11:23+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: intersoccer-reports-rosters\n"
@@ -262,7 +262,7 @@ msgstr ""
 
 #: classes/Admin/menu-manager.php:346
 #: classes/Admin/menu-manager.php:347
-#: includes/booking-report-planning.php:1382
+#: includes/booking-report-planning.php:1448
 msgid "Venue groups"
 msgstr ""
 
@@ -1075,7 +1075,7 @@ msgid "Access Denied"
 msgstr ""
 
 #: classes/ui/pages/abstract-page.php:66
-#: includes/booking-report-planning.php:1362
+#: includes/booking-report-planning.php:1428
 #: includes/event-reports.php:131
 #: includes/live-snapshot.php:15
 #: includes/player-camp-status.php:801
@@ -1255,11 +1255,11 @@ msgstr ""
 #: classes/ui/pages/reports-page.php:385
 #: classes/ui/pages/reports-page.php:410
 #: includes/advanced.php:2551
-#: includes/booking-report-planning.php:1195
-#: includes/booking-report-planning.php:1196
-#: includes/booking-report-planning.php:1197
-#: includes/booking-report-planning.php:1265
-#: includes/booking-report-planning.php:1397
+#: includes/booking-report-planning.php:1261
+#: includes/booking-report-planning.php:1262
+#: includes/booking-report-planning.php:1263
+#: includes/booking-report-planning.php:1331
+#: includes/booking-report-planning.php:1463
 #: includes/reports-ajax.php:173
 #: includes/reports-data.php:99
 #: includes/reports-ui.php:644
@@ -3024,7 +3024,7 @@ msgstr ""
 
 #: includes/advanced.php:2620
 #: includes/booking-report-planning.php:29
-#: includes/booking-report-planning.php:1196
+#: includes/booking-report-planning.php:1262
 #: includes/reports-ui.php:646
 msgid "Course Day"
 msgstr ""
@@ -3265,22 +3265,21 @@ msgid "Birthday data will appear here when players with DOB values exist in rost
 msgstr ""
 
 #: includes/booking-report-planning.php:30
-#: includes/booking-report-planning.php:1196
 msgid "Time Slot"
 msgstr ""
 
 #: includes/booking-report-planning.php:31
-#: includes/booking-report-planning.php:1197
+#: includes/booking-report-planning.php:1263
 msgid "Camp Week"
 msgstr ""
 
 #: includes/booking-report-planning.php:32
-#: includes/booking-report-planning.php:1197
+#: includes/booking-report-planning.php:1263
 msgid "Camp Length (days)"
 msgstr ""
 
 #: includes/booking-report-planning.php:33
-#: includes/booking-report-planning.php:1197
+#: includes/booking-report-planning.php:1263
 msgid "Mini / Full Day"
 msgstr ""
 
@@ -3328,134 +3327,132 @@ msgstr ""
 msgid "Refunded"
 msgstr ""
 
-#: includes/booking-report-planning.php:807
+#: includes/booking-report-planning.php:856
 msgid "No venue"
 msgstr ""
 
-#: includes/booking-report-planning.php:1135
+#: includes/booking-report-planning.php:1201
 #, php-format
 msgid "Event start date filter: %1$s to %2$s. Lines without an event date are left out."
 msgstr ""
 
-#: includes/booking-report-planning.php:1142
+#: includes/booking-report-planning.php:1208
 #, php-format
 msgid "%d line was left out because it has no event date."
 msgid_plural "%d lines were left out because they have no event date."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/booking-report-planning.php:1165
-#: includes/booking-report-planning.php:1274
+#: includes/booking-report-planning.php:1231
+#: includes/booking-report-planning.php:1340
 msgid "Planning summary"
 msgstr ""
 
-#: includes/booking-report-planning.php:1169
+#: includes/booking-report-planning.php:1235
 msgid "Pitch-side payments are not recorded by the plugins and are not included."
 msgstr ""
 
-#: includes/booking-report-planning.php:1170
+#: includes/booking-report-planning.php:1236
 msgid "Unique children counts each child once per summary line; a booking line with no child key counts as one child. Booking lines count order lines."
 msgstr ""
 
-#: includes/booking-report-planning.php:1171
+#: includes/booking-report-planning.php:1237
 msgid "Net (CHF) is final price minus the refunds linked to the line, the same net as Revenue by Type. Cancelled lines are counted separately and add nothing to net."
 msgstr ""
 
-#: includes/booking-report-planning.php:1173
-#: includes/booking-report-planning.php:1276
+#: includes/booking-report-planning.php:1239
+#: includes/booking-report-planning.php:1342
 msgid "Refunds are counted against the original booking's period, matching the Reimbursement figure; see the Refund date column for refunds made after the selected end date."
 msgstr ""
 
-#: includes/booking-report-planning.php:1175
+#: includes/booking-report-planning.php:1241
 msgid "Cancelled orders are included in the booking rows, flagged by Order Status."
 msgstr ""
 
-#: includes/booking-report-planning.php:1188
-#: includes/booking-report-planning.php:1268
+#: includes/booking-report-planning.php:1254
+#: includes/booking-report-planning.php:1334
 msgid "Unique children"
 msgstr ""
 
-#: includes/booking-report-planning.php:1189
-#: includes/booking-report-planning.php:1269
+#: includes/booking-report-planning.php:1255
+#: includes/booking-report-planning.php:1335
 msgid "Booking lines"
 msgstr ""
 
-#: includes/booking-report-planning.php:1190
-#: includes/booking-report-planning.php:1270
+#: includes/booking-report-planning.php:1256
+#: includes/booking-report-planning.php:1336
 msgid "Cancelled lines"
 msgstr ""
 
-#: includes/booking-report-planning.php:1191
-#: includes/booking-report-planning.php:1271
+#: includes/booking-report-planning.php:1257
+#: includes/booking-report-planning.php:1337
 #: includes/reports-ajax.php:387
 msgid "Net (CHF)"
 msgstr ""
 
-#: includes/booking-report-planning.php:1194
-#: includes/booking-report-planning.php:1264
+#: includes/booking-report-planning.php:1260
+#: includes/booking-report-planning.php:1330
 msgid "By venue group"
 msgstr ""
 
-#: includes/booking-report-planning.php:1194
-#: includes/booking-report-planning.php:1195
-#: includes/booking-report-planning.php:1264
-#: includes/booking-report-planning.php:1265
+#: includes/booking-report-planning.php:1260
+#: includes/booking-report-planning.php:1261
+#: includes/booking-report-planning.php:1330
+#: includes/booking-report-planning.php:1331
 msgid "Venue group"
 msgstr ""
 
-#: includes/booking-report-planning.php:1195
-#: includes/booking-report-planning.php:1265
+#: includes/booking-report-planning.php:1261
+#: includes/booking-report-planning.php:1331
 msgid "By venue"
 msgstr ""
 
-#: includes/booking-report-planning.php:1196
+#: includes/booking-report-planning.php:1262
 msgid "Courses by slot"
 msgstr ""
 
-#: includes/booking-report-planning.php:1196
-#: includes/reports-ajax.php:172
-#: includes/rosters.php:3618
-msgid "Event"
+#: includes/booking-report-planning.php:1262
+msgid "Start Time"
 msgstr ""
 
-#: includes/booking-report-planning.php:1197
+#: includes/booking-report-planning.php:1263
 msgid "Camps by week"
 msgstr ""
 
-#: includes/booking-report-planning.php:1202
+#: includes/booking-report-planning.php:1268
 msgid "All lines"
 msgstr ""
 
-#: includes/booking-report-planning.php:1208
+#: includes/booking-report-planning.php:1274
 msgid "Total"
 msgstr ""
 
-#: includes/booking-report-planning.php:1233
-#: includes/booking-report-planning.php:1298
+#: includes/booking-report-planning.php:1299
+#: includes/booking-report-planning.php:1364
 msgid "No lines"
 msgstr ""
 
-#: includes/booking-report-planning.php:1275
+#: includes/booking-report-planning.php:1341
 msgid "Pitch-side payments are not recorded by the plugins and are not included. Course and camp breakdowns are in the Excel export."
 msgstr ""
 
-#: includes/booking-report-planning.php:1383
+#: includes/booking-report-planning.php:1449
 msgid "Group venues for the Booking Report planning columns and Summary sheet. Leave a group empty to keep the venue on its own. Venue names are shown in English; French and German spellings of the same venue are folded into the English name."
 msgstr ""
 
-#: includes/booking-report-planning.php:1385
+#: includes/booking-report-planning.php:1451
 msgid "Venue groups saved."
 msgstr ""
 
-#: includes/booking-report-planning.php:1398
+#: includes/booking-report-planning.php:1464
 msgid "Group"
 msgstr ""
 
-#: includes/booking-report-planning.php:1410
+#: includes/booking-report-planning.php:1476
 msgid "Other venue name"
 msgstr ""
 
-#: includes/booking-report-planning.php:1416
+#: includes/booking-report-planning.php:1482
 msgid "Save venue groups"
 msgstr ""
 
@@ -4640,6 +4637,11 @@ msgstr ""
 
 #: includes/reports-ajax.php:171
 msgid "Discount Codes"
+msgstr ""
+
+#: includes/reports-ajax.php:172
+#: includes/rosters.php:3618
+msgid "Event"
 msgstr ""
 
 #: includes/reports-ajax.php:174
