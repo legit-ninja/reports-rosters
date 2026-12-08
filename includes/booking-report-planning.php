@@ -46,9 +46,11 @@ function intersoccer_brp_planning_columns() {
  * @return array{include_cancelled:bool,event_from:string,event_to:string,planning_summary:bool}
  */
 function intersoccer_brp_read_options(array $source) {
+    // A date must be a real calendar day (intersoccer_brp_ymd); anything else is ignored.
     $ymd = static function ($value) {
         $value = trim((string) $value);
-        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1 ? $value : '';
+        $clean = intersoccer_brp_ymd($value);
+        return $clean !== '' && $clean === $value ? $clean : '';
     };
     $flag = static function ($value) {
         return in_array((string) $value, ['1', 'true', 'on', 'yes'], true);
@@ -270,6 +272,38 @@ function intersoccer_brp_venue_group_for($venue_name, array $map) {
 }
 
 /**
+ * Cut text to a number of characters (not bytes), so an accented letter is
+ * never split. Uses mb_substr; without mbstring, cuts bytes and drops any
+ * broken trailing character.
+ *
+ * @param mixed     $text
+ * @param int       $length
+ * @param bool|null $use_mb Test seam; null means use mbstring when it is there.
+ * @return string
+ */
+function intersoccer_brp_cut_text($text, $length, $use_mb = null) {
+    $text = (string) $text;
+    $length = max(0, (int) $length);
+    if ($use_mb === null) {
+        $use_mb = function_exists('mb_substr');
+    }
+    if ($use_mb && function_exists('mb_substr')) {
+        return mb_substr($text, 0, $length, 'UTF-8');
+    }
+    if (preg_match('//u', $text) === 1) {
+        if (preg_match('/^.{0,' . $length . '}/su', $text, $m) === 1) {
+            return $m[0];
+        }
+    }
+    $cut = substr($text, 0, $length);
+    while ($cut !== '' && preg_match('//u', $cut) !== 1) {
+        $cut = substr($cut, 0, -1);
+    }
+
+    return $cut;
+}
+
+/**
  * Clean the posted venue group rows (parallel venue[] and group[] arrays).
  *
  * @return array<string,string> venue => group
@@ -280,8 +314,8 @@ function intersoccer_brp_sanitize_venue_groups(array $venues, array $groups) {
         $venue = function_exists('sanitize_text_field') ? sanitize_text_field((string) $venue) : trim((string) $venue);
         $group = isset($groups[$i]) ? (string) $groups[$i] : '';
         $group = function_exists('sanitize_text_field') ? sanitize_text_field($group) : trim($group);
-        $venue = trim(substr($venue, 0, 191));
-        $group = trim(substr($group, 0, 191));
+        $venue = trim(intersoccer_brp_cut_text($venue, 191));
+        $group = trim(intersoccer_brp_cut_text($group, 191));
         if ($venue === '' || $group === '') {
             continue;
         }
@@ -450,20 +484,18 @@ function intersoccer_brp_row_is_cancelled(array $row) {
 }
 
 /**
- * Net for one row: the same net the Revenue by Type tab uses (final minus the
- * line's reimbursement, never below zero). Cancelled lines count as zero.
+ * Net for one row: final price minus the line's reimbursement, with no zero
+ * floor, the same way Revenue by Type adds it up. A refund larger than the
+ * line gives a negative net. Cancelled lines count as zero.
  */
 function intersoccer_brp_row_net(array $row) {
     if (intersoccer_brp_row_is_cancelled($row)) {
         return 0.0;
     }
-    if (isset($row['net_ex_vat']) && is_numeric($row['net_ex_vat'])) {
-        return (float) $row['net_ex_vat'];
-    }
     $final = (float) ($row['final_price_raw'] ?? 0);
     $refund = (float) ($row['reimbursement_raw'] ?? 0);
 
-    return max(0.0, $final - $refund);
+    return $final - $refund;
 }
 
 /**
@@ -1048,6 +1080,13 @@ function intersoccer_brp_load_context(array $rows) {
     $item_ids = array_values($item_ids);
     $order_ids = array_values($order_ids);
 
+    // The child key lookups resolve the customer of a line whose roster row
+    // has none. Load every order's customer here in one batch, so that lookup
+    // never runs a query per row.
+    if ($order_ids !== [] && function_exists('intersoccer_roster_report_prime_order_customer_ids')) {
+        intersoccer_roster_report_prime_order_customer_ids($order_ids);
+    }
+
     $in = static function (array $ids) {
         return implode(',', array_map('intval', $ids));
     };
@@ -1228,6 +1267,25 @@ function intersoccer_brp_merge_cancelled_rows(array $rows, array $cancelled) {
 }
 
 /**
+ * Whether a download or screen asks for any planning field: a planning column
+ * is ticked or a planning option is set. Only then does the export get the
+ * Summary sheet; the default download is the plain report.
+ *
+ * @param string[]            $visible_columns Ticked column keys.
+ * @param array<string,mixed> $options         From intersoccer_brp_read_options().
+ */
+function intersoccer_brp_wants_planning(array $visible_columns, array $options) {
+    if (array_intersect($visible_columns, array_keys(intersoccer_brp_planning_columns())) !== []) {
+        return true;
+    }
+
+    return !empty($options['include_cancelled'])
+        || !empty($options['event_from'])
+        || !empty($options['event_to'])
+        || !empty($options['planning_summary']);
+}
+
+/**
  * Booking report plus planning fields and options.
  *
  * With every option off, rows, totals and Revenue by Type are the plain
@@ -1251,10 +1309,13 @@ function intersoccer_brp_apply(array $report_data, array $options, $start_date =
     }
     $rows = intersoccer_brp_enrich_rows($rows, $context);
 
-    $event_filter = (string) ($options['event_from'] ?? '') !== '' || (string) ($options['event_to'] ?? '') !== '';
+    // Only a real calendar date counts; an invalid one is ignored, as if not set.
+    $event_from = intersoccer_brp_ymd($options['event_from'] ?? '');
+    $event_to = intersoccer_brp_ymd($options['event_to'] ?? '');
+    $event_filter = $event_from !== '' || $event_to !== '';
     if ($event_filter) {
         $dropped_no_date = 0;
-        $rows = intersoccer_brp_filter_by_event_dates($rows, $options['event_from'] ?? '', $options['event_to'] ?? '', $dropped_no_date);
+        $rows = intersoccer_brp_filter_by_event_dates($rows, $event_from, $event_to, $dropped_no_date);
         $recomputed = intersoccer_brp_recompute_totals($rows, (array) ($report_data['revenue_by_type'] ?? []));
         $report_data['totals'] = $recomputed['totals'];
         $report_data['revenue_by_type'] = $recomputed['revenue_by_type'];
@@ -1291,11 +1352,11 @@ function intersoccer_brp_apply(array $report_data, array $options, $start_date =
  * @return string
  */
 function intersoccer_brp_event_filter_note(array $summary, array $options) {
-    if (empty($options['event_from']) && empty($options['event_to'])) {
+    $from = intersoccer_brp_ymd($options['event_from'] ?? '');
+    $to = intersoccer_brp_ymd($options['event_to'] ?? '');
+    if ($from === '' && $to === '') {
         return '';
     }
-    $from = (string) ($options['event_from'] ?? '');
-    $to = (string) ($options['event_to'] ?? '');
     if ($from !== '' && $to !== '') {
         $note = sprintf(
             __('Event start date filter: %1$s to %2$s. Lines without an event date are left out.', 'intersoccer-reports-rosters'),
@@ -1428,7 +1489,11 @@ function intersoccer_brp_cancelled_included_note(array $totals) {
  */
 function intersoccer_brp_add_summary_sheet($spreadsheet, array $summary, array $options = []) {
     $sheet = $spreadsheet->createSheet();
-    $sheet->setTitle('Summary');
+    // Admin text stays English: the title is wrapped for translation but no
+    // translation is shipped for it. An invalid translated title falls back.
+    $sheet_title = trim((string) preg_replace('~[\\\\/?*\[\]:]+~', ' ', __('Summary', 'intersoccer-reports-rosters')));
+    $sheet_title = trim(intersoccer_brp_cut_text($sheet_title, 31));
+    $sheet->setTitle($sheet_title !== '' ? $sheet_title : 'Summary');
     $string = \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING;
     $col = static function ($index) {
         return \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($index);
@@ -1441,7 +1506,7 @@ function intersoccer_brp_add_summary_sheet($spreadsheet, array $summary, array $
     $notes = [
         __('Pitch-side payments are not recorded by the plugins and are not included.', 'intersoccer-reports-rosters'),
         __('Unique children counts each child once per summary line; a booking line with no child key counts as one child. Booking lines count order lines.', 'intersoccer-reports-rosters'),
-        __('Net (CHF) is final price minus the refunds linked to the line, the same net as Revenue by Type. Cancelled lines are counted separately and add nothing to net.', 'intersoccer-reports-rosters'),
+        __('Net (CHF) is final price minus the refunds linked to the line, with no zero floor, the same net as Revenue by Type. A refund larger than the line gives a negative net. Cancelled lines are counted separately and add nothing to net.', 'intersoccer-reports-rosters'),
     ];
     $notes[] = __('Refunds are counted against the original booking\'s period, matching the Reimbursement figure; see the Refund date column for refunds made after the selected end date.', 'intersoccer-reports-rosters');
     if (!empty($options['include_cancelled'])) {
@@ -1617,7 +1682,7 @@ function intersoccer_brp_known_venues() {
 }
 
 /**
- * Who may view and change venue groups: the same people as Booking Reports.
+ * Who may view venue groups: the same people as Booking Reports.
  */
 function intersoccer_brp_user_can_manage_venue_groups() {
     if (function_exists('intersoccer_user_can_use_booking_reports')) {
@@ -1628,6 +1693,38 @@ function intersoccer_brp_user_can_manage_venue_groups() {
 }
 
 /**
+ * Who may save venue groups: administrators only (manage_options).
+ */
+function intersoccer_brp_user_can_save_venue_groups() {
+    return (bool) current_user_can('manage_options');
+}
+
+/**
+ * Save the venue groups form, then redirect back to the screen so a refresh
+ * does not post the form again. Runs on admin_init, before any output.
+ */
+function intersoccer_brp_handle_venue_groups_save() {
+    if (!isset($_POST['intersoccer_brp_venue_groups_submit'])) {
+        return;
+    }
+    if (!isset($_GET['page']) || sanitize_key(wp_unslash($_GET['page'])) !== 'intersoccer-venue-groups') {
+        return;
+    }
+    if (!intersoccer_brp_user_can_save_venue_groups()) {
+        wp_die(esc_html__('You do not have sufficient permissions to save venue groups.', 'intersoccer-reports-rosters'), '', ['response' => 403]);
+    }
+    check_admin_referer('intersoccer_brp_venue_groups', 'intersoccer_brp_venue_groups_nonce');
+    $venues = isset($_POST['brp_venue']) ? (array) wp_unslash($_POST['brp_venue']) : [];
+    $groups = isset($_POST['brp_group']) ? (array) wp_unslash($_POST['brp_group']) : [];
+    update_option(INTERSOCCER_BRP_VENUE_GROUPS_OPTION, intersoccer_brp_sanitize_venue_groups($venues, $groups), false);
+    wp_safe_redirect(add_query_arg(['page' => 'intersoccer-venue-groups', 'brp_saved' => '1'], admin_url('admin.php')));
+    exit;
+}
+if (function_exists('add_action')) {
+    add_action('admin_init', 'intersoccer_brp_handle_venue_groups_save');
+}
+
+/**
  * Admin screen: Reports and Rosters > Venue groups.
  */
 function intersoccer_brp_render_venue_groups_page() {
@@ -1635,14 +1732,9 @@ function intersoccer_brp_render_venue_groups_page() {
         wp_die(esc_html__('You do not have sufficient permissions to access this page.', 'intersoccer-reports-rosters'));
     }
 
-    $saved = false;
-    if (isset($_POST['intersoccer_brp_venue_groups_submit'])) {
-        check_admin_referer('intersoccer_brp_venue_groups', 'intersoccer_brp_venue_groups_nonce');
-        $venues = isset($_POST['brp_venue']) ? (array) wp_unslash($_POST['brp_venue']) : [];
-        $groups = isset($_POST['brp_group']) ? (array) wp_unslash($_POST['brp_group']) : [];
-        update_option(INTERSOCCER_BRP_VENUE_GROUPS_OPTION, intersoccer_brp_sanitize_venue_groups($venues, $groups), false);
-        $saved = true;
-    }
+    // Saving happens on admin_init and ends in a redirect; this screen only shows the result.
+    $saved = isset($_GET['brp_saved']) && (string) wp_unslash($_GET['brp_saved']) === '1';
+    $can_save = intersoccer_brp_user_can_save_venue_groups();
 
     $map = intersoccer_brp_get_venue_groups();
     $venues = intersoccer_brp_known_venues();
@@ -1654,6 +1746,9 @@ function intersoccer_brp_render_venue_groups_page() {
     <div class="wrap">
         <h1><?php esc_html_e('Venue groups', 'intersoccer-reports-rosters'); ?></h1>
         <p><?php esc_html_e('Group venues for the Booking Report planning columns and Summary sheet. Leave a group empty to keep the venue on its own. Venue names are shown in English; French and German spellings of the same venue are folded into the English name.', 'intersoccer-reports-rosters'); ?></p>
+        <?php if (!$can_save) : ?>
+            <div class="notice notice-info"><p><?php esc_html_e('You can view venue groups. Only an administrator can change them.', 'intersoccer-reports-rosters'); ?></p></div>
+        <?php endif; ?>
         <?php if ($saved) : ?>
             <div class="notice notice-success is-dismissible"><p><?php esc_html_e('Venue groups saved.', 'intersoccer-reports-rosters'); ?></p></div>
         <?php endif; ?>
@@ -1685,9 +1780,11 @@ function intersoccer_brp_render_venue_groups_page() {
                     </tr>
                 </tbody>
             </table>
-            <p class="submit">
-                <button type="submit" name="intersoccer_brp_venue_groups_submit" value="1" class="button button-primary"><?php esc_html_e('Save venue groups', 'intersoccer-reports-rosters'); ?></button>
-            </p>
+            <?php if ($can_save) : ?>
+                <p class="submit">
+                    <button type="submit" name="intersoccer_brp_venue_groups_submit" value="1" class="button button-primary"><?php esc_html_e('Save venue groups', 'intersoccer-reports-rosters'); ?></button>
+                </p>
+            <?php endif; ?>
         </form>
     </div>
     <?php

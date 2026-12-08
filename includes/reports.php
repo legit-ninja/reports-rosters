@@ -623,10 +623,8 @@ function intersoccer_office365_generate_booking_report_xlsx($start_date, $end_da
         'ref', 'booked', 'base_price', 'discount_amount', 'reimbursement', 'stripe_fee', 'final_price', 'discount_codes',
         'class_name', 'start_date', 'venue', 'booker_email', 'attendee_name', 'attendee_age', 'attendee_gender', 'parent_phone'
     ];
-    if (function_exists('intersoccer_brp_apply')) {
-        // Fills Event Start Date; no option is set, so rows and totals are unchanged.
-        $report_data = intersoccer_brp_apply($report_data, [], $start_date, $end_date, $year);
-    }
+    // No planning options are set for the scheduled export, so the planning
+    // step (extra queries per line) is skipped and the file is the plain report.
     return intersoccer_office365_build_booking_report_xlsx($report_data, $start_date, $end_date, $year, $default_columns);
 }
 
@@ -1169,7 +1167,8 @@ function intersoccer_export_booking_report_callback() {
             $end_date,
             $year,
             $visible_columns,
-            array_merge($planning_options, ['summary' => true])
+            // The Summary sheet comes only with a planning column or option.
+            array_merge($planning_options, ['summary' => intersoccer_brp_wants_planning($visible_columns, $planning_options)])
         );
         $content = $result['content'];
         $filename = $result['filename'];

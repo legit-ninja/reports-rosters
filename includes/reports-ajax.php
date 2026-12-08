@@ -113,11 +113,9 @@ function intersoccer_filter_report_callback() {
     // Planning fields: only when a planning column or option is asked for, so
     // the default screen does no extra work and shows the same rows and totals.
     $planning_options = function_exists('intersoccer_brp_read_options') ? intersoccer_brp_read_options($_POST) : [];
-    $wants_planning = array_intersect($visible_columns, array_keys($planning_columns)) !== []
-        || !empty($planning_options['include_cancelled'])
-        || !empty($planning_options['event_from'])
-        || !empty($planning_options['event_to'])
-        || !empty($planning_options['planning_summary']);
+    $wants_planning = function_exists('intersoccer_brp_wants_planning')
+        ? intersoccer_brp_wants_planning((array) $visible_columns, (array) $planning_options)
+        : false;
     if ($wants_planning && function_exists('intersoccer_brp_apply')) {
         $report_data = intersoccer_brp_apply($report_data, $planning_options, $start_date, $end_date, $year);
     }

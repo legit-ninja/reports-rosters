@@ -210,10 +210,186 @@ class BookingReportPlanningTest extends TestCase {
     }
 
     public function test_net_uses_line_refunds_and_ignores_cancelled_lines() {
-        $this->assertSame(200.0, intersoccer_brp_row_net(['net_ex_vat' => 200.0]));
+        $this->assertSame(200.0, intersoccer_brp_row_net(['final_price_raw' => 300.0, 'reimbursement_raw' => 100.0]));
         $this->assertSame(70.0, intersoccer_brp_row_net(['final_price_raw' => 100.0, 'reimbursement_raw' => 30.0]));
-        $this->assertSame(0.0, intersoccer_brp_row_net(['final_price_raw' => 100.0, 'reimbursement_raw' => 130.0]));
-        $this->assertSame(0.0, intersoccer_brp_row_net(['net_ex_vat' => 100.0, '_brp_cancelled' => true]));
+        $this->assertSame(0.0, intersoccer_brp_row_net(['final_price_raw' => 100.0, 'reimbursement_raw' => 100.0, 'net_ex_vat' => 55.0]));
+        $this->assertSame(0.0, intersoccer_brp_row_net(['final_price_raw' => 100.0, 'reimbursement_raw' => 100.0, '_brp_cancelled' => true]));
+    }
+
+    public function test_net_has_no_zero_floor_when_the_refund_is_larger_than_the_line() {
+        // Same rule as Revenue by Type and the refund fix: final minus reimbursement, even below zero.
+        $this->assertSame(-30.0, intersoccer_brp_row_net(['final_price_raw' => 100.0, 'reimbursement_raw' => 130.0, 'net_ex_vat' => 0.0]));
+
+        $over = self::serviceRow([
+            'ref' => '1006-506', 'order_id' => 1006, 'product_type' => 'Course', 'activity_type' => 'Course',
+            'base_price_raw' => 100.0, 'final_price_raw' => 100.0, 'reimbursement_raw' => 130.0, 'net_ex_vat' => 0.0,
+            'final_price' => '100.00', 'reimbursement' => '130.00',
+        ]);
+        $ok = self::serviceRow(['ref' => '1007-507', 'order_id' => 1007, 'product_type' => 'Course', 'activity_type' => 'Course', 'base_price_raw' => 100.0, 'final_price_raw' => 100.0, 'final_price' => '100.00']);
+
+        $recomputed = intersoccer_brp_recompute_totals([$over, $ok], ['Course' => []]);
+        $this->assertSame(200.0, $recomputed['totals']['final_price']);
+        $this->assertSame(130.0, $recomputed['totals']['reimbursement']);
+        $this->assertSame(70.0, $recomputed['revenue_by_type']['Course']['net'], 'Revenue by Type net is the sum of final minus reimbursement');
+
+        $summary = intersoccer_brp_build_summary(intersoccer_brp_enrich_rows([$over, $ok], [
+            'roster' => [], 'item_meta' => [], 'order_status' => [], 'order_customer' => [],
+            'item_refund_dates' => [], 'order_refund_dates' => [], 'venue_groups' => [],
+            'venue_resolver' => self::resolver(), 'hasher' => self::hasher(),
+        ]));
+        $this->assertSame(70.0, $summary['total'][3], 'Summary net is the sum of the same rows, matching the totals');
+        $this->assertSame(70.0, $summary['by_group'][0][4]);
+
+        // The event filter path recomputes totals from the same rows.
+        $with_dates = [$over, $ok];
+        foreach ($with_dates as $i => $row) {
+            $with_dates[$i]['start_date'] = '2026-09-07';
+        }
+        $filtered = intersoccer_brp_apply(
+            ['data' => $with_dates, 'totals' => $recomputed['totals'], 'revenue_by_type' => $recomputed['revenue_by_type']],
+            ['event_from' => '2026-09-01'],
+            '', '', '2026',
+            ['roster' => [506 => ['start_date' => '2026-09-07'], 507 => ['start_date' => '2026-09-08']], 'item_meta' => [], 'order_status' => [], 'order_customer' => [], 'item_refund_dates' => [], 'order_refund_dates' => [], 'venue_groups' => [], 'venue_resolver' => self::resolver(), 'hasher' => self::hasher()]
+        );
+        $this->assertSame(70.0, $filtered['revenue_by_type']['Course']['net']);
+        $this->assertSame(70.0, $filtered['planning_summary']['total'][3]);
+    }
+
+    public function test_summary_note_describes_net_with_no_floor() {
+        $content = (string) file_get_contents(dirname(__DIR__, 2) . '/includes/booking-report-planning.php');
+        $this->assertStringContainsString('with no zero floor', $content);
+        $this->assertStringContainsString('A refund larger than the line gives a negative net.', $content);
+        $this->assertStringNotContainsString('never below zero', $content);
+    }
+
+    public function test_summary_sheet_is_added_only_for_a_planning_column_or_option() {
+        $this->assertFalse(intersoccer_brp_wants_planning(['ref', 'booked', 'final_price', 'start_date'], intersoccer_brp_read_options([])));
+        $this->assertTrue(intersoccer_brp_wants_planning(['ref', 'course_day'], intersoccer_brp_read_options([])));
+        $this->assertTrue(intersoccer_brp_wants_planning(['ref'], intersoccer_brp_read_options(['include_cancelled' => '1'])));
+        $this->assertTrue(intersoccer_brp_wants_planning(['ref'], intersoccer_brp_read_options(['event_start_from' => '2027-01-01'])));
+        $this->assertTrue(intersoccer_brp_wants_planning(['ref'], intersoccer_brp_read_options(['planning_summary' => '1'])));
+        // An invalid date is ignored, so on its own it does not ask for planning.
+        $this->assertFalse(intersoccer_brp_wants_planning(['ref'], intersoccer_brp_read_options(['event_start_from' => '2027-02-30'])));
+
+        // The export handler passes this answer as the 'summary' option.
+        $report = intersoccer_brp_apply(self::fixtureReport(), [], '', '', '2026', self::fixtureContext());
+        $this->assertArrayHasKey('planning_summary', $report);
+        $default_columns = ['ref', 'booked', 'final_price', 'start_date'];
+        $plain = intersoccer_office365_build_booking_report_xlsx($report, '', '', 2026, $default_columns, [
+            'summary' => intersoccer_brp_wants_planning($default_columns, intersoccer_brp_read_options([])),
+        ]);
+        [$names] = self::sheetCells($plain['content']);
+        $this->assertSame(1, count($names), 'Default download has no Summary sheet');
+
+        $planning_columns = ['ref', 'course_day'];
+        $with = intersoccer_office365_build_booking_report_xlsx($report, '', '', 2026, $planning_columns, [
+            'summary' => intersoccer_brp_wants_planning($planning_columns, intersoccer_brp_read_options([])),
+        ]);
+        [$names_with] = self::sheetCells($with['content']);
+        $this->assertSame('Summary', $names_with[1]);
+    }
+
+    public function test_scheduled_export_skips_the_planning_step() {
+        $reports = (string) file_get_contents(dirname(__DIR__, 2) . '/includes/reports.php');
+        $start = strpos($reports, 'function intersoccer_office365_generate_booking_report_xlsx');
+        $end = strpos($reports, 'Build booking report Excel from report data');
+        $body = substr($reports, $start, $end - $start);
+        $this->assertStringNotContainsString('intersoccer_brp_apply', $body);
+        $this->assertStringNotContainsString('summary', $body);
+    }
+
+    public function test_venue_groups_view_uses_booking_reports_cap_and_saving_needs_manage_options() {
+        $GLOBALS['intersoccer_test_current_user_caps'] = ['manage_options' => false, 'intersoccer_use_booking_reports' => true];
+        try {
+            $this->assertFalse(intersoccer_brp_user_can_save_venue_groups());
+            $GLOBALS['intersoccer_test_current_user_caps'] = ['manage_options' => true];
+            $this->assertTrue(intersoccer_brp_user_can_save_venue_groups());
+        } finally {
+            unset($GLOBALS['intersoccer_test_current_user_caps']);
+        }
+        $source = (string) file_get_contents(dirname(__DIR__, 2) . '/includes/booking-report-planning.php');
+        $this->assertStringContainsString("check_admin_referer('intersoccer_brp_venue_groups', 'intersoccer_brp_venue_groups_nonce')", $source);
+        $this->assertStringContainsString('wp_safe_redirect(', $source);
+        $this->assertStringContainsString("add_action('admin_init', 'intersoccer_brp_handle_venue_groups_save')", $source);
+        // The save no longer happens while the page renders (output has started by then).
+        $render = substr($source, strpos($source, 'function intersoccer_brp_render_venue_groups_page'));
+        $this->assertStringNotContainsString('update_option', $render);
+    }
+
+    public function test_event_dates_must_be_real_calendar_days() {
+        $opts = intersoccer_brp_read_options(['event_start_from' => '2027-02-30', 'event_start_to' => '2026-13-01']);
+        $this->assertSame('', $opts['event_from']);
+        $this->assertSame('', $opts['event_to']);
+        $this->assertSame('2028-02-29', intersoccer_brp_read_options(['event_start_from' => '2028-02-29'])['event_from']);
+        $this->assertSame('', intersoccer_brp_read_options(['event_start_from' => '2027-01-01x'])['event_from']);
+
+        // Options that did not come through read_options are checked the same way.
+        $this->assertSame('', intersoccer_brp_event_filter_note([], ['event_from' => '2027-02-30', 'event_to' => 'soon']));
+        $note = intersoccer_brp_event_filter_note([], ['event_from' => '2027-02-30', 'event_to' => '2027-06-30']);
+        $this->assertStringContainsString('up to 2027-06-30', $note);
+        $this->assertStringNotContainsString('2027-02-30', $note);
+
+        $report = self::fixtureReport();
+        $out = intersoccer_brp_apply($report, ['event_from' => '2027-02-30', 'event_to' => 'bad'], '', '', '2026', self::fixtureContext());
+        $this->assertCount(3, $out['data'], 'An invalid date filters nothing');
+        $this->assertArrayNotHasKey('event_filter_dropped_no_date', $out['planning_summary']);
+    }
+
+    public function test_cut_text_counts_characters_with_or_without_mbstring() {
+        $text = str_repeat('é', 200);
+        $cut = intersoccer_brp_cut_text($text, 191);
+        $this->assertSame(191, mb_strlen($cut, 'UTF-8'));
+        $this->assertSame($cut, intersoccer_brp_cut_text($text, 191, false), 'Fallback gives the same text and no broken character');
+        $this->assertSame(1, preg_match('//u', intersoccer_brp_cut_text($text, 191, false)));
+        $this->assertSame('abc', intersoccer_brp_cut_text('abcdef', 3, false));
+        $this->assertSame('abc', intersoccer_brp_cut_text('abcdef', 3));
+        $long = str_repeat('Genève ', 40);
+        $clean = intersoccer_brp_sanitize_venue_groups([$long], [$long]);
+        $venue = (string) array_key_first($clean);
+        $this->assertLessThanOrEqual(191, mb_strlen($venue, 'UTF-8'));
+        $this->assertGreaterThan(185, mb_strlen($venue, 'UTF-8'));
+        $this->assertSame(1, preg_match('//u', $venue));
+    }
+
+    public function test_context_loads_order_customers_in_one_batch_not_per_row() {
+        global $wpdb;
+        $saved = $wpdb ?? null;
+        $fake = new class {
+            public $prefix = 'wp_';
+            public $posts = 'wp_posts';
+            public $postmeta = 'wp_postmeta';
+            public $queries = [];
+            public function get_col($sql, $x = 0) { $this->queries[] = $sql; return []; }
+            public function get_results($sql, $out = OBJECT) { $this->queries[] = $sql; return []; }
+            public function get_var($sql) { $this->queries[] = $sql; return null; }
+            public function prepare($sql, ...$args) {
+                $args = isset($args[0]) && is_array($args[0]) ? $args[0] : $args;
+                return vsprintf(str_replace('%d', '%s', $sql), array_map('strval', $args));
+            }
+            public function esc_like($t) { return $t; }
+        };
+        $wpdb = $fake;
+        try {
+            $count_for = static function (int $rows) use ($fake) {
+                $fake->queries = [];
+                $report_rows = [];
+                for ($i = 0; $i < $rows; $i++) {
+                    $report_rows[] = self::serviceRow(['ref' => (9500 + $i + $rows * 100) . '-1', 'order_id' => 9500 + $i + $rows * 100, 'order_item_id' => 70000 + $i + $rows * 100]);
+                }
+                $context = intersoccer_brp_load_context($report_rows);
+                $context['hasher'] = self::hasher();
+                $after_load = count($fake->queries);
+                intersoccer_brp_enrich_rows($report_rows, $context);
+                return [$after_load, count($fake->queries)];
+            };
+            [$load_small, $total_small] = $count_for(3);
+            [$load_big, $total_big] = $count_for(30);
+            $this->assertSame($load_small, $total_small, 'Enriching 3 lines runs no query of its own');
+            $this->assertSame($load_big, $total_big, 'Enriching 30 lines runs no query of its own');
+            $this->assertSame($load_small, $load_big, 'The number of queries does not grow with the number of lines');
+        } finally {
+            $wpdb = $saved;
+        }
     }
 
     public function test_enrich_keeps_every_existing_value_except_event_start_date() {
@@ -449,7 +625,8 @@ class BookingReportPlanningTest extends TestCase {
                 'course_day' => 'Sunday',
                 'time_slot' => '09:30-10:30',
                 'child_key' => '',
-                'net_ex_vat' => 100.0,
+                'final_price_raw' => 100.0,
+                'reimbursement_raw' => 0.0,
             ], $line);
         }
         return $rows;
