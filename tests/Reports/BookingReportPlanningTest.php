@@ -693,4 +693,45 @@ class BookingReportPlanningTest extends TestCase {
             $this->assertStringNotContainsString('…', $note);
         }
     }
+
+    public function test_average_order_value_divides_by_live_bookings_only() {
+        $report = self::fixtureReport();
+        $cancelled = [
+            self::serviceRow(['ref' => '1004-504', 'order_id' => 1004, 'booked' => '2026-11-01']),
+            self::serviceRow(['ref' => '1005-505', 'order_id' => 1005, 'booked' => '2026-10-29']),
+        ];
+        $plain = intersoccer_brp_apply($report, [], '', '', '2026', self::fixtureContext());
+        $with = intersoccer_brp_apply($report, ['include_cancelled' => true, '_cancelled_rows' => $cancelled], '', '', '2026', self::fixtureContext());
+
+        $this->assertSame(3, intersoccer_brp_live_booking_count($plain['totals']));
+        $this->assertSame(5, $with['totals']['bookings']);
+        $this->assertSame(3, intersoccer_brp_live_booking_count($with['totals']));
+        $this->assertEqualsWithDelta(1300.0 / 3, intersoccer_brp_average_order_value($plain['totals']), 0.0001);
+        $this->assertEqualsWithDelta(
+            intersoccer_brp_average_order_value($plain['totals']),
+            intersoccer_brp_average_order_value($with['totals']),
+            0.0001,
+            'AOV is the same with cancelled lines included and excluded'
+        );
+        $this->assertSame(0.0, intersoccer_brp_average_order_value(['bookings' => 2, 'cancelled_listed' => 2, 'final_price' => 50.0]));
+
+        // The Excel footer uses the same average.
+        $columns = ['ref', 'booked', 'final_price'];
+        $built_plain = intersoccer_office365_build_booking_report_xlsx($plain, '', '', 2026, $columns);
+        $built_with = intersoccer_office365_build_booking_report_xlsx($with, '', '', 2026, $columns);
+        [, $cells_plain] = self::sheetCells($built_plain['content']);
+        [, $cells_with] = self::sheetCells($built_with['content']);
+        $aov = static function (array $cells) {
+            foreach ($cells as $row) {
+                if (($row[0] ?? null) === 'Average Order Value:') {
+                    return round((float) $row[1], 4);
+                }
+            }
+            return null;
+        };
+        if (class_exists('ZipArchive')) {
+            $this->assertNotNull($aov($cells_plain));
+            $this->assertSame($aov($cells_plain), $aov($cells_with));
+        }
+    }
 }

@@ -809,7 +809,9 @@ function intersoccer_office365_build_booking_report_xlsx($report_data, $start_da
         // Enhanced summary with discount breakdowns
         // Safely calculate values with error handling
         $net_revenue = (float)$report_data['totals']['final_price'] - (float)$report_data['totals']['reimbursement'];
-        $avg_order_value = $report_data['totals']['bookings'] > 0 ? (float)$report_data['totals']['final_price'] / (float)$report_data['totals']['bookings'] : 0;
+        $avg_order_value = function_exists('intersoccer_brp_average_order_value')
+            ? intersoccer_brp_average_order_value((array) $report_data['totals'])
+            : ($report_data['totals']['bookings'] > 0 ? (float)$report_data['totals']['final_price'] / (float)$report_data['totals']['bookings'] : 0);
         $discount_rate = $report_data['totals']['base_price'] > 0 ? ((float)$report_data['totals']['discount_amount'] / (float)$report_data['totals']['base_price']) * 100 : 0;
         $refund_rate = $report_data['totals']['final_price'] > 0 ? ((float)$report_data['totals']['reimbursement'] / (float)$report_data['totals']['final_price']) * 100 : 0;
         

@@ -1325,6 +1325,33 @@ function intersoccer_brp_event_filter_note(array $summary, array $options) {
 }
 
 /**
+ * Bookings that averages divide by: Total Bookings minus the listed
+ * cancelled lines. With no cancelled lines this is Total Bookings.
+ *
+ * @param array<string,mixed> $totals
+ */
+function intersoccer_brp_live_booking_count(array $totals) {
+    $bookings = (int) ($totals['bookings'] ?? 0);
+    $cancelled = (int) ($totals['cancelled_listed'] ?? 0);
+
+    return max(0, $bookings - $cancelled);
+}
+
+/**
+ * Average order value: final revenue per live booking.
+ *
+ * @param array<string,mixed> $totals
+ */
+function intersoccer_brp_average_order_value(array $totals) {
+    $live = intersoccer_brp_live_booking_count($totals);
+    if ($live <= 0) {
+        return 0.0;
+    }
+
+    return (float) ($totals['final_price'] ?? 0) / $live;
+}
+
+/**
  * Rows that count in footer money totals: cancelled lines are left out.
  *
  * @param array<int,array<string,mixed>> $rows

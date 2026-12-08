@@ -255,7 +255,9 @@ function intersoccer_render_enhanced_booking_totals($totals, $report_data = null
     }
     
     $net_revenue = $totals['final_price'] - $totals['reimbursement'];
-    $avg_order_value = $totals['bookings'] > 0 ? $totals['final_price'] / $totals['bookings'] : 0;
+    $avg_order_value = function_exists('intersoccer_brp_average_order_value')
+        ? intersoccer_brp_average_order_value((array) $totals)
+        : ($totals['bookings'] > 0 ? $totals['final_price'] / $totals['bookings'] : 0);
     $discount_type_totals = [];
 
     if (is_array($report_data) && !empty($report_data) && function_exists('intersoccer_calculate_discount_type_breakdown')) {
