@@ -27,8 +27,8 @@ class RosterExportPhonePrivacyTest extends TestCase {
 
     public function test_redact_phone_for_log_returns_length_and_last_two_digits_only(): void {
         $this->assertSame('len=11 ..71', intersoccer_redact_phone_for_log('+41 79 000 00 71'));
-        $this->assertSame('len=10 ..99', intersoccer_redact_phone_for_log('0784027099'));
-        $this->assertStringNotContainsString('784027099', intersoccer_redact_phone_for_log('0784027099'));
+        $this->assertSame('len=10 ..99', intersoccer_redact_phone_for_log('0700000099'));
+        $this->assertStringNotContainsString('700000099', intersoccer_redact_phone_for_log('0700000099'));
     }
 
     public function test_redact_phone_for_log_omits_tail_when_fewer_than_six_digits(): void {
