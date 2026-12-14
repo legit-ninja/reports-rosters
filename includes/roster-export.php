@@ -93,7 +93,7 @@ function intersoccer_normalize_phone_number($phone) {
         return (string)$phone; // Return as string
     }
 
-    // Handle 00 prefix (e.g., 0041795351346 -> +41795351346)
+    // Handle 00 prefix (e.g., 0041000000001 -> +41000000001)
     if (strpos($cleaned, '00') === 0) {
         $cleaned = '+' . substr($cleaned, 2);
     }
@@ -111,7 +111,7 @@ function intersoccer_normalize_phone_number($phone) {
         return (string)$normalized; // Ensure string type
     }
 
-    // Handle Swiss numbers starting with +41 or 41 (e.g., +41789414742, +41 78 941 47 42)
+    // Handle Swiss numbers starting with +41 or 41 (e.g., +41000000002, +41 00 000 00 02)
     if (preg_match('/^\+?41(\d{7,12})$/', $cleaned, $matches)) {
         $local_number = $matches[1];
         // Normalize to 9 digits
