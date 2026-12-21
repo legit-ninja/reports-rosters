@@ -6,6 +6,7 @@
 namespace InterSoccer\ReportsRosters\Tests\Reports;
 
 use InterSoccer\ReportsRosters\Commercial\CampOccupancyCalculator;
+use InterSoccer\ReportsRosters\Commercial\CampOccupancyExcel;
 use InterSoccer\ReportsRosters\Tests\TestCase;
 
 class CampOccupancyTest extends TestCase {
@@ -130,6 +131,47 @@ class CampOccupancyTest extends TestCase {
 			]
 		);
 		$this->assertFalse($result['ok']);
+	}
+
+	public function test_excel_export_contains_alert_level_and_no_personal_columns(): void {
+		if (!CampOccupancyExcel::available()) {
+			require_once dirname(__DIR__, 2) . '/vendor/autoload.php';
+		}
+		if (!CampOccupancyExcel::available()) {
+			$this->markTestSkipped('PhpSpreadsheet is not available.');
+		}
+		$calculator = new CampOccupancyCalculator();
+		$rows = $calculator->calculate([$this->schedule_row(10, 100)], $this->bookings(4), CampOccupancyCalculator::default_settings(), '2027-03-20');
+		$binary = (new CampOccupancyExcel())->build_binary($rows);
+		$path = sys_get_temp_dir() . '/rr-2027-cc-' . uniqid('', true) . '.xlsx';
+		file_put_contents($path, $binary);
+		try {
+			$spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+			$sheet = $spreadsheet->getActiveSheet();
+			$this->assertSame('Alert level', $sheet->getCell('N1')->getValue());
+			$this->assertSame('critical', $sheet->getCell('N2')->getValue());
+			$this->assertSame('Lakeside Camp', $sheet->getCell('D2')->getValue());
+			$headers = [];
+			foreach (range('A', 'N') as $column) {
+				$headers[] = (string) $sheet->getCell($column . '1')->getValue();
+			}
+			$joined = strtolower(implode(' ', $headers));
+			$this->assertStringNotContainsString('email', $joined);
+			$this->assertStringNotContainsString('phone', $joined);
+			$this->assertStringNotContainsString('child', $joined);
+		} finally {
+			if (is_file($path)) {
+				unlink($path);
+			}
+		}
+	}
+
+	public function test_capability_matches_booking_reports_fallback(): void {
+		$GLOBALS['intersoccer_test_current_user_caps'] = [];
+		$this->assertFalse(intersoccer_commercial_current_user_can());
+		$GLOBALS['intersoccer_test_current_user_caps'] = ['manage_woocommerce' => true];
+		$this->assertTrue(intersoccer_commercial_current_user_can());
+		unset($GLOBALS['intersoccer_test_current_user_caps']);
 	}
 
 	/**
