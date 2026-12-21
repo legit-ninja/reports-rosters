@@ -170,6 +170,24 @@ class CampScheduleImportTest extends TestCase {
 		$this->assertStringNotContainsString('ALTER TABLE', $sql);
 	}
 
+	public function test_maybe_install_does_not_record_schema_version_when_install_cannot_run(): void {
+		$GLOBALS['intersoccer_test_option_store'] = [];
+		global $wpdb;
+		$previous = $wpdb;
+		$wpdb = null;
+		WpdbCampScheduleStore::maybe_install();
+		$this->assertFalse(WpdbCampScheduleStore::install());
+		$this->assertArrayNotHasKey(WpdbCampScheduleStore::SCHEMA_OPTION, $GLOBALS['intersoccer_test_option_store']);
+		$wpdb = $previous;
+	}
+
+	public function test_maybe_install_does_not_record_schema_version_when_the_table_was_not_created(): void {
+		$GLOBALS['intersoccer_test_option_store'] = [];
+		WpdbCampScheduleStore::maybe_install();
+		$this->assertFalse(WpdbCampScheduleStore::install());
+		$this->assertArrayNotHasKey(WpdbCampScheduleStore::SCHEMA_OPTION, $GLOBALS['intersoccer_test_option_store']);
+	}
+
 	public function test_wpdb_insert_sql_stores_null_threshold_without_a_quoted_null(): void {
 		$store = new WpdbCampScheduleStore();
 		$built = $store->insert_sql(

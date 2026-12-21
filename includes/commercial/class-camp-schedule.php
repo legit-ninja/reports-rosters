@@ -119,27 +119,40 @@ class WpdbCampScheduleStore implements CampScheduleStore {
 		if ((string) get_option(self::SCHEMA_OPTION, '') === self::SCHEMA_VERSION) {
 			return;
 		}
-		self::install();
+		if (!self::install()) {
+			return;
+		}
 		update_option(self::SCHEMA_OPTION, self::SCHEMA_VERSION);
 	}
 
 	/**
-	 * @return void
+	 * Create the schedule table. Returns false when WordPress database helpers
+	 * are not available, so the schema version is not recorded too early.
+	 *
+	 * @return bool
 	 */
 	public static function install() {
 		global $wpdb;
 		if (!isset($wpdb) || !is_object($wpdb)) {
-			return;
+			return false;
 		}
 		$upgrade = ABSPATH . 'wp-admin/includes/upgrade.php';
 		if (is_readable($upgrade)) {
 			require_once $upgrade;
 		}
 		if (!function_exists('dbDelta')) {
-			return;
+			return false;
 		}
 		$charset = method_exists($wpdb, 'get_charset_collate') ? $wpdb->get_charset_collate() : '';
 		dbDelta(self::schema_sql($wpdb->prefix, $charset));
+		if (!method_exists($wpdb, 'get_var')) {
+			return true;
+		}
+		$table = $wpdb->prefix . 'intersoccer_camp_schedule';
+		$like = method_exists($wpdb, 'esc_like') ? $wpdb->esc_like($table) : $table;
+		$found = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $like));
+
+		return (string) $found === $table;
 	}
 
 	/**
