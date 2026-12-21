@@ -8,7 +8,10 @@
  *   cancelled, refunded, and failed orders never count
  * - activity_type is camp, ignoring case
  * - venue matches the schedule venue after trim and whitespace collapse, ignoring case
- * - the roster date range overlaps the schedule week
+ * - the roster date range overlaps the schedule week. Camp roster rows are one
+ *   per order item, and each camp week is booked as its own line with that
+ *   week's start_date and end_date. camp_terms stores the week label and
+ *   selected_days stores weekdays inside that week.
  * - the camp slug matches the slug of the roster season, camp name, product name,
  *   or camp terms, or that slug starts with the camp slug followed by a hyphen
  *
@@ -416,32 +419,71 @@ class CampOccupancyRosterSource {
 		if ($statuses === []) {
 			return [];
 		}
-		$placeholders = implode(',', array_fill(0, count($statuses), '%s'));
 		$rosters = $wpdb->prefix . 'intersoccer_rosters';
-		$sql = "SELECT r.venue, r.canton_region, r.season, r.camp_terms, r.product_name,
+		$sql = "SELECT r.order_id, r.venue, r.canton_region, r.season, r.camp_terms, r.product_name,
 				r.activity_type, r.age_group, r.start_date, r.end_date,
 				r.base_price, r.discount_amount, r.final_price, r.discount_codes,
-				r.is_placeholder, r.order_item_id, p.post_status AS order_status
+				r.is_placeholder, r.order_item_id
 			FROM {$rosters} r
-			INNER JOIN {$wpdb->posts} p ON p.ID = r.order_id
 			WHERE r.order_item_id > 0
 			AND (r.is_placeholder = 0 OR r.is_placeholder IS NULL)
-			AND LOWER(r.activity_type) = %s
-			AND p.post_type = 'shop_order'
-			AND p.post_status IN ({$placeholders})";
-		$args = array_merge(['camp'], $statuses);
-		$prepared = call_user_func_array([$wpdb, 'prepare'], array_merge([$sql], $args));
+			AND LOWER(r.activity_type) = %s";
+		$prepared = $wpdb->prepare($sql, 'camp');
 		$results = $wpdb->get_results($prepared, ARRAY_A);
 		if (!is_array($results)) {
 			return [];
 		}
-		$rows = [];
+
+		$order_ids = [];
 		foreach ($results as $result) {
-			if (is_array($result)) {
-				$rows[] = $result;
+			if (is_array($result) && !empty($result['order_id'])) {
+				$order_ids[] = (int) $result['order_id'];
+			}
+		}
+		$status_map = $this->live_order_status_map($order_ids);
+		$allowed = [];
+		foreach ($statuses as $status) {
+			$allowed[strtolower($status)] = true;
+			if (strpos($status, 'wc-') === 0) {
+				$allowed[substr($status, 3)] = true;
 			}
 		}
 
+		$rows = [];
+		foreach ($results as $result) {
+			if (!is_array($result)) {
+				continue;
+			}
+			$order_id = isset($result['order_id']) ? (int) $result['order_id'] : 0;
+			if ($order_id <= 0 || !isset($status_map[$order_id])) {
+				continue;
+			}
+			$status = strtolower(trim((string) $status_map[$order_id]));
+			if ($status === '' || !isset($allowed[$status])) {
+				continue;
+			}
+			$result['order_status'] = $status_map[$order_id];
+			$rows[] = $result;
+		}
+
 		return $rows;
+	}
+
+	/**
+	 * Live Woo order statuses, using the same HPOS-safe helper as other reports.
+	 *
+	 * @param int[] $order_ids
+	 * @return array<int,string>
+	 */
+	private function live_order_status_map(array $order_ids) {
+		$loader = dirname(__DIR__) . '/roster-report-loader.php';
+		if (!function_exists('intersoccer_roster_report_batch_load_live_order_statuses') && is_readable($loader)) {
+			require_once $loader;
+		}
+		if (function_exists('intersoccer_roster_report_batch_load_live_order_statuses')) {
+			return intersoccer_roster_report_batch_load_live_order_statuses($order_ids);
+		}
+
+		return [];
 	}
 }

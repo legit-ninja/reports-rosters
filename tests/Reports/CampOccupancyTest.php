@@ -166,6 +166,48 @@ class CampOccupancyTest extends TestCase {
 		}
 	}
 
+	public function test_one_week_roster_rows_count_only_in_their_own_week(): void {
+		$calculator = new CampOccupancyCalculator();
+		$week_one = $this->schedule_row(10, 100);
+		$week_two = $this->schedule_row(10, 100);
+		$week_two['week_start'] = '2027-04-12';
+		$week_two['week_end'] = '2027-04-16';
+		$rosters = [
+			$this->booking(
+				[
+					'order_item_id' => 1001,
+					'camp_terms' => 'Week 1',
+					'selected_days' => 'Monday, Tuesday, Wednesday, Thursday, Friday',
+					'start_date' => '2027-04-05',
+					'end_date' => '2027-04-09',
+				]
+			),
+			$this->booking(
+				[
+					'order_item_id' => 1002,
+					'camp_terms' => 'Week 2',
+					'selected_days' => 'Monday, Tuesday, Wednesday, Thursday, Friday',
+					'start_date' => '2027-04-12',
+					'end_date' => '2027-04-16',
+				]
+			),
+		];
+		$rows = $calculator->calculate([$week_one, $week_two], $rosters, CampOccupancyCalculator::default_settings(), '2027-03-20');
+
+		$this->assertSame(1, $rows[0]['booked_count']);
+		$this->assertSame(1, $rows[1]['booked_count']);
+		$this->assertTrue($calculator->matches($week_one, $rosters[0]));
+		$this->assertFalse($calculator->matches($week_two, $rosters[0]));
+		$this->assertFalse($calculator->matches($week_one, $rosters[1]));
+		$this->assertTrue($calculator->matches($week_two, $rosters[1]));
+	}
+
+	public function test_roster_reader_uses_hpos_safe_live_order_status_helper(): void {
+		$source = (string) file_get_contents(dirname(__DIR__, 2) . '/includes/commercial/class-camp-occupancy.php');
+		$this->assertStringContainsString('intersoccer_roster_report_batch_load_live_order_statuses', $source);
+		$this->assertStringNotContainsString('INNER JOIN {$wpdb->posts}', $source);
+	}
+
 	public function test_capability_matches_booking_reports_fallback(): void {
 		$GLOBALS['intersoccer_test_current_user_caps'] = [];
 		$this->assertFalse(intersoccer_commercial_current_user_can());
