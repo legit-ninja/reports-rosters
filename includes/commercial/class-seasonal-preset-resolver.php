@@ -14,9 +14,11 @@
  * - Spring courses: 1 April through 30 June
  * - Easter camps: 1 March through 31 May (covers a movable Easter)
  *
- * Booking Report links use start_date, end_date, and year, which that page
- * already reads. Final Reports links use year, activity_type, and season_type,
- * which that page already reads. This class does not change report queries.
+ * Booking Report and Final Reports preset links both open Final Reports with
+ * year, activity_type, and season_type, which that page already reads. The
+ * Booking Report filters by order date and has no season filter, so its preset
+ * buttons do not apply a date range there. This class does not change report
+ * queries.
  *
  * @package InterSoccer\ReportsRosters\Commercial
  */
@@ -134,17 +136,16 @@ class SeasonalPresetResolver {
 	}
 
 	/**
-	 * Query args the Booking Report page already reads.
+	 * Query args for the Booking Report preset links.
+	 *
+	 * Those links open Final Reports, which already filters by year, activity
+	 * type, and season type. The Booking Report itself filters by order date.
 	 *
 	 * @param array<string,mixed> $resolved Result of resolve().
 	 * @return array<string,string>
 	 */
 	public function booking_report_query_args(array $resolved) {
-		return [
-			'start_date' => (string) $resolved['start_date'],
-			'end_date' => (string) $resolved['end_date'],
-			'year' => (string) $resolved['year'],
-		];
+		return $this->final_report_query_args($resolved);
 	}
 
 	/**

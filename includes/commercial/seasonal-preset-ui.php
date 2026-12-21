@@ -23,7 +23,11 @@ function intersoccer_commercial_render_seasonal_preset_links($context, array $ar
 	$context = $context === 'final' ? 'final' : 'booking';
 
 	echo '<div class="filter-row intersoccer-seasonal-presets">';
-	echo '<strong>Season presets:</strong> ';
+	if ($context === 'booking') {
+		echo '<strong>Season presets (opens Final Reports):</strong> ';
+	} else {
+		echo '<strong>Season presets:</strong> ';
+	}
 	echo '<span class="intersoccer-seasonal-preset-links">';
 
 	foreach (\InterSoccer\ReportsRosters\Commercial\SeasonalPresetResolver::definitions() as $key => $definition) {
@@ -41,7 +45,7 @@ function intersoccer_commercial_render_seasonal_preset_links($context, array $ar
 			}
 		} else {
 			$query = $resolver->booking_report_query_args($resolved);
-			$query['page'] = 'intersoccer-reports';
+			$query['page'] = 'intersoccer-final-reports';
 		}
 
 		$url = add_query_arg($query, admin_url('admin.php'));

@@ -83,12 +83,14 @@ class SeasonalPresetResolverTest extends TestCase {
 
 		$this->assertSame(
 			[
-				'start_date' => '2027-01-01',
-				'end_date' => '2027-03-31',
 				'year' => '2027',
+				'activity_type' => 'Course',
+				'season_type' => 'Winter',
 			],
 			$resolver->booking_report_query_args($winter)
 		);
+		$this->assertArrayNotHasKey('start_date', $resolver->booking_report_query_args($winter));
+		$this->assertArrayNotHasKey('end_date', $resolver->booking_report_query_args($winter));
 		$this->assertSame(
 			[
 				'year' => '2027',
@@ -107,9 +109,16 @@ class SeasonalPresetResolverTest extends TestCase {
 		$this->assertStringContainsString('Winter Courses', $booking);
 		$this->assertStringContainsString('Spring Courses', $booking);
 		$this->assertStringContainsString('Easter Camps', $booking);
-		$this->assertStringContainsString('start_date=', $booking);
-		$this->assertStringContainsString('end_date=', $booking);
-		$this->assertStringContainsString('page=intersoccer-reports', $booking);
+		$this->assertStringContainsString('Season presets (opens Final Reports):', $booking);
+		$this->assertStringContainsString('page=intersoccer-final-reports', $booking);
+		$this->assertStringContainsString('activity_type=Course', $booking);
+		$this->assertStringContainsString('season_type=Winter', $booking);
+		$this->assertStringContainsString('activity_type=Camp', $booking);
+		$this->assertStringContainsString('season_type=Easter', $booking);
+		$this->assertStringContainsString('year=', $booking);
+		$this->assertStringNotContainsString('start_date=', $booking);
+		$this->assertStringNotContainsString('end_date=', $booking);
+		$this->assertStringNotContainsString('page=intersoccer-reports', $booking);
 
 		ob_start();
 		intersoccer_commercial_render_final_preset_links('intersoccer-final-reports', false);
