@@ -271,6 +271,12 @@ function intersoccer_render_final_reports_page(string $page_slug = 'intersoccer-
             <p><?php _e('Aggregated booking numbers for camps and courses by week, canton, and venue.', 'intersoccer-reports-rosters'); ?></p>
         <?php endif; ?>
 
+        <?php
+        if (function_exists('intersoccer_commercial_render_final_preset_links')) {
+            intersoccer_commercial_render_final_preset_links($current_page, $live);
+        }
+        ?>
+
         <form method="get" action="<?php echo esc_url(admin_url('admin.php')); ?>" class="intersoccer-filter-toolbar">
             <input type="hidden" name="page" value="<?php echo esc_attr($current_page); ?>" />
             <?php if ($live): ?>
