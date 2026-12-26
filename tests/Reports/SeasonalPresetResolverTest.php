@@ -138,4 +138,119 @@ class SeasonalPresetResolverTest extends TestCase {
 		$export = (string) file_get_contents(dirname(__DIR__, 2) . '/includes/reports-export.php');
 		$this->assertStringContainsString('function intersoccer_office365_generate_final_reports_xlsx', $export);
 	}
+
+	public function test_spring_preset_selects_spring_when_data_only_extracts_summer(): void {
+		$this->load_season_helpers();
+		$resolver = new SeasonalPresetResolver();
+		$spring = $resolver->resolve('spring_courses', 2027, '2027-03-01');
+		$query = $resolver->final_report_query_args($spring);
+
+		$this->assertSame('2027', $query['year']);
+		$this->assertSame('Course', $query['activity_type']);
+		$this->assertSame('Spring', $query['season_type']);
+
+		$labels = ['Spring/Summer 2027', 'Winter Courses 2027'];
+		$extracted = [];
+		foreach ($labels as $label) {
+			$type = intersoccer_extract_season_type($label);
+			if ($type && !in_array($type, $extracted, true)) {
+				$extracted[] = $type;
+			}
+		}
+		sort($extracted);
+		$this->assertSame(['Summer', 'Winter'], $extracted);
+		$this->assertNotContains('Spring', $extracted);
+
+		$options = SeasonalPresetResolver::ensure_requested_season_type_option($extracted, $query['season_type']);
+		$this->assertContains('Spring', $options);
+		$this->assertSame('Spring', $this->selected_season_option($options, $query['season_type']));
+
+		$entries = [
+			['season' => 'Spring Courses 2027'],
+			['season' => 'Spring/Summer 2027'],
+			['season' => 'Winter Courses 2027'],
+			['season' => 'Summer Courses 2027'],
+		];
+		$filtered = array_values(
+			array_filter(
+				$entries,
+				static function ($row) {
+					return intersoccer_reports_entry_matches_season_type($row, 'Spring');
+				}
+			)
+		);
+		$this->assertSame(['Spring Courses 2027', 'Spring/Summer 2027'], array_column($filtered, 'season'));
+	}
+
+	public function test_ordinary_final_reports_season_dropdown_is_unchanged_without_a_request(): void {
+		$this->load_season_helpers();
+		$labels = ['Spring/Summer 2027', 'Winter Courses 2027', 'Easter Camps 2027'];
+		$extracted = [];
+		foreach ($labels as $label) {
+			$type = intersoccer_extract_season_type($label);
+			if ($type && !in_array($type, $extracted, true)) {
+				$extracted[] = $type;
+			}
+		}
+		sort($extracted);
+
+		$this->assertSame(['Easter', 'Summer', 'Winter'], $extracted);
+		$this->assertSame(
+			$extracted,
+			SeasonalPresetResolver::ensure_requested_season_type_option($extracted, '')
+		);
+		$this->assertSame('', $this->selected_season_option($extracted, ''));
+		$this->assertSame(
+			['Summer', 'Winter', 'Autumn', 'Spring', 'Easter', 'Halloween'],
+			[
+				intersoccer_extract_season_type('Summer Camps 2027'),
+				intersoccer_extract_season_type('Winter Courses 2027'),
+				intersoccer_extract_season_type('Autumn Courses 2027'),
+				intersoccer_extract_season_type('Spring Courses 2027'),
+				intersoccer_extract_season_type('Easter Camps 2027'),
+				intersoccer_extract_season_type('Halloween Camp 2027'),
+			]
+		);
+		$this->assertSame('Summer', intersoccer_extract_season_type('Spring/Summer 2027'));
+	}
+
+	public function test_final_reports_page_uses_the_requested_season_type_option_helper(): void {
+		$source = (string) file_get_contents(dirname(__DIR__, 2) . '/includes/reports-ui.php');
+		$this->assertStringContainsString(
+			'intersoccer_commercial_ensure_final_reports_season_type_option($unique_season_types, $season_type)',
+			$source
+		);
+		$this->assertStringContainsString('$extracted_type = intersoccer_extract_season_type($season);', $source);
+	}
+
+	/**
+	 * @return void
+	 */
+	private function load_season_helpers() {
+		$includes = dirname(__DIR__, 2) . '/includes';
+		if (!function_exists('intersoccer_extract_season_type') && is_readable($includes . '/reports-data.php')) {
+			require_once $includes . '/reports-data.php';
+		}
+		if (!function_exists('intersoccer_reports_entry_matches_season_type') && is_readable($includes . '/final-reports-aggregation.php')) {
+			require_once $includes . '/final-reports-aggregation.php';
+		}
+		$this->assertTrue(function_exists('intersoccer_extract_season_type'));
+		$this->assertTrue(function_exists('intersoccer_reports_entry_matches_season_type'));
+	}
+
+	/**
+	 * Mirror the Final Reports dropdown: a missing option falls back to All.
+	 *
+	 * @param string[] $options
+	 * @param string   $requested
+	 * @return string
+	 */
+	private function selected_season_option(array $options, $requested) {
+		$requested = (string) $requested;
+		if ($requested !== '' && in_array($requested, $options, true)) {
+			return $requested;
+		}
+
+		return '';
+	}
 }

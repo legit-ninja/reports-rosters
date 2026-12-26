@@ -82,6 +82,24 @@ function intersoccer_commercial_render_seasonal_preset_links($context, array $ar
 }
 
 /**
+ * Add a requested known season type to the Final Reports dropdown when missing.
+ *
+ * @param string[] $unique_season_types Types extracted from season labels.
+ * @param string   $requested           Requested season_type query value.
+ * @return string[]
+ */
+function intersoccer_commercial_ensure_final_reports_season_type_option(array $unique_season_types, $requested) {
+	if (!class_exists('\\InterSoccer\\ReportsRosters\\Commercial\\SeasonalPresetResolver')) {
+		return array_values($unique_season_types);
+	}
+
+	return \InterSoccer\ReportsRosters\Commercial\SeasonalPresetResolver::ensure_requested_season_type_option(
+		$unique_season_types,
+		$requested
+	);
+}
+
+/**
  * Booking Report filter-bar presets.
  *
  * @return void

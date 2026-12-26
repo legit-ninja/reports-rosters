@@ -205,6 +205,9 @@ function intersoccer_render_final_reports_page(string $page_slug = 'intersoccer-
         }
     }
     sort($unique_season_types);
+    if (function_exists('intersoccer_commercial_ensure_final_reports_season_type_option')) {
+        $unique_season_types = intersoccer_commercial_ensure_final_reports_season_type_option($unique_season_types, $season_type);
+    }
     
     // Region options: canton_region is often empty; region column holds the value (log H1: 0 vs 8).
     $listing_activity_types = function_exists('intersoccer_roster_listing_activity_types')

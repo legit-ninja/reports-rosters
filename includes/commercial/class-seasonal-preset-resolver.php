@@ -69,6 +69,55 @@ class SeasonalPresetResolver {
 	}
 
 	/**
+	 * Season types the Final Reports dropdown already knows how to show.
+	 *
+	 * @return string[]
+	 */
+	public static function known_season_types() {
+		return ['Summer', 'Winter', 'Autumn', 'Spring', 'Easter', 'Halloween'];
+	}
+
+	/**
+	 * Keep a requested known season type selectable when no data label extracts to it.
+	 *
+	 * Ordinary visits with an empty season type leave the option list unchanged.
+	 * A Spring/Summer label extracts as Summer, so a Spring request would
+	 * otherwise have no Spring option and the dropdown would fall back to All.
+	 *
+	 * @param string[] $unique_season_types Types extracted from season labels.
+	 * @param string   $requested           Requested season_type query value.
+	 * @return string[]
+	 */
+	public static function ensure_requested_season_type_option(array $unique_season_types, $requested) {
+		$requested = trim((string) $requested);
+		if ($requested === '') {
+			return array_values($unique_season_types);
+		}
+
+		$canonical = '';
+		foreach (self::known_season_types() as $type) {
+			if (strcasecmp($type, $requested) === 0) {
+				$canonical = $type;
+				break;
+			}
+		}
+		if ($canonical === '') {
+			return array_values($unique_season_types);
+		}
+
+		foreach ($unique_season_types as $existing) {
+			if (strcasecmp((string) $existing, $canonical) === 0) {
+				return array_values($unique_season_types);
+			}
+		}
+
+		$unique_season_types[] = $canonical;
+		sort($unique_season_types);
+
+		return array_values($unique_season_types);
+	}
+
+	/**
 	 * Site-local today as Y-m-d.
 	 *
 	 * @return string
