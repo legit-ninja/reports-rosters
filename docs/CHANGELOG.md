@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Notes
+- The roster backup table from schema 2.4.0 is removed by the 14-day cleanup on the first admin page load after updating, so it cannot be used as a rollback point.
+- Before schema 2.5.0 adds the program_year column, the roster table is copied to a new backup that is kept for 14 days after it is created. This backup ships only with explicit approval.
+
 ## 2.12.7 — 2026-12-07
 
 ### Added

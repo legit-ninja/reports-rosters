@@ -443,6 +443,15 @@ class DatabaseMigrator {
     private function migrate_2_5_0() {
         $table = $this->wpdb->prefix . 'intersoccer_rosters';
         try {
+            if (!function_exists('intersoccer_maybe_backup_rosters_before_schema_2_5_0')) {
+                $db_file = dirname(__DIR__, 2) . '/includes/db.php';
+                if (is_readable($db_file)) {
+                    require_once $db_file;
+                }
+            }
+            if (function_exists('intersoccer_maybe_backup_rosters_before_schema_2_5_0')) {
+                intersoccer_maybe_backup_rosters_before_schema_2_5_0($this->wpdb, $table);
+            }
             $this->logger->info('Adding nullable program_year column without backfill');
             if (!$this->addColumn($table, 'program_year', 'smallint unsigned DEFAULT NULL', 'season')) {
                 throw new DatabaseException('Failed to add program_year column');

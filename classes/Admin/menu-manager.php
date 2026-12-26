@@ -265,6 +265,7 @@ class MenuManager {
         add_action('admin_init', [$this, 'maybe_export_player_camp_status'], 1);
         add_action('admin_init', [$this, 'maybe_export_player_course_status'], 1);
         add_action('admin_init', [$this, 'maybe_export_winback_report'], 1);
+        add_action('admin_init', [$this, 'maybe_export_camp_occupancy'], 1);
         add_action('admin_init', [$this, 'maybe_redirect_legacy_admin_pages'], 1);
 
         add_menu_page(
@@ -339,6 +340,18 @@ class MenuManager {
             'intersoccer-reports',
             [$this, 'render_reports']
         );
+
+        $camp_occupancy_hook = add_submenu_page(
+            'intersoccer-reports-rosters',
+            __('Camp occupancy', 'intersoccer-reports-rosters'),
+            __('Camp occupancy', 'intersoccer-reports-rosters'),
+            'intersoccer_use_booking_reports',
+            'intersoccer-camp-occupancy',
+            [$this, 'render_camp_occupancy']
+        );
+        if (is_string($camp_occupancy_hook) && $camp_occupancy_hook !== '') {
+            add_action('load-' . $camp_occupancy_hook, [$this, 'maybe_export_camp_occupancy']);
+        }
 
         add_submenu_page(
             'intersoccer-reports-rosters',
@@ -570,6 +583,48 @@ class MenuManager {
             return;
         }
         wp_die(__('Win-back report page is not available.', 'intersoccer-reports-rosters'));
+    }
+
+    /**
+     * Stream camp occupancy or anonymized weekly downloads before admin HTML.
+     *
+     * @return void
+     */
+    public function maybe_export_camp_occupancy(): void {
+        if (!isset($_GET['page'])) {
+            return;
+        }
+
+        $page = sanitize_text_field(wp_unslash((string) $_GET['page']));
+        if ($page !== 'intersoccer-camp-occupancy') {
+            return;
+        }
+
+        $this->require_commercial();
+        if (function_exists('intersoccer_camp_occupancy_maybe_export')) {
+            intersoccer_camp_occupancy_maybe_export();
+        }
+    }
+
+    /**
+     * Load commercial control files.
+     *
+     * @return void
+     */
+    private function require_commercial(): void {
+        $path = $this->plugin_path . 'includes/commercial/load.php';
+        if (file_exists($path)) {
+            require_once $path;
+        }
+    }
+
+    public function render_camp_occupancy(): void {
+        $this->require_commercial();
+        if (function_exists('intersoccer_render_camp_occupancy_page')) {
+            intersoccer_render_camp_occupancy_page();
+            return;
+        }
+        wp_die(__('Camp occupancy page is not available.', 'intersoccer-reports-rosters'));
     }
 
     public function render_reports(): void {

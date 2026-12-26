@@ -79,6 +79,7 @@
             <file>tests/Reports/EvergreenYearIsolationTest.php</file>
             <file>tests/Reports/ProgramYearResolveTest.php</file>
             <file>tests/Reports/ProgramYearFilterTest.php</file>
+            <file>tests/Reports/RosterBackup250Test.php</file>
             <file>tests/Reports/SeasonRenameSignatureReconcileTest.php</file>
             <file>tests/Reports/ReconcileOrdersCliLoadingTest.php</file>
             <file>tests/Reports/ReconcileOrdersCliSiblingsFlagTest.php</file>
@@ -89,6 +90,11 @@
             <file>tests/Reports/CanonicalOrderMetaPreferenceTest.php</file>
             <file>tests/Reports/DistressedVariationIdsTest.php</file>
             <file>tests/Reports/PlayerCampStatusTest.php</file>
+            <file>tests/Reports/SeasonalPresetResolverTest.php</file>
+            <file>tests/Reports/CampScheduleImportTest.php</file>
+            <file>tests/Reports/CampOccupancyTest.php</file>
+            <file>tests/Reports/AnonymizedWeeklyExportTest.php</file>
+            <file>tests/Reports/CommercialAdminStringsTest.php</file>
             <file>tests/Reports/PlayerCourseStatusTest.php</file>
             <file>tests/Reports/PlayerCourseStatusQueryCountTest.php</file>
             <file>tests/Reports/PlayerCourseStatusPendingTest.php</file>

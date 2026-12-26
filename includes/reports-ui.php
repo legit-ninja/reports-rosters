@@ -205,6 +205,9 @@ function intersoccer_render_final_reports_page(string $page_slug = 'intersoccer-
         }
     }
     sort($unique_season_types);
+    if (function_exists('intersoccer_commercial_ensure_final_reports_season_type_option')) {
+        $unique_season_types = intersoccer_commercial_ensure_final_reports_season_type_option($unique_season_types, $season_type);
+    }
     
     // Region options: canton_region is often empty; region column holds the value (log H1: 0 vs 8).
     $listing_activity_types = function_exists('intersoccer_roster_listing_activity_types')
@@ -270,6 +273,12 @@ function intersoccer_render_final_reports_page(string $page_slug = 'intersoccer-
         <?php else: ?>
             <p><?php _e('Aggregated booking numbers for camps and courses by week, canton, and venue.', 'intersoccer-reports-rosters'); ?></p>
         <?php endif; ?>
+
+        <?php
+        if (function_exists('intersoccer_commercial_render_final_preset_links')) {
+            intersoccer_commercial_render_final_preset_links($current_page, $live);
+        }
+        ?>
 
         <form method="get" action="<?php echo esc_url(admin_url('admin.php')); ?>" class="intersoccer-filter-toolbar">
             <input type="hidden" name="page" value="<?php echo esc_attr($current_page); ?>" />

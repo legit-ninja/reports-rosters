@@ -520,6 +520,12 @@ function intersoccer_render_booking_report_tab() {
                     <a href="#" class="quick-date-range button button-small" data-range="clear"><?php _e('Clear Dates', 'intersoccer-reports-rosters'); ?></a>
                 </div>
             </div>
+
+            <?php
+            if (function_exists('intersoccer_commercial_render_booking_preset_links')) {
+                intersoccer_commercial_render_booking_preset_links();
+            }
+            ?>
             
             <div id="date-error-message"></div>
             
