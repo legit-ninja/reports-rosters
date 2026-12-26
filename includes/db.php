@@ -234,6 +234,8 @@ function intersoccer_migrate_rosters_table() {
  * @return bool
  */
 function intersoccer_migrate_rosters_schema_2_5_0($wpdb, $rosters_table) {
+    intersoccer_maybe_backup_rosters_before_schema_2_5_0($wpdb, $rosters_table);
+
     $columns = $wpdb->get_col("DESCRIBE {$rosters_table}", 0);
     if (!is_array($columns)) {
         $columns = [];
@@ -259,6 +261,166 @@ function intersoccer_migrate_rosters_schema_2_5_0($wpdb, $rosters_table) {
     }
 
     return true;
+}
+
+if (!defined('INTERSOCCER_ROSTERS_BAK_2_5_0_MAX_ROWS')) {
+    define('INTERSOCCER_ROSTERS_BAK_2_5_0_MAX_ROWS', 200000);
+}
+if (!defined('INTERSOCCER_ROSTERS_BAK_2_5_0_MAX_BYTES')) {
+    define('INTERSOCCER_ROSTERS_BAK_2_5_0_MAX_BYTES', 536870912);
+}
+
+/**
+ * Option storing unix timestamp when the schema 2.5.0 roster backup was created.
+ *
+ * @return string
+ */
+function intersoccer_rosters_bak_2_5_0_created_option_name() {
+    return 'intersoccer_rosters_bak_2_5_0_created_at';
+}
+
+/**
+ * Retention period before the schema 2.5.0 roster backup table may be dropped.
+ *
+ * @return int Seconds (14 days).
+ */
+function intersoccer_rosters_bak_2_5_0_retention_seconds() {
+    return defined('DAY_IN_SECONDS') ? (14 * DAY_IN_SECONDS) : (14 * 86400);
+}
+
+/**
+ * Row-count limit for the schema 2.5.0 roster backup.
+ *
+ * @return int
+ */
+function intersoccer_rosters_bak_2_5_0_max_rows() {
+    $default = (int) INTERSOCCER_ROSTERS_BAK_2_5_0_MAX_ROWS;
+    if (!function_exists('apply_filters')) {
+        return $default;
+    }
+    $filtered = apply_filters('intersoccer_rosters_bak_2_5_0_max_rows', $default);
+    if (is_numeric($filtered) && (int) $filtered >= 0) {
+        return (int) $filtered;
+    }
+    return $default;
+}
+
+/**
+ * Data-plus-index size limit in bytes for the schema 2.5.0 roster backup.
+ *
+ * @return int
+ */
+function intersoccer_rosters_bak_2_5_0_max_bytes() {
+    $default = (int) INTERSOCCER_ROSTERS_BAK_2_5_0_MAX_BYTES;
+    if (!function_exists('apply_filters')) {
+        return $default;
+    }
+    $filtered = apply_filters('intersoccer_rosters_bak_2_5_0_max_bytes', $default);
+    if (is_numeric($filtered) && (int) $filtered >= 0) {
+        return (int) $filtered;
+    }
+    return $default;
+}
+
+/**
+ * Copy the roster table before schema 2.5.0 when the stored schema is below 2.5.0.
+ *
+ * Uses CREATE TABLE ... LIKE plus INSERT ... SELECT, then checks that row counts match.
+ * An existing backup table is never dropped, replaced, or written into.
+ *
+ * If creating or copying the backup fails, only a backup table created in this run is
+ * dropped. The 2.5.0 step still runs because it only adds a nullable column and an index.
+ *
+ * If the roster row count or the data-plus-index size cannot be read, the backup is
+ * skipped and the migration continues. That avoids copying a table whose size is unknown.
+ *
+ * @param \wpdb  $wpdb
+ * @param string $rosters_table
+ * @return void
+ */
+function intersoccer_maybe_backup_rosters_before_schema_2_5_0($wpdb, $rosters_table) {
+    $created_backup_this_run = false;
+    $backup = '';
+    try {
+        $current = (string) get_option('intersoccer_db_version', '1.0.0');
+        if (version_compare($current, '2.5.0', '>=')) {
+            return;
+        }
+        if (!is_object($wpdb) || !isset($wpdb->prefix) || !is_string($rosters_table) || $rosters_table === '') {
+            return;
+        }
+
+        $backup = $rosters_table . '_bak_2_5_0';
+        $like = $backup;
+        if (method_exists($wpdb, 'esc_like')) {
+            $escaped = $wpdb->esc_like($backup);
+            if (is_string($escaped) && $escaped !== '') {
+                $like = $escaped;
+            }
+        }
+        $backup_exists = $wpdb->get_var(
+            $wpdb->prepare('SHOW TABLES LIKE %s', $like)
+        );
+        if (!empty($backup_exists)) {
+            error_log('InterSoccer: roster backup for schema 2.5.0 already exists; kept unchanged');
+            return;
+        }
+
+        $live_count = $wpdb->get_var("SELECT COUNT(*) FROM {$rosters_table}");
+        if ($live_count === null || $live_count === '' || !is_numeric($live_count)) {
+            error_log('InterSoccer: roster backup for schema 2.5.0 skipped; row count could not be read');
+            return;
+        }
+        $live_count = (int) $live_count;
+        if ($live_count > intersoccer_rosters_bak_2_5_0_max_rows()) {
+            error_log('InterSoccer: roster backup for schema 2.5.0 skipped; row count is over the limit');
+            return;
+        }
+
+        $size_bytes = $wpdb->get_var(
+            $wpdb->prepare(
+                'SELECT COALESCE(DATA_LENGTH, 0) + COALESCE(INDEX_LENGTH, 0) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = %s',
+                $rosters_table
+            )
+        );
+        if ($size_bytes === null || $size_bytes === '' || !is_numeric($size_bytes)) {
+            error_log('InterSoccer: roster backup for schema 2.5.0 skipped; table size could not be read');
+            return;
+        }
+        if ((int) $size_bytes > intersoccer_rosters_bak_2_5_0_max_bytes()) {
+            error_log('InterSoccer: roster backup for schema 2.5.0 skipped; table size is over the limit');
+            return;
+        }
+
+        $created = $wpdb->query("CREATE TABLE {$backup} LIKE {$rosters_table}");
+        if ($created === false) {
+            error_log('InterSoccer: roster backup CREATE for schema 2.5.0 failed; migration continues');
+            return;
+        }
+        $created_backup_this_run = true;
+
+        $copied = $wpdb->query("INSERT INTO {$backup} SELECT * FROM {$rosters_table}");
+        if ($copied === false) {
+            error_log('InterSoccer: roster backup INSERT for schema 2.5.0 failed; migration continues');
+            $wpdb->query("DROP TABLE IF EXISTS {$backup}");
+            return;
+        }
+
+        $backup_count = $wpdb->get_var("SELECT COUNT(*) FROM {$backup}");
+        if ($backup_count === null || $backup_count === '' || !is_numeric($backup_count) || (int) $backup_count !== $live_count) {
+            error_log('InterSoccer: roster backup row count mismatch for schema 2.5.0; migration continues');
+            $wpdb->query("DROP TABLE IF EXISTS {$backup}");
+            return;
+        }
+
+        update_option(intersoccer_rosters_bak_2_5_0_created_option_name(), time());
+        error_log('InterSoccer: roster backup created before schema 2.5.0');
+    } catch (\Throwable $e) {
+        error_log('InterSoccer: roster backup for schema 2.5.0 failed; migration continues');
+        if ($created_backup_this_run && $backup !== '' && is_object($wpdb)) {
+            $wpdb->query("DROP TABLE IF EXISTS {$backup}");
+        }
+    }
 }
 
 /**
@@ -472,6 +634,35 @@ function intersoccer_maybe_cleanup_rosters_bak_2_4_0() {
 }
 
 add_action('admin_init', 'intersoccer_maybe_cleanup_rosters_bak_2_4_0', 99);
+
+/**
+ * Drop roster backup table 14+ days after the schema 2.5.0 backup was created.
+ * Runs only on non-AJAX admin requests by users with manage_options.
+ * Does not touch the schema 2.4.0 backup table or its cleanup.
+ */
+function intersoccer_maybe_cleanup_rosters_bak_2_5_0() {
+    if ((defined('DOING_AJAX') && DOING_AJAX)
+        || (function_exists('wp_doing_ajax') && wp_doing_ajax())) {
+        return;
+    }
+    if (function_exists('current_user_can') && !current_user_can('manage_options')) {
+        return;
+    }
+    global $wpdb;
+    $option = intersoccer_rosters_bak_2_5_0_created_option_name();
+    $created_at = (int) get_option($option, 0);
+    if ($created_at <= 0) {
+        return;
+    }
+    if (time() - $created_at < intersoccer_rosters_bak_2_5_0_retention_seconds()) {
+        return;
+    }
+    $backup = $wpdb->prefix . 'intersoccer_rosters_bak_2_5_0';
+    $wpdb->query("DROP TABLE IF EXISTS {$backup}");
+    delete_option($option);
+}
+
+add_action('admin_init', 'intersoccer_maybe_cleanup_rosters_bak_2_5_0', 99);
 
 /**
  * Rebuild event signatures for all existing roster records

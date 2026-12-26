@@ -79,6 +79,7 @@
             <file>tests/Reports/EvergreenYearIsolationTest.php</file>
             <file>tests/Reports/ProgramYearResolveTest.php</file>
             <file>tests/Reports/ProgramYearFilterTest.php</file>
+            <file>tests/Reports/RosterBackup250Test.php</file>
             <file>tests/Reports/SeasonRenameSignatureReconcileTest.php</file>
             <file>tests/Reports/ReconcileOrdersCliLoadingTest.php</file>
             <file>tests/Reports/ReconcileOrdersCliSiblingsFlagTest.php</file>
