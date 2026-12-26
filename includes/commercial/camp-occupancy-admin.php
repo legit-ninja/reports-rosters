@@ -31,7 +31,7 @@ function intersoccer_commercial_check_nonce($action) {
 	}
 	$ok = function_exists('wp_verify_nonce') && wp_verify_nonce($nonce, $action);
 	if (!$ok) {
-		wp_die('The link you followed has expired.');
+		wp_die(__('The link you followed has expired.', 'intersoccer-reports-rosters'));
 	}
 }
 
@@ -186,7 +186,7 @@ function intersoccer_camp_occupancy_handle_post() {
 		return $notice;
 	}
 	if (!intersoccer_commercial_current_user_can()) {
-		wp_die('You do not have permission to change camp occupancy.');
+		wp_die(__('You do not have permission to change camp occupancy.', 'intersoccer-reports-rosters'));
 	}
 
 	$action = sanitize_text_field(wp_unslash((string) $_POST['intersoccer_camp_occupancy_action']));
@@ -201,7 +201,7 @@ function intersoccer_camp_occupancy_handle_post() {
 		);
 		if (!$sanitized['ok']) {
 			$notice['type'] = 'error';
-			$notice['message'] = 'Settings were not saved.';
+			$notice['message'] = __('Settings were not saved.', 'intersoccer-reports-rosters');
 			$notice['errors'] = $sanitized['errors'];
 			return $notice;
 		}
@@ -210,7 +210,7 @@ function intersoccer_camp_occupancy_handle_post() {
 			$sanitized['settings']
 		);
 		$notice['type'] = 'success';
-		$notice['message'] = 'Alert settings saved.';
+		$notice['message'] = __('Alert settings saved.', 'intersoccer-reports-rosters');
 		return $notice;
 	}
 
@@ -223,7 +223,7 @@ function intersoccer_camp_occupancy_handle_post() {
 
 	if (empty($_FILES['camp_schedule_file']) || !is_array($_FILES['camp_schedule_file'])) {
 		$notice['type'] = 'error';
-		$notice['message'] = 'Choose a CSV or XLSX file to import.';
+		$notice['message'] = __('Choose a CSV or XLSX file to import.', 'intersoccer-reports-rosters');
 		return $notice;
 	}
 
@@ -236,12 +236,12 @@ function intersoccer_camp_occupancy_handle_post() {
 	$error = isset($file['error']) ? (int) $file['error'] : $upload_missing;
 	if ($error !== $upload_ok || $tmp === '' || !is_uploaded_file($tmp)) {
 		$notice['type'] = 'error';
-		$notice['message'] = 'The upload was rejected.';
+		$notice['message'] = __('The upload was rejected.', 'intersoccer-reports-rosters');
 		return $notice;
 	}
 	if ($size <= 0 || $size > 2 * 1024 * 1024) {
 		$notice['type'] = 'error';
-		$notice['message'] = 'The file must be between 1 byte and 2 MB.';
+		$notice['message'] = __('The file must be between 1 byte and 2 MB.', 'intersoccer-reports-rosters');
 		return $notice;
 	}
 
@@ -255,7 +255,7 @@ function intersoccer_camp_occupancy_handle_post() {
 		$contents = file_get_contents($tmp);
 		if (!is_string($contents)) {
 			$notice['type'] = 'error';
-			$notice['message'] = 'The uploaded file could not be read.';
+			$notice['message'] = __('The uploaded file could not be read.', 'intersoccer-reports-rosters');
 			return $notice;
 		}
 		$result = $sheet->import_csv($contents, $store, $dry_run, $imported_at);
@@ -263,7 +263,7 @@ function intersoccer_camp_occupancy_handle_post() {
 		$result = $sheet->import_xlsx($tmp, $store, $dry_run, $imported_at);
 	} else {
 		$notice['type'] = 'error';
-		$notice['message'] = 'Upload a CSV or XLSX file.';
+		$notice['message'] = __('Upload a CSV or XLSX file.', 'intersoccer-reports-rosters');
 		return $notice;
 	}
 
@@ -272,17 +272,18 @@ function intersoccer_camp_occupancy_handle_post() {
 	$notice['warnings'] = $result['warnings'];
 	if (!$result['ok']) {
 		$notice['type'] = 'error';
-		$notice['message'] = 'The sheet was not imported because it has validation errors.';
+		$notice['message'] = __('The sheet was not imported because it has validation errors.', 'intersoccer-reports-rosters');
 		return $notice;
 	}
 	if ($dry_run) {
 		$notice['type'] = 'success';
-		$notice['message'] = 'Dry run passed. No rows were saved.';
+		$notice['message'] = __('Dry run passed. No rows were saved.', 'intersoccer-reports-rosters');
 		return $notice;
 	}
 	$notice['type'] = 'success';
 	$notice['message'] = sprintf(
-		'Import finished. Inserted %d row(s). Updated %d row(s).',
+		/* translators: 1: inserted row count, 2: updated row count */
+		__('Import finished. Inserted %d row(s). Updated %d row(s).', 'intersoccer-reports-rosters'),
 		(int) $result['inserted'],
 		(int) $result['updated']
 	);
@@ -304,7 +305,7 @@ function intersoccer_camp_occupancy_maybe_export() {
 		return;
 	}
 	if (!intersoccer_commercial_current_user_can()) {
-		wp_die('You do not have permission to export this report.');
+		wp_die(__('You do not have permission to export this report.', 'intersoccer-reports-rosters'));
 	}
 	intersoccer_commercial_check_nonce('intersoccer_camp_occupancy_export');
 
@@ -316,7 +317,7 @@ function intersoccer_camp_occupancy_maybe_export() {
 			$excel = new \InterSoccer\ReportsRosters\Commercial\CampOccupancyExcel();
 			$binary = $excel->build_binary($data['occupancy']);
 		} catch (\Throwable $e) {
-			wp_die('The occupancy export could not be built.');
+			wp_die(__('The occupancy export could not be built.', 'intersoccer-reports-rosters'));
 		}
 		while (ob_get_level() > 0) {
 			ob_end_clean();
@@ -339,12 +340,12 @@ function intersoccer_camp_occupancy_maybe_export() {
 	try {
 		$rows = $export->build_rows($data['schedule'], $data['rosters'], $data['settings'], intersoccer_commercial_today());
 	} catch (\Throwable $e) {
-		wp_die('The anonymized export was refused.');
+		wp_die(__('The anonymized export was refused.', 'intersoccer-reports-rosters'));
 	}
 	$format = $which === 'ai_json' ? 'json' : 'csv';
 	$download = $export->download_body($rows, $format);
 	if (empty($download['ok']) || $download['body'] === '') {
-		wp_die('The anonymized export was refused.');
+		wp_die(__('The anonymized export was refused.', 'intersoccer-reports-rosters'));
 	}
 
 	while (ob_get_level() > 0) {
@@ -365,18 +366,45 @@ function intersoccer_camp_occupancy_maybe_export() {
 }
 
 /**
+ * Translate a stored English season filter value for display.
+ *
+ * Option values stay English so filters keep matching extracted season types.
+ *
+ * @param string $season_type Stored English season type.
+ * @return string
+ */
+function intersoccer_camp_occupancy_season_filter_label($season_type) {
+	switch ((string) $season_type) {
+		case 'Summer':
+			return __('Summer', 'intersoccer-reports-rosters');
+		case 'Winter':
+			return __('Winter', 'intersoccer-reports-rosters');
+		case 'Autumn':
+			return __('Autumn', 'intersoccer-reports-rosters');
+		case 'Spring':
+			return __('Spring', 'intersoccer-reports-rosters');
+		case 'Easter':
+			return __('Easter', 'intersoccer-reports-rosters');
+		case 'Halloween':
+			return __('Halloween', 'intersoccer-reports-rosters');
+		default:
+			return (string) $season_type;
+	}
+}
+
+/**
  * @param string $level
  * @return string
  */
 function intersoccer_camp_occupancy_alert_label($level) {
 	$labels = [
-		'critical' => 'Critical',
-		'warning' => 'Warning',
-		'ok' => 'OK',
-		'not_yet' => 'Not yet in window',
-		'past' => 'Past',
-		'over_capacity' => 'Over capacity',
-		'capacity_unset' => 'Capacity unset',
+		'critical' => __('Critical', 'intersoccer-reports-rosters'),
+		'warning' => __('Warning', 'intersoccer-reports-rosters'),
+		'ok' => __('OK', 'intersoccer-reports-rosters'),
+		'not_yet' => __('Not yet in window', 'intersoccer-reports-rosters'),
+		'past' => __('Past', 'intersoccer-reports-rosters'),
+		'over_capacity' => __('Over capacity', 'intersoccer-reports-rosters'),
+		'capacity_unset' => __('Capacity unset', 'intersoccer-reports-rosters'),
 	];
 
 	return isset($labels[$level]) ? $labels[$level] : (string) $level;
@@ -389,7 +417,7 @@ function intersoccer_camp_occupancy_alert_label($level) {
  */
 function intersoccer_render_camp_occupancy_page() {
 	if (!intersoccer_commercial_current_user_can()) {
-		wp_die('You do not have permission to view camp occupancy.');
+		wp_die(__('You do not have permission to view camp occupancy.', 'intersoccer-reports-rosters'));
 	}
 
 	$notice = intersoccer_camp_occupancy_handle_post();
@@ -397,8 +425,8 @@ function intersoccer_render_camp_occupancy_page() {
 	$filters = $data['filters'];
 	$settings = $data['settings'];
 	$xlsx_note = \InterSoccer\ReportsRosters\Commercial\CampScheduleSheet::xlsx_supported()
-		? 'CSV and XLSX files are accepted.'
-		: 'CSV files are accepted. XLSX import is unavailable on this site.';
+		? __('CSV and XLSX files are accepted.', 'intersoccer-reports-rosters')
+		: __('CSV files are accepted. XLSX import is unavailable on this site.', 'intersoccer-reports-rosters');
 
 	$regions = [];
 	$store = new \InterSoccer\ReportsRosters\Commercial\WpdbCampScheduleStore();
@@ -422,8 +450,8 @@ function intersoccer_render_camp_occupancy_page() {
 	$json_url = add_query_arg(array_merge($export_base, ['intersoccer_camp_export' => 'ai_json']), admin_url('admin.php'));
 
 	echo '<div class="wrap">';
-	echo '<h1>Camp occupancy</h1>';
-	echo '<p>Weekly camp occupancy from the imported schedule and active bookings. Cancelled, refunded, failed, and placeholder bookings are excluded.</p>';
+	echo '<h1>' . esc_html__('Camp occupancy', 'intersoccer-reports-rosters') . '</h1>';
+	echo '<p>' . esc_html__('Weekly camp occupancy from the imported schedule and active bookings. Cancelled, refunded, failed, and placeholder bookings are excluded.', 'intersoccer-reports-rosters') . '</p>';
 
 	if ($notice['type'] !== '') {
 		$class = $notice['type'] === 'success' ? 'notice-success' : 'notice-error';
@@ -432,7 +460,11 @@ function intersoccer_render_camp_occupancy_page() {
 			echo '<ul>';
 			foreach ($notice['errors'] as $error) {
 				if (is_array($error)) {
-					echo '<li>Row ' . esc_html((string) $error['row']) . ': ' . esc_html((string) $error['message']) . '</li>';
+					echo '<li>' . esc_html(sprintf(
+						/* translators: %d: source sheet row number */
+						__('Row %d:', 'intersoccer-reports-rosters'),
+						(int) $error['row']
+					)) . ' ' . esc_html((string) $error['message']) . '</li>';
 				} else {
 					echo '<li>' . esc_html((string) $error) . '</li>';
 				}
@@ -442,27 +474,40 @@ function intersoccer_render_camp_occupancy_page() {
 		if ($notice['warnings'] !== []) {
 			echo '<ul>';
 			foreach ($notice['warnings'] as $warning) {
-				echo '<li>Row ' . esc_html((string) $warning['row']) . ': ' . esc_html((string) $warning['message']) . '</li>';
+				echo '<li>' . esc_html(sprintf(
+					/* translators: %d: source sheet row number */
+					__('Row %d:', 'intersoccer-reports-rosters'),
+					(int) $warning['row']
+				)) . ' ' . esc_html((string) $warning['message']) . '</li>';
 			}
 			echo '</ul>';
 		}
 		echo '</div>';
 	}
 
-	echo '<h2>Schedule import</h2>';
-	echo '<p>' . esc_html($xlsx_note) . ' Required columns: camp, venue, week start, week end, capacity, price. Optional: region, alert threshold.</p>';
+	echo '<h2>' . esc_html__('Schedule import', 'intersoccer-reports-rosters') . '</h2>';
+	echo '<p>' . esc_html($xlsx_note) . ' ' . esc_html__('Required columns: camp, venue, week start, week end, capacity, price. Optional: region, alert threshold.', 'intersoccer-reports-rosters') . '</p>';
 	echo '<form method="post" enctype="multipart/form-data">';
 	intersoccer_commercial_nonce_field('intersoccer_camp_occupancy_import');
 	echo '<input type="hidden" name="intersoccer_camp_occupancy_action" value="import" />';
 	echo '<p><input type="file" name="camp_schedule_file" accept=".csv,.txt,.xlsx" required /></p>';
-	echo '<p><label><input type="checkbox" name="dry_run" value="1" /> Dry run (validate only, do not save)</label></p>';
-	echo '<p><button type="submit" class="button button-primary">Import schedule</button></p>';
+	echo '<p><label><input type="checkbox" name="dry_run" value="1" /> ' . esc_html__('Dry run (validate only, do not save)', 'intersoccer-reports-rosters') . '</label></p>';
+	echo '<p><button type="submit" class="button button-primary">' . esc_html__('Import schedule', 'intersoccer-reports-rosters') . '</button></p>';
 	echo '</form>';
 
 	if ($notice['rows'] !== []) {
-		echo '<h3>Import preview</h3>';
+		echo '<h3>' . esc_html__('Import preview', 'intersoccer-reports-rosters') . '</h3>';
 		echo '<table class="widefat striped"><thead><tr>';
-		foreach (['Camp', 'Venue', 'Region', 'Week start', 'Week end', 'Capacity', 'Price', 'Alert threshold'] as $heading) {
+		foreach ([
+			__('Camp', 'intersoccer-reports-rosters'),
+			__('Venue', 'intersoccer-reports-rosters'),
+			__('Region', 'intersoccer-reports-rosters'),
+			__('Week start', 'intersoccer-reports-rosters'),
+			__('Week end', 'intersoccer-reports-rosters'),
+			__('Capacity', 'intersoccer-reports-rosters'),
+			__('Price', 'intersoccer-reports-rosters'),
+			__('Alert threshold', 'intersoccer-reports-rosters'),
+		] as $heading) {
 			echo '<th>' . esc_html($heading) . '</th>';
 		}
 		echo '</tr></thead><tbody>';
@@ -481,46 +526,59 @@ function intersoccer_render_camp_occupancy_page() {
 		echo '</tbody></table>';
 	}
 
-	echo '<h2>Alert settings</h2>';
+	echo '<h2>' . esc_html__('Alert settings', 'intersoccer-reports-rosters') . '</h2>';
 	echo '<form method="post">';
 	intersoccer_commercial_nonce_field('intersoccer_camp_occupancy_settings');
 	echo '<input type="hidden" name="intersoccer_camp_occupancy_action" value="save_settings" />';
-	echo '<p><label>Critical occupancy % <input type="number" name="critical_occupancy_pct" min="0" max="100" step="0.1" value="' . esc_attr((string) $settings['critical_occupancy_pct']) . '" /></label></p>';
-	echo '<p><label>Warning occupancy % <input type="number" name="warning_occupancy_pct" min="0" max="100" step="0.1" value="' . esc_attr((string) $settings['warning_occupancy_pct']) . '" /></label></p>';
-	echo '<p><label>Lead time (weeks) <input type="number" name="lead_time_weeks" min="0" max="52" step="1" value="' . esc_attr((string) $settings['lead_time_weeks']) . '" /></label></p>';
-	echo '<p><button type="submit" class="button">Save settings</button></p>';
+	echo '<p><label>' . esc_html__('Critical occupancy %', 'intersoccer-reports-rosters') . ' <input type="number" name="critical_occupancy_pct" min="0" max="100" step="0.1" value="' . esc_attr((string) $settings['critical_occupancy_pct']) . '" /></label></p>';
+	echo '<p><label>' . esc_html__('Warning occupancy %', 'intersoccer-reports-rosters') . ' <input type="number" name="warning_occupancy_pct" min="0" max="100" step="0.1" value="' . esc_attr((string) $settings['warning_occupancy_pct']) . '" /></label></p>';
+	echo '<p><label>' . esc_html__('Lead time (weeks)', 'intersoccer-reports-rosters') . ' <input type="number" name="lead_time_weeks" min="0" max="52" step="1" value="' . esc_attr((string) $settings['lead_time_weeks']) . '" /></label></p>';
+	echo '<p><button type="submit" class="button">' . esc_html__('Save settings', 'intersoccer-reports-rosters') . '</button></p>';
 	echo '</form>';
 
-	echo '<h2>Weekly occupancy</h2>';
+	echo '<h2>' . esc_html__('Weekly occupancy', 'intersoccer-reports-rosters') . '</h2>';
 	echo '<form method="get">';
 	echo '<input type="hidden" name="page" value="intersoccer-camp-occupancy" />';
-	echo '<label>Year <input type="number" name="year" value="' . esc_attr($filters['year']) . '" min="2000" max="2100" /></label> ';
-	echo '<label>Season <select name="season"><option value="">All</option>';
+	echo '<label>' . esc_html__('Year', 'intersoccer-reports-rosters') . ' <input type="number" name="year" value="' . esc_attr($filters['year']) . '" min="2000" max="2100" /></label> ';
+	echo '<label>' . esc_html__('Season', 'intersoccer-reports-rosters') . ' <select name="season"><option value="">' . esc_html__('All', 'intersoccer-reports-rosters') . '</option>';
 	foreach (['Summer', 'Winter', 'Autumn', 'Spring', 'Easter', 'Halloween'] as $season_type) {
 		$selected = $filters['season'] === $season_type ? ' selected="selected"' : '';
-		echo '<option value="' . esc_attr($season_type) . '"' . $selected . '>' . esc_html($season_type) . '</option>';
+		echo '<option value="' . esc_attr($season_type) . '"' . $selected . '>' . esc_html(intersoccer_camp_occupancy_season_filter_label($season_type)) . '</option>';
 	}
 	echo '</select></label> ';
-	echo '<label>Region <select name="region"><option value="">All</option>';
+	echo '<label>' . esc_html__('Region', 'intersoccer-reports-rosters') . ' <select name="region"><option value="">' . esc_html__('All', 'intersoccer-reports-rosters') . '</option>';
 	foreach ($regions as $region) {
 		$selected = $filters['region'] === $region ? ' selected="selected"' : '';
 		echo '<option value="' . esc_attr($region) . '"' . $selected . '>' . esc_html($region) . '</option>';
 	}
 	echo '</select></label> ';
-	echo '<button type="submit" class="button">Filter</button>';
+	echo '<button type="submit" class="button">' . esc_html__('Filter', 'intersoccer-reports-rosters') . '</button>';
 	echo '</form>';
 
 	echo '<p>';
-	echo '<a class="button" href="' . esc_url($excel_url) . '">Export occupancy to Excel</a> ';
-	echo '<a class="button button-primary" href="' . esc_url($csv_url) . '">Anonymized weekly summary export (no personal data)</a> ';
-	echo '<a class="button" href="' . esc_url($json_url) . '">Anonymized weekly summary export JSON (no personal data)</a>';
+	echo '<a class="button" href="' . esc_url($excel_url) . '">' . esc_html__('Export occupancy to Excel', 'intersoccer-reports-rosters') . '</a> ';
+	echo '<a class="button button-primary" href="' . esc_url($csv_url) . '">' . esc_html__('Anonymized weekly summary export (no personal data)', 'intersoccer-reports-rosters') . '</a> ';
+	echo '<a class="button" href="' . esc_url($json_url) . '">' . esc_html__('Anonymized weekly summary export JSON (no personal data)', 'intersoccer-reports-rosters') . '</a>';
 	echo '</p>';
 
 	if ($data['occupancy'] === []) {
-		echo '<p>No schedule rows match these filters. Import a camp schedule to see occupancy.</p>';
+		echo '<p>' . esc_html__('No schedule rows match these filters. Import a camp schedule to see occupancy.', 'intersoccer-reports-rosters') . '</p>';
 	} else {
 		echo '<table class="widefat striped"><thead><tr>';
-		foreach (['Camp', 'Venue', 'Region', 'Week start', 'Week end', 'Booked', 'Capacity', 'Occupancy %', 'Remaining', 'Estimated revenue', 'Actual revenue', 'Alert'] as $heading) {
+		foreach ([
+			__('Camp', 'intersoccer-reports-rosters'),
+			__('Venue', 'intersoccer-reports-rosters'),
+			__('Region', 'intersoccer-reports-rosters'),
+			__('Week start', 'intersoccer-reports-rosters'),
+			__('Week end', 'intersoccer-reports-rosters'),
+			__('Booked', 'intersoccer-reports-rosters'),
+			__('Capacity', 'intersoccer-reports-rosters'),
+			__('Occupancy %', 'intersoccer-reports-rosters'),
+			__('Remaining', 'intersoccer-reports-rosters'),
+			__('Estimated revenue', 'intersoccer-reports-rosters'),
+			__('Actual revenue', 'intersoccer-reports-rosters'),
+			__('Alert', 'intersoccer-reports-rosters'),
+		] as $heading) {
 			echo '<th>' . esc_html($heading) . '</th>';
 		}
 		echo '</tr></thead><tbody>';

@@ -8,6 +8,27 @@
 defined('ABSPATH') or die('No script kiddies please!');
 
 /**
+ * Translate a stored English preset label for display.
+ *
+ * Definitions keep the English label so tests and stored values stay stable.
+ *
+ * @param string $label Stored English label.
+ * @return string
+ */
+function intersoccer_commercial_seasonal_preset_display_label($label) {
+	switch ((string) $label) {
+		case 'Winter Courses':
+			return __('Winter Courses', 'intersoccer-reports-rosters');
+		case 'Spring Courses':
+			return __('Spring Courses', 'intersoccer-reports-rosters');
+		case 'Easter Camps':
+			return __('Easter Camps', 'intersoccer-reports-rosters');
+		default:
+			return (string) $label;
+	}
+}
+
+/**
  * Render Winter Courses, Spring Courses, and Easter Camps links.
  *
  * @param string               $context 'booking' or 'final'.
@@ -24,9 +45,9 @@ function intersoccer_commercial_render_seasonal_preset_links($context, array $ar
 
 	echo '<div class="filter-row intersoccer-seasonal-presets">';
 	if ($context === 'booking') {
-		echo '<strong>Season presets (opens Final Reports):</strong> ';
+		echo '<strong>' . esc_html__('Season presets (opens Final Reports):', 'intersoccer-reports-rosters') . '</strong> ';
 	} else {
-		echo '<strong>Season presets:</strong> ';
+		echo '<strong>' . esc_html__('Season presets:', 'intersoccer-reports-rosters') . '</strong> ';
 	}
 	echo '<span class="intersoccer-seasonal-preset-links">';
 
@@ -52,7 +73,7 @@ function intersoccer_commercial_render_seasonal_preset_links($context, array $ar
 		printf(
 			'<a class="button button-small" href="%1$s">%2$s</a> ',
 			esc_url($url),
-			esc_html($definition['label'])
+			esc_html(intersoccer_commercial_seasonal_preset_display_label($definition['label']))
 		);
 	}
 

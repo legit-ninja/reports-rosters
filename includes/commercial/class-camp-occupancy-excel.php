@@ -18,20 +18,20 @@ class CampOccupancyExcel {
 	 */
 	public static function headers() {
 		return [
-			'Year',
-			'Week start',
-			'Week end',
-			'Camp',
-			'Venue',
-			'Region',
-			'Booked',
-			'Capacity',
-			'Occupancy %',
-			'Remaining seats',
-			'Sheet price',
-			'Estimated revenue',
-			'Actual revenue',
-			'Alert level',
+			__('Year', 'intersoccer-reports-rosters'),
+			__('Week start', 'intersoccer-reports-rosters'),
+			__('Week end', 'intersoccer-reports-rosters'),
+			__('Camp', 'intersoccer-reports-rosters'),
+			__('Venue', 'intersoccer-reports-rosters'),
+			__('Region', 'intersoccer-reports-rosters'),
+			__('Booked', 'intersoccer-reports-rosters'),
+			__('Capacity', 'intersoccer-reports-rosters'),
+			__('Occupancy %', 'intersoccer-reports-rosters'),
+			__('Remaining seats', 'intersoccer-reports-rosters'),
+			__('Sheet price', 'intersoccer-reports-rosters'),
+			__('Estimated revenue', 'intersoccer-reports-rosters'),
+			__('Actual revenue', 'intersoccer-reports-rosters'),
+			__('Alert level', 'intersoccer-reports-rosters'),
 		];
 	}
 
@@ -85,7 +85,7 @@ class CampOccupancyExcel {
 
 		$spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
 		$sheet = $spreadsheet->getActiveSheet();
-		$sheet->setTitle('Camp occupancy');
+		$sheet->setTitle(__('Camp occupancy', 'intersoccer-reports-rosters'));
 		$headers = self::headers();
 		$sheet->fromArray($headers, null, 'A1');
 		$last_col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($headers));

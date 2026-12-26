@@ -18,6 +18,11 @@ defined('ABSPATH') or die('No script kiddies please!');
 
 class AnonymizedWeeklyExport {
 	/**
+	 * Column headers for the anonymized weekly export.
+	 *
+	 * These values are stable English machine keys for external analysis.
+	 * They stay English and are not translated.
+	 *
 	 * @return string[]
 	 */
 	public static function allowed_keys() {

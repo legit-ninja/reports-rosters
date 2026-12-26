@@ -383,7 +383,7 @@ class CampScheduleSheet {
 
 		$handle = fopen('php://temp', 'r+');
 		if ($handle === false) {
-			return ['matrix' => [], 'row_numbers' => [], 'error' => 'Could not read the CSV text.'];
+			return ['matrix' => [], 'row_numbers' => [], 'error' => __('Could not read the CSV text.', 'intersoccer-reports-rosters')];
 		}
 		fwrite($handle, $csv);
 		rewind($handle);
@@ -406,7 +406,7 @@ class CampScheduleSheet {
 		fclose($handle);
 
 		if ($matrix === []) {
-			return ['matrix' => [], 'row_numbers' => [], 'error' => 'The sheet is empty.'];
+			return ['matrix' => [], 'row_numbers' => [], 'error' => __('The sheet is empty.', 'intersoccer-reports-rosters')];
 		}
 
 		return ['matrix' => $matrix, 'row_numbers' => $row_numbers, 'error' => ''];
@@ -423,7 +423,7 @@ class CampScheduleSheet {
 			return [
 				'matrix' => [],
 				'row_numbers' => [],
-				'error' => 'XLSX import is unavailable. Use a CSV file.',
+				'error' => __('XLSX import is unavailable. Use a CSV file.', 'intersoccer-reports-rosters'),
 			];
 		}
 		try {
@@ -431,7 +431,7 @@ class CampScheduleSheet {
 			$sheet = $spreadsheet->getActiveSheet();
 			$raw = $sheet->toArray(null, true, false, false);
 		} catch (\Throwable $e) {
-			return ['matrix' => [], 'row_numbers' => [], 'error' => 'The XLSX file could not be read.'];
+			return ['matrix' => [], 'row_numbers' => [], 'error' => __('The XLSX file could not be read.', 'intersoccer-reports-rosters')];
 		}
 
 		$matrix = [];
@@ -448,7 +448,7 @@ class CampScheduleSheet {
 			$row_numbers[] = ((int) $index) + 1;
 		}
 		if ($matrix === []) {
-			return ['matrix' => [], 'row_numbers' => [], 'error' => 'The sheet is empty.'];
+			return ['matrix' => [], 'row_numbers' => [], 'error' => __('The sheet is empty.', 'intersoccer-reports-rosters')];
 		}
 
 		return ['matrix' => $matrix, 'row_numbers' => $row_numbers, 'error' => ''];
@@ -468,7 +468,7 @@ class CampScheduleSheet {
 		if ($matrix === []) {
 			return [
 				'rows' => [],
-				'errors' => [['row' => 1, 'message' => 'The sheet is empty.']],
+				'errors' => [['row' => 1, 'message' => __('The sheet is empty.', 'intersoccer-reports-rosters')]],
 				'warnings' => [],
 			];
 		}
@@ -485,7 +485,11 @@ class CampScheduleSheet {
 			if (!isset($columns[$field])) {
 				$errors[] = [
 					'row' => $header_row_number,
-					'message' => 'Missing required column: ' . $field . '.',
+					'message' => sprintf(
+						/* translators: %s: required column field name */
+						__('Missing required column: %s.', 'intersoccer-reports-rosters'),
+						$field
+					),
 				];
 			}
 		}
@@ -509,7 +513,7 @@ class CampScheduleSheet {
 			if (isset($seen[$key])) {
 				$warnings[] = [
 					'row' => $row_number,
-					'message' => 'This row replaces an earlier row with the same camp, venue, and week start.',
+					'message' => __('This row replaces an earlier row with the same camp, venue, and week start.', 'intersoccer-reports-rosters'),
 				];
 			}
 			$seen[$key] = $parsed['row'];
@@ -628,34 +632,34 @@ class CampScheduleSheet {
 		$threshold_raw = $this->cell($raw, $columns, 'alert_threshold');
 
 		if ($camp_name === '') {
-			$errors[] = ['row' => $row_number, 'message' => 'Camp name is required.'];
+			$errors[] = ['row' => $row_number, 'message' => __('Camp name is required.', 'intersoccer-reports-rosters')];
 		}
 		if ($venue === '') {
-			$errors[] = ['row' => $row_number, 'message' => 'Venue is required.'];
+			$errors[] = ['row' => $row_number, 'message' => __('Venue is required.', 'intersoccer-reports-rosters')];
 		}
 
 		$week_start = $this->parse_date($week_start_raw);
 		$week_end = $this->parse_date($week_end_raw);
 		if ($week_start === null) {
-			$errors[] = ['row' => $row_number, 'message' => 'Week start is not a valid date.'];
+			$errors[] = ['row' => $row_number, 'message' => __('Week start is not a valid date.', 'intersoccer-reports-rosters')];
 		}
 		if ($week_end === null) {
-			$errors[] = ['row' => $row_number, 'message' => 'Week end is not a valid date.'];
+			$errors[] = ['row' => $row_number, 'message' => __('Week end is not a valid date.', 'intersoccer-reports-rosters')];
 		}
 		if ($week_start !== null && $week_end !== null && $week_end < $week_start) {
-			$errors[] = ['row' => $row_number, 'message' => 'Week end is before week start.'];
+			$errors[] = ['row' => $row_number, 'message' => __('Week end is before week start.', 'intersoccer-reports-rosters')];
 		}
 
 		$capacity = null;
 		if (!preg_match('/^\d+$/', $capacity_raw)) {
-			$errors[] = ['row' => $row_number, 'message' => 'Capacity must be a non-negative integer.'];
+			$errors[] = ['row' => $row_number, 'message' => __('Capacity must be a non-negative integer.', 'intersoccer-reports-rosters')];
 		} else {
 			$capacity = (int) $capacity_raw;
 		}
 
 		$price = $this->parse_non_negative_number($price_raw);
 		if ($price === null) {
-			$errors[] = ['row' => $row_number, 'message' => 'Price must be a non-negative number.'];
+			$errors[] = ['row' => $row_number, 'message' => __('Price must be a non-negative number.', 'intersoccer-reports-rosters')];
 		}
 
 		$threshold = null;
@@ -666,7 +670,7 @@ class CampScheduleSheet {
 			}
 			$threshold_number = $this->parse_non_negative_number($threshold_text);
 			if ($threshold_number === null || $threshold_number > 100) {
-				$errors[] = ['row' => $row_number, 'message' => 'Alert threshold must be between 0 and 100.'];
+				$errors[] = ['row' => $row_number, 'message' => __('Alert threshold must be between 0 and 100.', 'intersoccer-reports-rosters')];
 			} else {
 				$threshold = $threshold_number;
 			}

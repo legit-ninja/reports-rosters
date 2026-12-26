@@ -343,8 +343,8 @@ class MenuManager {
 
         $camp_occupancy_hook = add_submenu_page(
             'intersoccer-reports-rosters',
-            'Camp occupancy',
-            'Camp occupancy',
+            __('Camp occupancy', 'intersoccer-reports-rosters'),
+            __('Camp occupancy', 'intersoccer-reports-rosters'),
             'intersoccer_use_booking_reports',
             'intersoccer-camp-occupancy',
             [$this, 'render_camp_occupancy']
@@ -624,7 +624,7 @@ class MenuManager {
             intersoccer_render_camp_occupancy_page();
             return;
         }
-        wp_die('Camp occupancy page is not available.');
+        wp_die(__('Camp occupancy page is not available.', 'intersoccer-reports-rosters'));
     }
 
     public function render_reports(): void {

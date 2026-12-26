@@ -52,16 +52,16 @@ class CampOccupancyCalculator {
 		$lead = isset($input['lead_time_weeks']) ? $input['lead_time_weeks'] : $defaults['lead_time_weeks'];
 
 		if (!is_numeric($critical) || (float) $critical < 0 || (float) $critical > 100) {
-			$errors[] = 'Critical occupancy must be between 0 and 100.';
+			$errors[] = __('Critical occupancy must be between 0 and 100.', 'intersoccer-reports-rosters');
 		}
 		if (!is_numeric($warning) || (float) $warning < 0 || (float) $warning > 100) {
-			$errors[] = 'Warning occupancy must be between 0 and 100.';
+			$errors[] = __('Warning occupancy must be between 0 and 100.', 'intersoccer-reports-rosters');
 		}
 		if (!preg_match('/^\d+$/', (string) $lead) || (int) $lead > 52) {
-			$errors[] = 'Lead time must be a whole number of weeks from 0 to 52.';
+			$errors[] = __('Lead time must be a whole number of weeks from 0 to 52.', 'intersoccer-reports-rosters');
 		}
 		if ($errors === [] && (float) $critical >= (float) $warning) {
-			$errors[] = 'Critical occupancy must be lower than warning occupancy.';
+			$errors[] = __('Critical occupancy must be lower than warning occupancy.', 'intersoccer-reports-rosters');
 		}
 		if ($errors !== []) {
 			return ['ok' => false, 'settings' => $defaults, 'errors' => $errors];
