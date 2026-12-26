@@ -105,6 +105,7 @@ class AnonymizedWeeklyExportTest extends TestCase {
 
 	public function test_guard_drops_extra_keys_and_refuses_email_in_an_allowed_cell(): void {
 		$export = new AnonymizedWeeklyExport();
+		$export->set_known_values($this->known_fixture_values());
 		$safe = $export->guard_rows(
 			[
 				[
@@ -159,6 +160,117 @@ class AnonymizedWeeklyExportTest extends TestCase {
 		$this->assertSame('', $rows[0]['age_group']);
 		$csv = $export->to_csv($rows);
 		$this->assertStringContainsString('booking_count', $csv);
+	}
+
+	/**
+	 * @dataProvider planted_text_column_provider
+	 */
+	public function test_planted_name_in_each_text_column_refuses_csv_and_json($column): void {
+		$export = new AnonymizedWeeklyExport();
+		$export->set_known_values($this->known_fixture_values());
+		$planted = 'Planted Name X';
+		$row = $this->safe_export_row();
+		$row[$column] = $planted;
+
+		foreach (['csv', 'json'] as $format) {
+			$download = $export->download_body([$row], $format);
+			$this->assertFalse($download['ok'], $column . ' ' . $format);
+			$this->assertSame('', $download['body'], $column . ' ' . $format);
+			$this->assertStringContainsString('not on the allowed list', $download['message']);
+			$this->assertStringContainsString($column, $download['message']);
+			$this->assertStringNotContainsString($planted, $download['message']);
+		}
+	}
+
+	/**
+	 * @return array<int,array<int,string>>
+	 */
+	public function planted_text_column_provider() {
+		return [
+			['age_group'],
+			['season'],
+			['activity_type'],
+			['region'],
+			['venue'],
+			['alert_level'],
+		];
+	}
+
+	public function test_normal_values_pass_and_produce_csv_and_json(): void {
+		$export = new AnonymizedWeeklyExport();
+		$rows = $export->build_rows(
+			[$this->schedule()],
+			[
+				$this->booking(['age_group' => '  u10  ']),
+				$this->booking(['age_group' => '5-13y (Full Day)', 'order_item_id' => 1002]),
+			],
+			CampOccupancyCalculator::default_settings(),
+			'2027-03-20'
+		);
+
+		$this->assertNotEmpty($rows);
+		$csv = $export->to_csv($rows);
+		$json = $export->to_json($rows);
+		$this->assertStringContainsString('Lakeside Camp', $csv);
+		$this->assertStringContainsString('Hall A', $csv);
+		$this->assertStringContainsString('Geneva', $json);
+		$this->assertStringContainsString('5-13y (Full Day)', $json);
+
+		$trimmed = $this->safe_export_row();
+		$trimmed['venue'] = '  Hall A  ';
+		$trimmed['region'] = ' geneva ';
+		$export->set_known_values($this->known_fixture_values());
+		$ok = $export->download_body([$trimmed], 'csv');
+		$this->assertTrue($ok['ok']);
+		$this->assertNotSame('', $ok['body']);
+	}
+
+	public function test_blank_age_group_and_blank_region_are_allowed(): void {
+		$export = new AnonymizedWeeklyExport();
+		$export->set_known_values($this->known_fixture_values());
+		$row = $this->safe_export_row();
+		$row['age_group'] = '';
+		$row['region'] = '';
+		$download = $export->download_body([$row], 'json');
+		$this->assertTrue($download['ok']);
+		$this->assertNotSame('', $download['body']);
+	}
+
+	/**
+	 * @return array<string,array<int,string>>
+	 */
+	private function known_fixture_values() {
+		return [
+			'season' => ['Lakeside Camp'],
+			'venue' => ['Hall A'],
+			'region' => ['Geneva'],
+			'age_group' => ['U8', 'U10', 'U12', '5-13y (Full Day)'],
+		];
+	}
+
+	/**
+	 * @return array<string,mixed>
+	 */
+	private function safe_export_row() {
+		return [
+			'year' => 2027,
+			'week_start' => '2027-04-05',
+			'week_end' => '2027-04-09',
+			'season' => 'Lakeside Camp',
+			'activity_type' => 'Camp',
+			'region' => 'Geneva',
+			'venue' => 'Hall A',
+			'age_group' => 'U10',
+			'booking_count' => 1,
+			'capacity' => 10,
+			'occupancy_pct' => 10,
+			'remaining_seats' => 9,
+			'gross_revenue' => 100,
+			'discount_total' => 0,
+			'net_revenue' => 100,
+			'coupon_redemptions' => 0,
+			'alert_level' => 'critical',
+		];
 	}
 
 	/**

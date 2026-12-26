@@ -58,6 +58,7 @@ class CommercialAdminStringsTest extends TestCase {
 		$this->assertStringContainsString("__('Row %d:', 'intersoccer-reports-rosters')", $admin);
 		$this->assertStringContainsString("__('Import finished. Inserted %d row(s). Updated %d row(s).', 'intersoccer-reports-rosters')", $admin);
 		$this->assertStringContainsString("__('The anonymized export was refused.', 'intersoccer-reports-rosters')", $admin);
+		$this->assertStringContainsString("__('The anonymized export was refused because a value in column %s is not on the allowed list.', 'intersoccer-reports-rosters')", $admin);
 
 		$this->assertStringContainsString("__('Alert level', 'intersoccer-reports-rosters')", $excel);
 		$this->assertStringContainsString("__('Camp occupancy', 'intersoccer-reports-rosters')", $excel);
@@ -347,6 +348,8 @@ class CommercialAdminStringsTest extends TestCase {
 			'Export refused: an unexpected date value was present.',
 			'Export refused: an identifier-like value was present.',
 			'Export refused: a nested value was present.',
+			'Export refused: a value is not on the allowed list for column ',
+			'/^Export refused: a value is not on the allowed list for column ([a-z_]+)\.$/',
 		];
 		$allow = [];
 		foreach ($values as $value) {

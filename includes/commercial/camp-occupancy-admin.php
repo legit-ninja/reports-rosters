@@ -340,12 +340,12 @@ function intersoccer_camp_occupancy_maybe_export() {
 	try {
 		$rows = $export->build_rows($data['schedule'], $data['rosters'], $data['settings'], intersoccer_commercial_today());
 	} catch (\Throwable $e) {
-		wp_die(__('The anonymized export was refused.', 'intersoccer-reports-rosters'));
+		intersoccer_camp_occupancy_die_anonymized_refusal($e->getMessage());
 	}
 	$format = $which === 'ai_json' ? 'json' : 'csv';
 	$download = $export->download_body($rows, $format);
 	if (empty($download['ok']) || $download['body'] === '') {
-		wp_die(__('The anonymized export was refused.', 'intersoccer-reports-rosters'));
+		intersoccer_camp_occupancy_die_anonymized_refusal(isset($download['message']) ? (string) $download['message'] : '');
 	}
 
 	while (ob_get_level() > 0) {
@@ -363,6 +363,31 @@ function intersoccer_camp_occupancy_maybe_export() {
 	}
 	echo $download['body'];
 	exit;
+}
+
+/**
+ * Stop the anonymized download with an English refusal message.
+ *
+ * The unknown value is never included. The column name may be named.
+ *
+ * @param string $reason Internal guard reason.
+ * @return void
+ */
+function intersoccer_camp_occupancy_die_anonymized_refusal($reason) {
+	$reason = (string) $reason;
+	if (preg_match('/^Export refused: a value is not on the allowed list for column ([a-z_]+)\.$/', $reason, $match)
+		&& in_array($match[1], \InterSoccer\ReportsRosters\Commercial\AnonymizedWeeklyExport::allowed_keys(), true)
+	) {
+		wp_die(
+			sprintf(
+				/* translators: %s: anonymized export column name */
+				__('The anonymized export was refused because a value in column %s is not on the allowed list.', 'intersoccer-reports-rosters'),
+				$match[1]
+			)
+		);
+	}
+
+	wp_die(__('The anonymized export was refused.', 'intersoccer-reports-rosters'));
 }
 
 /**

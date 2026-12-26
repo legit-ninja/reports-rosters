@@ -4,7 +4,8 @@
  *
  * Output rows are built only from the allowlist. The guard then scans the
  * finished rows and the serialized file and refuses to produce a body if a
- * forbidden key or a personal-data pattern is present.
+ * forbidden key, a personal-data pattern, or a text value that is not on
+ * the allowed list is present.
  *
  * Age-group rows share the camp week capacity, occupancy, remaining seats, and
  * alert level. Booking count and revenue on those rows are for that age group.
@@ -17,6 +18,13 @@ namespace InterSoccer\ReportsRosters\Commercial;
 defined('ABSPATH') or die('No script kiddies please!');
 
 class AnonymizedWeeklyExport {
+	/**
+	 * Known text values collected for this export run.
+	 *
+	 * @var array<string,array<string,bool>>|null
+	 */
+	private $known_values = null;
+
 	/**
 	 * Column headers for the anonymized weekly export.
 	 *
@@ -93,6 +101,42 @@ class AnonymizedWeeklyExport {
 	}
 
 	/**
+	 * Fixed activity types written by this export.
+	 *
+	 * @return string[]
+	 */
+	public static function allowed_activity_types() {
+		return ['Camp'];
+	}
+
+	/**
+	 * Alert levels produced by CampOccupancyCalculator::classify().
+	 *
+	 * @return string[]
+	 */
+	public static function allowed_alert_levels() {
+		return [
+			'critical',
+			'warning',
+			'ok',
+			'not_yet',
+			'past',
+			'over_capacity',
+			'capacity_unset',
+		];
+	}
+
+	/**
+	 * Replace the known-value lists. Tests use this to supply synthetic terms.
+	 *
+	 * @param array<string,array<int,string>> $values Column => allowed values.
+	 * @return void
+	 */
+	public function set_known_values(array $values) {
+		$this->known_values = $this->index_known_values($values);
+	}
+
+	/**
 	 * Build aggregated weekly rows. Personal fields on the source records are not copied.
 	 *
 	 * @param array<int,array<string,mixed>> $schedule_rows
@@ -102,6 +146,7 @@ class AnonymizedWeeklyExport {
 	 * @return array<int,array<string,mixed>>
 	 */
 	public function build_rows(array $schedule_rows, array $roster_rows, array $settings, $as_of) {
+		$this->remember_schedule_values($schedule_rows);
 		$calculator = new CampOccupancyCalculator();
 		$week_rows = $calculator->calculate($schedule_rows, $roster_rows, $settings, $as_of);
 		$week_index = [];
@@ -344,6 +389,7 @@ class AnonymizedWeeklyExport {
 		if (is_array($value) || is_object($value)) {
 			throw new \RuntimeException('Export refused: a nested value was present.');
 		}
+		$this->assert_column_rule($key, $value);
 		if ($value === null || $value === '') {
 			return;
 		}
@@ -362,6 +408,360 @@ class AnonymizedWeeklyExport {
 		) {
 			throw new \RuntimeException('Export refused: an identifier-like value was present.');
 		}
+	}
+
+	/**
+	 * Validate one output cell against the documented column rule.
+	 *
+	 * Surrounding whitespace is ignored. Text comparison ignores case.
+	 * The refused value is never included in the exception message.
+	 *
+	 * @param string $key
+	 * @param mixed  $value
+	 * @return void
+	 */
+	private function assert_column_rule($key, $value) {
+		if (in_array($key, ['week_start', 'week_end'], true)) {
+			$this->assert_strict_date($key, $value);
+			return;
+		}
+		if ($key === 'year') {
+			$this->assert_year($value);
+			return;
+		}
+		if (in_array($key, ['booking_count', 'capacity', 'remaining_seats', 'coupon_redemptions'], true)) {
+			$this->assert_numeric_column($key, $value, false);
+			return;
+		}
+		if (in_array($key, ['occupancy_pct', 'gross_revenue', 'discount_total', 'net_revenue'], true)) {
+			$this->assert_numeric_column($key, $value, $key === 'occupancy_pct');
+			return;
+		}
+
+		$text = $this->normalize_text($value);
+		if ($key === 'age_group') {
+			if ($text === '') {
+				return;
+			}
+			if ($this->is_known_value('age_group', $text) || $this->age_group_matches_pattern($text)) {
+				return;
+			}
+			$this->refuse_unknown($key);
+		}
+		if ($key === 'region') {
+			if ($text === '' || $this->is_known_value('region', $text)) {
+				return;
+			}
+			$this->refuse_unknown($key);
+		}
+		if ($key === 'season' || $key === 'venue') {
+			if ($text !== '' && $this->is_known_value($key, $text)) {
+				return;
+			}
+			$this->refuse_unknown($key);
+		}
+		if ($key === 'activity_type' || $key === 'alert_level') {
+			if ($text !== '' && $this->is_known_value($key, $text)) {
+				return;
+			}
+			$this->refuse_unknown($key);
+		}
+	}
+
+	/**
+	 * @param string $key
+	 * @param mixed  $value
+	 * @return void
+	 */
+	private function assert_strict_date($key, $value) {
+		$text = $this->normalize_text($value);
+		if ($text === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $text)) {
+			$this->refuse_unknown($key);
+		}
+		$date = \DateTimeImmutable::createFromFormat('!Y-m-d', $text);
+		if (!$date || $date->format('Y-m-d') !== $text) {
+			$this->refuse_unknown($key);
+		}
+	}
+
+	/**
+	 * @param mixed $value
+	 * @return void
+	 */
+	private function assert_year($value) {
+		if ($value === null || $value === '') {
+			$this->refuse_unknown('year');
+		}
+		if (!is_numeric($value) || (string) (int) $value !== trim((string) $value)) {
+			$this->refuse_unknown('year');
+		}
+		$year = (int) $value;
+		if ($year < 2000 || $year > 2100) {
+			$this->refuse_unknown('year');
+		}
+	}
+
+	/**
+	 * @param string $key
+	 * @param mixed  $value
+	 * @param bool   $allow_empty
+	 * @return void
+	 */
+	private function assert_numeric_column($key, $value, $allow_empty) {
+		if ($value === null || $value === '') {
+			if ($allow_empty) {
+				return;
+			}
+			$this->refuse_unknown($key);
+		}
+		if (!is_numeric($value)) {
+			$this->refuse_unknown($key);
+		}
+	}
+
+	/**
+	 * @param string $text Already trimmed.
+	 * @return bool
+	 */
+	private function age_group_matches_pattern($text) {
+		$patterns = [
+			'/^n\/a$/i',
+			'/^u\d{1,2}$/i',
+			'/^under\s+\d{1,2}$/i',
+			'/^pre-?k(?:\s+to\s+g5|-to-g5)$/i',
+			'/^\d{1,2}\+$/',
+			'/^\d{1,2}\s*[-\x{2013}]\s*\d{1,2}(?:\s*y)?$/iu',
+			'/^\d{1,2}-\d{1,2}(?:y)?(?:-(?:half-day|full-day|ans|jahre|demi-journee|journee-complete|halber-tag|ganzer-tag|halbtags))+$/i',
+			'/^\d{1,2}-\d{1,2}y\s*\((?:full day|half[- ]day)\)$/i',
+			'/^\d{1,2}-\d{1,2}-(?:ans|jahre)$/i',
+			'/^\d{1,2}-\d{1,2}\s+(?:ans|jahre)(?:\s*\([^)]+\))?$/iu',
+		];
+		foreach ($patterns as $pattern) {
+			if (preg_match($pattern, $text)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * @param string $column
+	 * @param string $text Already trimmed.
+	 * @return bool
+	 */
+	private function is_known_value($column, $text) {
+		$known = $this->known_value_index();
+		$needle = strtolower($text);
+
+		return isset($known[$column][$needle]);
+	}
+
+	/**
+	 * @param string $column
+	 * @return void
+	 */
+	private function refuse_unknown($column) {
+		throw new \RuntimeException(
+			'Export refused: a value is not on the allowed list for column ' . $column . '.'
+		);
+	}
+
+	/**
+	 * @param mixed $value
+	 * @return string
+	 */
+	private function normalize_text($value) {
+		if ($value === null) {
+			return '';
+		}
+
+		return trim((string) $value);
+	}
+
+	/**
+	 * @return array<string,array<string,bool>>
+	 */
+	private function known_value_index() {
+		if ($this->known_values === null) {
+			$this->known_values = $this->index_known_values($this->load_known_values());
+		}
+
+		return $this->known_values;
+	}
+
+	/**
+	 * @param array<int,array<string,mixed>> $schedule_rows
+	 * @return void
+	 */
+	private function remember_schedule_values(array $schedule_rows) {
+		$known = $this->known_value_index();
+		foreach ($schedule_rows as $row) {
+			if (!is_array($row)) {
+				continue;
+			}
+			foreach (['venue' => 'venue', 'region' => 'region', 'camp_name' => 'season', 'season' => 'season'] as $source => $column) {
+				if (!isset($row[$source])) {
+					continue;
+				}
+				$text = $this->normalize_text($row[$source]);
+				if ($text === '') {
+					continue;
+				}
+				$known[$column][strtolower($text)] = true;
+			}
+		}
+		$this->known_values = $known;
+	}
+
+	/**
+	 * Read-only known values from attribute terms, the camp schedule table,
+	 * and fixed plugin lists.
+	 *
+	 * @return array<string,array<int,string>>
+	 */
+	private function load_known_values() {
+		$values = [
+			'age_group' => ['N/A'],
+			'season' => [],
+			'venue' => [],
+			'region' => [],
+			'activity_type' => self::allowed_activity_types(),
+			'alert_level' => self::allowed_alert_levels(),
+		];
+
+		$taxonomies = [
+			'age_group' => ['pa_age-group'],
+			'venue' => ['pa_intersoccer-venues'],
+			'region' => ['pa_canton-region', 'pa_city'],
+		];
+		foreach ($taxonomies as $column => $names) {
+			foreach ($names as $taxonomy) {
+				foreach ($this->taxonomy_labels($taxonomy) as $label) {
+					$values[$column][] = $label;
+				}
+			}
+		}
+
+		foreach ($this->schedule_table_values() as $column => $labels) {
+			foreach ($labels as $label) {
+				$values[$column][] = $label;
+			}
+		}
+
+		return $values;
+	}
+
+	/**
+	 * @param string $taxonomy
+	 * @return string[]
+	 */
+	private function taxonomy_labels($taxonomy) {
+		if (!function_exists('get_terms')) {
+			return [];
+		}
+		if (function_exists('taxonomy_exists') && !taxonomy_exists($taxonomy)) {
+			return [];
+		}
+		$terms = get_terms(
+			[
+				'taxonomy' => $taxonomy,
+				'hide_empty' => false,
+			]
+		);
+		if (!is_array($terms)) {
+			return [];
+		}
+		$labels = [];
+		foreach ($terms as $term) {
+			if (is_object($term)) {
+				if (!empty($term->name)) {
+					$labels[] = (string) $term->name;
+				}
+				if (!empty($term->slug)) {
+					$labels[] = (string) $term->slug;
+				}
+			} elseif (is_string($term) && $term !== '') {
+				$labels[] = $term;
+			}
+		}
+
+		return $labels;
+	}
+
+	/**
+	 * @return array<string,array<int,string>>
+	 */
+	private function schedule_table_values() {
+		$empty = [
+			'season' => [],
+			'venue' => [],
+			'region' => [],
+		];
+		if (!class_exists(__NAMESPACE__ . '\\WpdbCampScheduleStore')) {
+			return $empty;
+		}
+		try {
+			$store = new WpdbCampScheduleStore();
+			$rows = $store->all();
+		} catch (\Throwable $e) {
+			return $empty;
+		}
+		if (!is_array($rows)) {
+			return $empty;
+		}
+		foreach ($rows as $row) {
+			if (!is_array($row)) {
+				continue;
+			}
+			if (!empty($row['camp_name'])) {
+				$empty['season'][] = (string) $row['camp_name'];
+			}
+			if (!empty($row['venue'])) {
+				$empty['venue'][] = (string) $row['venue'];
+			}
+			if (!empty($row['region'])) {
+				$empty['region'][] = (string) $row['region'];
+			}
+		}
+
+		return $empty;
+	}
+
+	/**
+	 * @param array<string,array<int,string>> $values
+	 * @return array<string,array<string,bool>>
+	 */
+	private function index_known_values(array $values) {
+		$indexed = [
+			'age_group' => [],
+			'season' => [],
+			'venue' => [],
+			'region' => [],
+			'activity_type' => [],
+			'alert_level' => [],
+		];
+		foreach (self::allowed_activity_types() as $label) {
+			$indexed['activity_type'][strtolower($label)] = true;
+		}
+		foreach (self::allowed_alert_levels() as $label) {
+			$indexed['alert_level'][strtolower($label)] = true;
+		}
+		$indexed['age_group']['n/a'] = true;
+		foreach ($values as $column => $labels) {
+			if (!isset($indexed[$column]) || !is_array($labels)) {
+				continue;
+			}
+			foreach ($labels as $label) {
+				$text = $this->normalize_text($label);
+				if ($text === '') {
+					continue;
+				}
+				$indexed[$column][strtolower($text)] = true;
+			}
+		}
+
+		return $indexed;
 	}
 
 	/**
